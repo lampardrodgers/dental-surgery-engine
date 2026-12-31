@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>牙齿实验室 · Dental Studio</title>
+  <link rel="icon" href="./logo.svg">
+  <link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><img src="./logo.svg" alt=""><span>牙齿实验室<small>DENTAL STUDIO</small></span></div>
+  <nav id="modules"></nav>
+  <div class="actions">
+    <button id="about" data-icon="Info" title="操作与模型说明"></button>
+    <button id="shot" data-icon="Camera" title="保存模型图片"></button>
+    <button id="download" class="primary" data-icon="Download"><span>导出模型</span></button>
+  </div>
+</header>
+<main>
+  <div id="viewport">
+    <div id="floor"></div>
+    <canvas aria-label="交互式磨牙模型，拖动旋转，滚轮缩放" tabindex="0"></canvas>
+    <svg id="labels" aria-hidden="true"></svg>
+    <div id="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="loading"><div class="spinner"></div><span>正在载入三维模型…</span></div>
+    <div id="mini"></div>
+  </div>
+  <div class="left">
+    <div class="model panel"><span class="dot"></span><select aria-label="选择牙齿模型" id="model"><option value="pearl">双根恒磨牙</option><option value="scan">三根磨牙标本</option></select><span data-icon="ChevronDown"></span></div>
+    <section id="layers" class="panel">
+      <div class="head"><span data-icon="Layers">组织图层</span><button id="all">全部显示</button></div>
+      <div id="list"></div>
+      <div id="details"></div>
+    </section>
+    <section id="lesson" class="panel" hidden></section>
+  </div>
+  <div class="right">
+    <button class="panel" id="face" data-icon="Smile" title="切换笑脸装饰"></button>
+    <button class="panel" id="tags" data-icon="Tags" title="切换结构标注"></button>
+    <div class="panel stack">
+      <button data-icon="Plus" id="zoomIn" title="放大"></button>
+      <button data-icon="Minus" id="zoomOut" title="缩小"></button>
+      <hr>
+      <button data-icon="RotateCcw" id="reset" title="复位视角"></button>
+      <button data-icon="Orbit" id="orbit" title="自动旋转"></button>
+      <button data-icon="Maximize" id="full" title="全屏"></button>
+    </div>
+  </div>
+  <div class="dock">
+    <div id="setting" class="panel" hidden></div>
+    <div class="panel" id="views"></div>
+  </div>
+  <button id="drawer" class="panel" data-icon="Layers" aria-label="显示图层"></button>
+  <div id="status"><span data-icon="MousePointer2">拖动旋转</span><span data-icon="Mouse">滚轮缩放</span><span data-icon="Move">右键平移</span></div>
+  <small id="disclaimer">教学示意 · 非临床用途</small>
+  <div id="toast" role="status"></div>
+</main>
+<dialog><button id="close" data-icon="X" title="关闭"></button><article></article></dialog>
+<script type="module" src="./src/main.js"></script>
+</body></html>
