@@ -16,7 +16,10 @@ export function annotations(s, sites) {
   }
   if (fx.gum) {
     if (fx.calculus) add('牙石', '#c89947')
-    add(fx.gum > 1 ? '红肿牙龈' : '牙龈', fx.gum > 1 ? '#ef465c' : '#fe94ae')
+    add(
+      fx.gum > 1 && fx.gum < 3 ? '红肿牙龈' : '牙龈',
+      fx.gum > 1 && fx.gum < 3 ? '#ef465c' : '#fe94ae',
+    )
     if (s.view === 'section' || s.view === 'anatomy') add('牙槽骨', '#f4ce96')
     return entries
   }
@@ -26,9 +29,11 @@ export function annotations(s, sites) {
     add('牙髓', '#ff6b82')
     return entries
   }
-  if (fx.fracture) add(fx.fracture === 1 ? '裂纹' : '折裂面', '#65506a')
+  if (fx.fracture) add(fx.fracture <= 1 ? '裂纹' : '折裂面', '#65506a')
   if (fx.wear) add('磨耗面', fx.wear === 1 ? '#f5b840' : '#c3c9cc')
-  if (fx.reduction) add('预备牙体', '#e4aa59')
+  if (fx.core && (!fx.crown || inside))
+    add('树脂核', '#9cdffd', [sites.profile.radii[0] * 0.64, sites.top - 1.15, 0])
+  if (fx.reduction && !fx.crown) add('预备牙体', '#e4aa59')
   if (fx.crown) add(fx.trial ? '试戴冠' : '修复冠', '#6dcef8', site.point)
   if (fx.decay) {
     const early = fx.decay < 0.27
@@ -45,14 +50,24 @@ export function annotations(s, sites) {
       depth(fx.endo ? site.length * 0.66 : site.cavity * 0.5),
     )
   } else if (fx.access && !fx.resin) {
-    if (fx.bond) add('粘接界面', '#1adbc9', depth(site.cavity))
-    else add(fx.endo ? '开髓通道' : '窝洞', '#d09652', depth(0.2))
+    if (fx.spray > 0.04 && fx.spray < 0.96) add('窝洞冲洗水', '#32aeff', depth(site.cavity * 0.65))
+    else if (fx.bond) add('粘接界面', '#1adbc9', depth(site.cavity))
+    else
+      add(
+        fx.endo ? '开髓通道' : '窝洞',
+        '#d09652',
+        depth(fx.endo ? site.length * 0.44 : site.cavity * 0.65),
+      )
   }
   if (inside) {
     if (fx.endo && fx.chamber >= 1) {
       if (
         !inCanal(fx.fill, '根管充填', '#f89223') &&
-        !inCanal(fx.rinse, '冲洗液', '#49d3f5') &&
+        !inCanal(
+          fx.rinse?.map((v, i) => v * (1 - (fx.dry?.[i] || 0))),
+          '根管冲洗液',
+          '#49d3f5',
+        ) &&
         !inCanal(fx.clean, '空根管', '#5881ab')
       ) {
         add('根髓', '#eb2751', canalPoint(sites.paths[0], 0.35))

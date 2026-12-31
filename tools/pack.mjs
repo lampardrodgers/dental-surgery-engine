@@ -23,6 +23,7 @@ const images = [
   'decay.png',
   'restoration.png',
   'endo.png',
+  'irrigation.png',
   'endo-result.png',
 ]
 const localGuide = readFileSync('README.md', 'utf8')

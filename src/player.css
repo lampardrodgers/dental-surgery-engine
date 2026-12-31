@@ -1,0 +1,734 @@
+#trace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  stroke-width: initial;
+}
+#trace:not(:has(*)),
+.working #trace {
+  display: none;
+}
+#lesson.timeline .line {
+  gap: 6px;
+}
+#topic {
+  color: #203b67;
+  font-size: 17px;
+  line-height: 1.45;
+}
+#count {
+  font-size: 12px;
+  color: #2571e7;
+  font-weight: 680;
+}
+#lesson.timeline #description {
+  font-size: 13px;
+  line-height: 1.64;
+  color: #526b91;
+  margin: 6px 0 9px;
+  min-height: 64px;
+}
+#lesson.timeline .cases {
+  padding-bottom: 11px;
+  margin-bottom: 12px;
+}
+#lesson.timeline .cases button {
+  min-height: 31px;
+}
+#lesson.timeline .head {
+  padding-bottom: 9px;
+}
+#supplies,
+.workKit {
+  border-radius: 12px;
+  padding: 9px 11px;
+  background: #edf6ff;
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.44;
+  color: #244e8e;
+}
+#supplies > div {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+}
+#supplies b {
+  font-size: 11px;
+  white-space: nowrap;
+  color: #57769d;
+  font-weight: 500;
+}
+#supplies span {
+  font-weight: 610;
+}
+#supplies > div + div span {
+  color: #007f82;
+}
+#channels {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 620;
+  color: #1c70e1;
+  font-size: 12px;
+  margin: 8px 0 1px;
+}
+#channels span {
+  padding-right: 6px;
+}
+#channels i {
+  flex: 1;
+  border-radius: 6px;
+  height: 6px;
+  background: linear-gradient(90deg, #328dfb var(--part), #e6f0ff var(--part));
+}
+#channels i.done {
+  background: #1ab9a4;
+}
+.playerTime {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 11px 0 0;
+}
+#elapsed {
+  flex: 1;
+  color: #597397;
+  font: 600 12px system-ui;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#follow,
+#rate {
+  font-size: 12px;
+  padding: 3px 7px;
+  min-height: 28px;
+  gap: 4px;
+  border-radius: 9px;
+  color: #547195;
+  background: #f4f7fd;
+}
+#follow[aria-pressed='true'] {
+  background: #e4f1ff;
+  color: #236fe4;
+}
+#follow svg {
+  width: 14px;
+  height: 14px;
+}
+#rate {
+  font: 640 12px system-ui;
+  border: 0;
+  color: #316ecc;
+}
+#seekLine {
+  padding: 0 2px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+}
+#lesson #timeline {
+  margin: 0;
+  height: 6px;
+  --value: 0%;
+  background: linear-gradient(90deg, #277bff, #159ff6 var(--value), #e0ecff var(--value));
+}
+#timeline::-webkit-slider-thumb {
+  width: 15px;
+  height: 15px;
+  border-width: 3.2px;
+}
+#chapters {
+  display: flex;
+  justify-content: space-between;
+  gap: 3px;
+}
+#lesson #chapters button {
+  border-radius: 8px;
+  background: #f1f6fd;
+  color: #627a9d;
+  font-size: 11px;
+  min-height: 23px;
+  height: 23px;
+  padding: 0;
+  flex: 1;
+}
+#lesson #chapters button.passed {
+  color: #0a908a;
+  background: #e1f8f3;
+}
+#lesson #chapters button.current {
+  color: white;
+  background: #367df7;
+}
+#lesson #chapters button:hover {
+  box-shadow: inset 0 0 0 1px #76adff;
+}
+#lesson.timeline .steps {
+  margin-top: 10px;
+}
+#lesson.timeline .steps button {
+  min-height: 36px;
+}
+#lesson .steps #play {
+  flex: 1.27;
+}
+#lesson.playing #play:before {
+  content: '';
+  background: linear-gradient(90deg, currentColor 0 34%, transparent 34% 66%, currentColor 66%);
+  width: 9px;
+  height: 11px;
+}
+#lesson.timeline #play:not([aria-pressed='true']):before {
+  content: '';
+  height: 0;
+  width: 0;
+  border: 6px solid transparent;
+  border-left: 9px solid currentColor;
+  border-right: none;
+}
+#lesson #compare,
+#lesson #startPractice {
+  font-size: 13px;
+  min-height: 36px;
+  margin-top: 8px;
+  gap: 5px;
+  padding: 0 5px;
+}
+#lesson #startPractice svg,
+#lesson #compare svg {
+  width: 15px;
+}
+#lesson.timeline:has(#startPractice) #compare,
+#lesson.timeline #startPractice {
+  width: calc(50% - 3px);
+  vertical-align: middle;
+}
+#lesson.timeline #startPractice {
+  margin-left: 6px;
+}
+#lesson.timeline small {
+  margin: 9px 0 0;
+  line-height: 1.45;
+}
+#mini:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 15px;
+  border-radius: 19px;
+  background: #ffffffed;
+  border: 1px solid #e1ecfb;
+  box-shadow: 0 4px 19px #4d6caa0c;
+  color: #325588;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+#mini:not(:empty)::before {
+  content: '';
+  background: #3e87ff;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #e3eeff;
+}
+main:has(.playing) #mini::before {
+  background: #11baa4;
+  box-shadow: 0 0 0 3px #dcf9f4;
+}
+@media (min-width: 941px) {
+  main .left:has(#lesson.timeline:not([hidden])) {
+    width: clamp(268px, 22vw, 308px);
+    top: 20px;
+    gap: 10px;
+    max-height: calc(100% - 75px);
+  }
+  main:not(.working):has(#lesson.timeline:not([hidden])) #viewport:not(.section, .explode) {
+    left: clamp(182px, 15vw, 258px);
+    right: 2.5%;
+    top: 30px;
+  }
+  main:not(.working):has(#lesson.timeline:not([hidden])) #mini {
+    top: -18px;
+  }
+  main:not(.working):has(#lesson.timeline:not([hidden])) .dock {
+    left: 56%;
+  }
+  #coach {
+    width: clamp(247px, 22vw, 294px);
+    max-height: calc(100% - 53px);
+  }
+  #coach .workKit {
+    font-size: 12px;
+    padding: 8px 10px;
+    gap: 4px;
+  }
+  .workKit span,
+  .workWhy {
+    display: block;
+  }
+  .workKit span:before {
+    content: '器械';
+    font-size: 11px;
+    color: #587498;
+    margin-right: 10px;
+  }
+  .workKit span + span:before {
+    content: '材料 / 对象';
+  }
+  .workWhy {
+    font-size: 12px;
+    color: #60799c;
+    line-height: 1.55;
+    margin: 8px 0;
+  }
+  #coach #taskList {
+    margin: 8px 0;
+    padding: 6px 0;
+  }
+  #coach #taskList li {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+  #coach #workHint {
+    margin: 6px 0 9px;
+  }
+}
+@media (max-height: 840px) and (min-width: 941px) {
+  main .left:has(#lesson.timeline:not([hidden])) {
+    top: 14px;
+    max-height: calc(100% - 58px);
+    gap: 8px;
+  }
+  main .left:has(#lesson.timeline:not([hidden])) .model {
+    height: 44px;
+  }
+  #lesson.timeline {
+    padding: 13px;
+  }
+  #lesson.timeline .head {
+    display: none;
+  }
+  #lesson.timeline .cases button {
+    min-height: 28px;
+  }
+  #lesson.timeline .cases {
+    margin-bottom: 8px;
+    padding-bottom: 9px;
+    gap: 4px;
+  }
+  #lesson.timeline .line {
+    margin: 0;
+  }
+  #topic {
+    font-size: 16px;
+  }
+  #lesson.timeline #description {
+    font-size: 12px;
+    line-height: 1.53;
+    min-height: 55px;
+    margin: 5px 0;
+  }
+  #supplies {
+    font-size: 12px;
+    gap: 4px;
+    padding: 6px 9px;
+  }
+  .playerTime {
+    margin-top: 5px;
+  }
+  #lesson.timeline .steps {
+    margin-top: 7px;
+  }
+  #lesson.timeline .steps button,
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    min-height: 32px;
+  }
+  #lesson.timeline small {
+    display: none;
+  }
+  #coach small {
+    display: none;
+  }
+}
+@media (max-height: 775px) and (min-width: 941px) {
+  #coach {
+    top: 12px;
+    max-height: calc(100% - 28px);
+  }
+  #coach #taskList li {
+    padding: 2px 5px;
+  }
+  #coach #taskList {
+    margin: 4px 0;
+    padding: 5px 0;
+  }
+  #coach .workActions {
+    margin: 6px 0;
+  }
+  #coach #taskList li span {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (min-width: 721px) and (max-width: 940px) and (min-height: 586px) {
+  main .left:has(#lesson.timeline:not([hidden])) {
+    width: 237px;
+    top: 14px;
+    gap: 8px;
+    max-height: calc(100% - 70px);
+  }
+  main .left:has(#lesson.timeline:not([hidden])) .model {
+    height: 43px;
+  }
+  #lesson.timeline {
+    padding: 12px;
+  }
+  #lesson.timeline .head {
+    font-size: 13px;
+    min-height: 31px;
+  }
+  main .left.expanded:has(#lesson.timeline:not([hidden])) ~ #drawer {
+    left: 207px;
+    top: 78px;
+  }
+  #lesson.timeline .cases button {
+    font-size: 12px;
+    min-height: 27px;
+  }
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    font-size: 11px;
+    gap: 3px;
+    padding: 0 2px;
+  }
+  #supplies {
+    font-size: 11px;
+    padding: 6px;
+    gap: 4px;
+  }
+  #supplies > div {
+    gap: 6px;
+  }
+  #lesson #chapters button {
+    font-size: 10px;
+  }
+  #elapsed {
+    font-size: 11px;
+  }
+  #follow,
+  #rate {
+    padding-inline: 4px;
+  }
+  #lesson.timeline small {
+    display: none;
+  }
+  main:has(.left.expanded #lesson.timeline:not([hidden])) #viewport {
+    left: 252px;
+  }
+}
+@media (max-width: 940px), (max-height: 585px) {
+  #coach .workKit {
+    grid-area: 4/1/5/3;
+    font-size: 11px;
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 4px 7px;
+    margin-bottom: 7px;
+  }
+  #coach .workKit :last-child {
+    color: #008286;
+  }
+  #coach .workWhy {
+    display: none;
+  }
+  #coach .steps {
+    grid-area: 5/1/6/3;
+  }
+  #coach #leaveAction {
+    grid-area: 5/2/6/3;
+  }
+}
+@media (max-width: 720px) and (min-height: 586px) {
+  main.working #viewport {
+    top: 78px;
+    bottom: 262px;
+  }
+  #coach #workHint {
+    margin-bottom: 4px;
+    min-height: 30px;
+    line-height: 1.34;
+  }
+  main .left:has(#lesson:not([hidden])) #lesson.timeline {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 6px;
+    row-gap: 3px;
+    max-height: min(325px, 39dvh);
+    padding: 10px 12px;
+    bottom: 89px;
+  }
+  main .left:not(.expanded):has(#lesson:not([hidden])) #lesson.timeline {
+    display: none;
+  }
+  main:has(.expanded #lesson.timeline:not([hidden])) #viewport {
+    top: 91px;
+    bottom: min(422px, calc(39dvh + 93px));
+  }
+  #lesson.timeline .cases,
+  #lesson.timeline .steps,
+  #lesson.timeline #description,
+  #lesson.timeline #supplies,
+  #lesson.timeline #channels,
+  #seekLine,
+  #chapters {
+    grid-column: 1/-1;
+  }
+  #lesson.timeline .cases {
+    gap: 3px;
+    margin: 0 0 2px;
+    padding-bottom: 5px;
+  }
+  #lesson.timeline .cases button {
+    min-height: 26px;
+    font-size: 11px;
+    padding: 0 4px;
+  }
+  #lesson.timeline .line {
+    margin: 0;
+    grid-row: 2;
+  }
+  #lesson.timeline #topic {
+    font-size: 14px;
+  }
+  #lesson.timeline #count {
+    font-size: 11px;
+  }
+  #lesson.timeline .playerTime {
+    grid-column: 2;
+    grid-row: 2;
+    margin: 0;
+    gap: 3px;
+  }
+  #lesson.timeline #description {
+    font-size: 12px;
+    line-height: 1.41;
+    min-height: 0;
+    margin: 0;
+  }
+  #supplies {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 7px;
+    font-size: 11px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  #supplies b {
+    display: none;
+  }
+  #elapsed {
+    font-size: 10px;
+  }
+  #channels {
+    margin: 0;
+    font-size: 11px;
+  }
+  #follow,
+  #rate {
+    font-size: 11px;
+    padding: 2px 4px;
+    min-height: 23px;
+  }
+  #follow svg {
+    width: 12px;
+  }
+  #seekLine {
+    height: 18px;
+  }
+  #lesson #chapters button {
+    height: 20px;
+    min-height: 20px;
+  }
+  #lesson.timeline .steps {
+    margin-top: 0;
+  }
+  #lesson.timeline .steps button,
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    min-height: 29px;
+    font-size: 12px;
+  }
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    margin: 0 !important;
+    width: 100% !important;
+  }
+  #lesson.timeline:not(:has(#startPractice)) #compare {
+    grid-column: 1/-1;
+  }
+  #lesson.timeline #startPractice {
+    min-width: 128px;
+  }
+  #mini:not(:empty) {
+    font-size: 11px;
+    max-width: 100%;
+    top: 9px;
+  }
+}
+@media (max-height: 585px) and (min-width: 570px) {
+  #lesson.timeline .cases {
+    padding-bottom: 4px;
+    margin-bottom: 3px;
+  }
+  #lesson.timeline .cases button {
+    min-height: 22px;
+    font-size: 11px;
+  }
+  #lesson.timeline #topic {
+    font-size: 12px;
+  }
+  #lesson.timeline .line {
+    margin-top: 3px;
+  }
+  #lesson.timeline #description {
+    font-size: 11px;
+    min-height: 0;
+    line-height: 1.4;
+    margin: 3px 0;
+  }
+  #supplies {
+    font-size: 10px;
+    padding: 3px 5px;
+    line-height: 1.25;
+    gap: 3px;
+  }
+  #supplies b,
+  #lesson.timeline #chapters {
+    display: none;
+  }
+  .playerTime {
+    margin: 0;
+  }
+  #elapsed {
+    font-size: 10px;
+  }
+  #follow,
+  #rate {
+    font-size: 10px;
+    padding: 1px 2px;
+    min-height: 20px;
+  }
+  #follow svg {
+    display: none;
+  }
+  #seekLine {
+    height: 18px;
+  }
+  #lesson.timeline .steps {
+    margin-top: 0;
+  }
+  #lesson.timeline .steps button,
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    font-size: 10px;
+    padding: 0 2px;
+    min-height: 24px;
+  }
+  #lesson.timeline :is(#compare, #startPractice) svg {
+    display: none;
+  }
+  #lesson.timeline #compare,
+  #lesson.timeline #startPractice {
+    margin-top: 4px;
+  }
+}
+#lesson .conditions button {
+  font-size: 11px;
+  white-space: nowrap;
+}
+#lesson .conditions button:nth-last-child(2):nth-child(4) {
+  flex: 1.34;
+}
+#elapsed {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 585px) and (min-width: 570px) {
+  main:not(.working) .left:has(#lesson.timeline:not([hidden])) {
+    width: clamp(195px, 28vw, 251px);
+    top: 6px;
+    gap: 4px;
+  }
+  main:not(.working):has(#lesson.timeline:not([hidden])) #viewport {
+    left: clamp(214px, 30vw, 270px);
+  }
+  main:not(.working) .left:has(#lesson:not([hidden])) #lesson.timeline {
+    padding: 7px 9px;
+  }
+  #lesson.timeline .cases {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  #lesson.timeline .cases button {
+    flex: 1 0 27%;
+    padding: 0 2px;
+    font-size: 10px;
+  }
+  #lesson.timeline .cases.condition button {
+    flex-basis: 23%;
+  }
+  #lesson.timeline #supplies {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 1px;
+  }
+  #lesson.timeline #channels {
+    font-size: 10px;
+    margin: 3px 0 0;
+    line-height: 1.1;
+  }
+  #lesson.timeline #description {
+    line-height: 1.32;
+  }
+}
+@media (max-width: 720px) and (min-height: 586px) {
+  #lesson.timeline .line {
+    gap: 4px;
+  }
+  #lesson .conditions button {
+    font-size: 10px;
+  }
+  #lesson.timeline #channels {
+    font-size: 10px;
+    line-height: 12px;
+  }
+  #lesson.timeline #topic {
+    font-size: 13px;
+  }
+}
+#lesson.pointing #topic,
+#lesson.pointing #description {
+  color: #095acf;
+}
+#lesson.instrument #supplies {
+  box-shadow: 0 0 0 2px #3286ff;
+  background: #e6f4ff;
+}
+#labels g.inspecting rect {
+  fill: #e4f3ff;
+  stroke: #7eb9ff;
+}
+
+main:not(.working) #labels g[data-layer]:has(rect) :is(circle, rect) {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+}

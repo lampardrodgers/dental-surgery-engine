@@ -22,6 +22,9 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 - 龋损从脱矿到形成缺损的表现参考 [NIDCR 的龋病介绍](https://www.nidcr.nih.gov/health-info/tooth-decay)。去龋和充填参考 [NIDCR 的牙齿充填资料](https://www.nidcr.nih.gov/health-info/dental-fillings) 与 [ADA 的牙色树脂介绍](https://www.mouthhealthy.org/all-topics-a-z/fillings-tooth-colored)。
 - 髓室、根管清理、充填和冠部修复的概念参考 [美国牙髓病协会的根管治疗说明](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/)。根尖周改变参考[该协会的牙髓病理资料](https://www.aae.org/specialty/a-concise-guide-to-pathology-within-endodontics/)。
 - 牙周支持组织、牙石与清洁示例参考 [NIDCR 的牙周病资料](https://www.nidcr.nih.gov/health-info/gum-disease)。折裂和磨损示例参考 [AAE 的牙裂资料](https://www.aae.org/patients/dental-symptoms/cracked-teeth/)和 [ADA 对牙体硬组织丧失的说明](https://www.ada.org/resources/ada-library/oral-health-topics/dental-erosion)。磨耗平面只演示轮廓变化，不推断成因。
+- 龋齿修复的材料与固化示意参考 [Cleveland Clinic 充填材料说明](https://my.clevelandclinic.org/health/treatments/17002-dental-fillings)和[粘接说明](https://my.clevelandclinic.org/health/treatments/10922-dental-bonding)。自酸蚀粘接剂仅为一个例子，可参阅[粘接材料研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC5748457/)。牙科用水的用途参考[伊利诺伊大学芝加哥分校的介绍](https://mie.uic.edu/news-stories/uic-engineers-invention-improves-dental-safety/)。
+- 根管内器械、牙胶尖与封闭剂参考 [AAE 分步说明](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/root-canal-explained/)。冲洗用液参考 [AAE 冲洗与消毒资料](https://www.aae.org/specialty/update-on-irrigation-disinfection/)。吸潮纸尖的材料示例见[根管充填研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC9469406/)。画面将清理、冲洗和吸干分段呈现，实际清理、成形与冲洗可交替进行。
+- 修复冠的材料、预备、试戴和固定参考 [Cleveland Clinic 牙冠介绍](https://my.clevelandclinic.org/health/treatments/10923-dental-crowns)，洁治和抛光参考[牙齿清洁说明](https://my.clevelandclinic.org/health/diagnostics/11187-dental-check-up)。
 
 病损、去除和充填均由几何函数生成。器械、牙槽骨与牙龈使用简化造型。三处去龋目标、根管引线、动画时长和颜色仅用于交互，不能作为操作顺序、角度、剂量、工作长度或疗效的依据。练习不包含临床诊断、麻醉、隔离、测量、影像确认或复诊。每颗牙的治疗过程是一个示范，不代表该牙位都需要或适合同一种修复方式。
 

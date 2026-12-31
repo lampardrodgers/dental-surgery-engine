@@ -51,7 +51,12 @@ export function measureSites(data, code) {
       if (kind === 3) pulp = t
     }
     const point = along(origin, normal, length)
-    const side = Math.abs(normal[0]) > 0.8 ? [0, 0, 1] : [normal[2] < -0.1 ? -1 : 1, 0, 0]
+    const side =
+      Math.abs(normal[0]) > 0.8
+        ? [0, 0, 1]
+        : normal[2] < -0.1
+          ? [0, normal[2], -normal[1]]
+          : [1, 0, 0]
     const tangent = unit(cross(normal, side))
     const enamel = length - inner
     const wall = length - pulp
@@ -65,8 +70,34 @@ export function measureSites(data, code) {
   const near = paths[0]
   const base = canalPoint(near, 2.05 / (near[0][1] - near.at(-1)[1]))
   const root = trace(base, [0, 0, 1], 0.96)
+  // Locate the true highest cusp in the tilted wear plane. A fixed starting
+  // height leaves smaller teeth unchanged for much of a wear animation.
+  const nx = Math.round(15 / pitch),
+    nz = Math.round(13 / pitch)
+  let roof = 0,
+    top = 0
+  for (let k = 0; k < Math.ceil((10.9 - Math.max(6.9, d.roof - 1)) / pitch); k++) {
+    const y = 10.9 - (k + 0.5) * pitch
+    if (y + 1 < roof) break
+    for (let i = 0; i < nx; i++) {
+      const x = ((i + 0.5) * pitch - 7.5) * d.sign
+      for (let j = 0, ptr = (k * nx + i) * nz * 4; j < nz; j++, ptr += 4) {
+        if (data[ptr] >= 128) continue
+        roof = Math.max(roof, y + 0.082 * x + 0.05 * (6.5 - (j + 0.5) * pitch))
+        top = Math.max(top, y)
+      }
+    }
+  }
+  // Sample the outermost boundary instead of assuming a circular neck.
+  // The center may be hollow or may pass through an already open cavity.
+  function surfaceAt(angle, y) {
+    const normal = [Math.sin(angle), 0, Math.cos(angle)]
+    let r = 8.8
+    while (r > 0 && sample([normal[0] * r, y, normal[2] * r]) < 0) r -= pitch * 0.6
+    return { point: [normal[0] * r, y, normal[2] * r], normal }
+  }
   const apex = near.at(-1)
-  return { main, side, root, front, apex, paths, profile: d, base }
+  return { main, side, root, front, apex, paths, profile: d, base, roof, top, surfaceAt }
 }
 
 // Make the critical geometry available to both the renderer and the guide.
@@ -74,4 +105,50 @@ export function focus(sites, fx = {}) {
   if (fx.site === 1) return sites.side
   if (fx.site === 2) return sites.root
   return sites.main
+}
+
+export function rootAngle(paths) {
+  // Choose a view that separates canal entrances, including buccal / palatal pairs.
+  let best = -Infinity,
+    yaw = 0
+  for (let i = -20; i <= 20; i++) {
+    const a = i * 0.066
+    const xs = paths
+      .map((path) => path[3][0] * Math.cos(a) - path[3][2] * Math.sin(a))
+      .sort((a, b) => a - b)
+    const gaps = xs.slice(1).map((x, j) => x - xs[j])
+    const score = Math.min(...gaps, 5) - 0.21 * Math.abs(a)
+    if (score > best) {
+      best = score
+      yaw = a
+    }
+  }
+  return yaw
+}
+
+// Match the moving front of the preparation or cleaning field in effects.glsl.
+export const isSweep = (tool) => ['prepare', 'scaler', 'buff'].includes(tool)
+export const sweepAngle = (t) => -1.35 + 2 * Math.PI * t
+export function edgeSite(sites, tool, t) {
+  const angle = sweepAngle(t)
+  if (tool === 'prepare') {
+    const height = 4.8 + 0.98 * Math.sin(8 * angle)
+    const { point, normal } = sites.surfaceAt(angle, height)
+    return { point: along(point, normal, -0.24), normal }
+  }
+  let y = 2.88,
+    edge
+  for (let i = 0; i < 3; i++) {
+    edge = sites.surfaceAt(angle, y)
+    const [x, , z] = edge.point
+    y =
+      2.88 +
+      0.22 * Math.cos(1.34 * x + 0.15 * z) +
+      0.06 * z +
+      (tool === 'buff' ? 0.45 + 0.2 * Math.sin(8 * angle) : 0)
+  }
+  return {
+    point: along(edge.point, edge.normal, tool === 'scaler' ? 0.16 : 0.025),
+    normal: edge.normal,
+  }
 }

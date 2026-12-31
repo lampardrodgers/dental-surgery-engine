@@ -84,12 +84,17 @@ try {
   assert.equal(await $('.row.off').count(), 1)
   await click('#all')
   await tab('disease')
-  await capture('decay')
+  const point = (i) => click('[data-point="' + i + '"]')
+  await page.waitForFunction(() => Number(document.querySelector('#timeline').value) > 0)
   await click('#play')
-  await page.waitForFunction(() => document.getElementById('count').textContent === '5 / 5')
+  await point(4)
+  assert.equal(await $('#count').innerText(), '100%')
+  await capture('decay')
   await click('[data-case="1"]')
+  await point(2)
   await capture('fracture')
   await click('[data-case="2"]')
+  await point(2)
   await capture('inflammation')
   for (const [i, name] of [
     'interproximal',
@@ -99,19 +104,38 @@ try {
     'periodontitis',
   ].entries()) {
     await click('[data-case="' + (i + 3) + '"]')
+    await point(i === 0 ? 4 : 3)
     await capture(name)
     await click('#compare')
     assert.equal(await $('#compare').getAttribute('aria-pressed'), 'true')
     await click('#compare')
   }
   await tab('procedure')
-  for (const name of ['remove', 'bond', 'fill', 'cure', 'restored']) {
-    await click('#next')
+  for (const [i, name] of [
+    'remove',
+    'rinse',
+    'bond',
+    'adhesive',
+    'fill',
+    'cure',
+    'restored',
+  ].entries()) {
+    await point(i + 1)
     await capture(name)
   }
   await click('[data-case="1"]')
-  for (const name of ['access', 'pulp', 'clear', 'irrigate', 'seal', 'closed', 'repaired']) {
-    await click('#next')
+  for (const [i, name] of [
+    'access',
+    'pulp',
+    'clear',
+    'irrigate',
+    'dry',
+    'seal',
+    'closed',
+    'prepare',
+    'repaired',
+  ].entries()) {
+    await point(i + 1)
     await capture(name)
   }
   await click('#tags')
@@ -126,7 +150,7 @@ try {
   )
   await click('#compare')
   await click('[data-case="3"]')
-  await click('#next')
+  await point(3)
   await capture('crown')
   await click('[data-case="4"]')
   await capture('scaling')

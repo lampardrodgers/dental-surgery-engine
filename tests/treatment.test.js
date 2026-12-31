@@ -8,14 +8,8 @@ import { fdiCodes, info } from '../src/dentition.js'
 import { canalNames, measureSites } from '../src/sites.js'
 import { initial } from '../src/state.js'
 import { effectAt, lessons } from '../src/cases.js'
-import {
-  advance,
-  demoFrame,
-  newAttempt,
-  progress,
-  treatments,
-  treatmentEffect,
-} from '../src/treatment.js'
+import { advance, newAttempt, progress, treatments, treatmentEffect } from '../src/treatment.js'
+import { demoFrame, lead, passTime } from '../src/timeline.js'
 import { readSession, saveSession } from '../src/session.js'
 import { cutField } from '../src/edit.js'
 
@@ -58,7 +52,7 @@ test('All 32 positions allow manual treatment to reach every playback state', ()
           const previous = progress(a)
           a = advance(a, j, 0.5, channels)
           assert.ok(progress(a) > previous)
-          const preview = demoFrame(index, i, channels, task.ms * 0.89 * (j + 0.5))
+          const preview = demoFrame(index, i, channels, lead + passTime(task) * (j + 0.5))
           for (let k = 0; k < count; k++)
             assert.ok(Math.abs(a.values[k] - preview.attempt.values[k]) < 1e-5)
           const state = { ...initial(), module: 'procedure', tooth }
@@ -76,7 +70,7 @@ test('Canal state and bur zones are isolated, then restore as independent data',
   const fx = treatmentEffect(1, 2, [0.74, 0.11, 1, 0], 4)
   assert.deepEqual(fx.clean, [0.74, 0.11, 1, 0])
   assert.deepEqual(fx.fill, [0, 0, 0, 0])
-  const filling = treatmentEffect(1, 4, [0.4, 0, 1], 3)
+  const filling = treatmentEffect(1, 5, [0.4, 0, 1], 3)
   assert.deepEqual(filling.fill, [0.4, 0, 1, 0])
   assert.deepEqual(filling.clean, [1, 1, 1, 0])
   const prep = treatmentEffect(0, 0, [0, 1, 0.25])
@@ -95,7 +89,7 @@ test('Legacy treatment stage numbers are migrated without changing the intended 
   const o = JSON.parse(saveSession({ ...initial(), module: 'procedure' }, 1, 4, 0.84, []))
   o.format = 'dental-studio/1'
   delete o.controls.tooth
-  assert.equal(readSession(JSON.stringify(o)).step, 7)
+  assert.equal(readSession(JSON.stringify(o)).step, 9)
   assert.equal(readSession(JSON.stringify(o)).state.tooth, 37)
 })
 test('A continuous freehand gesture undoes as one stroke after save and load', () => {

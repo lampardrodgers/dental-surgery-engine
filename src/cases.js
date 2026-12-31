@@ -20,7 +20,7 @@ export const lessons = {
       stages: [
         ['完整牙冠', '观察右侧牙冠轮廓。', {}],
         ['裂纹', '深色细线表示一条裂纹，尚未显示牙体碎片脱落。', { fracture: 1 }],
-        ['局部折断', '部分牙体脱落，可见缺损处暴露的牙本质。', { fracture: 2 }],
+        ['局部折断', '折断的部分向外分离。观察断面上露出的黄色牙本质。', { fracture: 2 }],
       ],
     },
     {
@@ -92,43 +92,26 @@ export const lessons = {
       ],
     },
   ],
-  procedure: [
-    ...treatments.map((plan) => ({
-      name: plan.name,
-      stages: [plan.first, ...plan.tasks.map((task) => [task.title, task.result])],
-    })),
-    {
-      name: '自由去除',
-      manual: true,
-      stages: [
-        ['自由去除', '点击牙体做球形去除，拖动旋转。可随时切换视图检查内部。', { manual: 1 }],
-      ],
-    },
-    {
-      name: '牙冠修复',
-      stages: [
-        ['牙冠缺损', '本例牙冠有一处较大折损。', { fracture: 2 }],
-        ['牙体预备', '浅色牙体外层减少，为修复体留出空间。', { reduction: 1 }],
-        ['修复体试戴', '蓝色示意修复冠的覆盖范围。', { crown: 1, trial: 1 }],
-        ['修复完成', '示例采用牙色全冠，剖开后可见修复体边界。', { crown: 1 }],
-      ],
-    },
-    {
-      name: '牙周洁治',
-      stages: [
-        ['牙龈边缘', '牙颈处的黄色沉积物示意牙石，边缘牙龈发红。', { gum: 2, calculus: 1 }],
-        ['清除沉积物', '对比清除部分沉积物后的根面与牙颈。', { gum: 2, calculus: 0.51 }],
-        ['清洁后', '牙石去除后，牙龈仍可能发红。', { gum: 2 }],
-        ['后续观察', '示意一段时间后牙龈炎症减轻的情况。', { gum: 1 }],
-      ],
-    },
-  ],
+  procedure: treatments.map((plan) =>
+    plan
+      ? {
+          name: plan.name,
+          stages: [plan.first, ...plan.tasks.map((task) => [task.title, task.result])],
+        }
+      : {
+          name: '自由去除',
+          manual: true,
+          stages: [
+            ['自由去除', '点击牙体做球形去除，拖动旋转。可随时切换视图检查内部。', { manual: 1 }],
+          ],
+        },
+  ),
 }
 export function effectAt(module, index, n, channels = 4) {
-  if (module === 'procedure' && index < 2) return treatmentEffect(index, n, [], channels)
+  if (module === 'procedure') return treatmentEffect(index, n, [], channels)
   const lesson = lessons[module]?.[index]
   return {
-    centered: module === 'disease' ? [0, 2, 3, 6].includes(index) : index !== 2,
+    centered: [0, 2, 3, 6].includes(index),
     site: lesson?.site || 0,
     ...lesson?.stages[n]?.[2],
   }

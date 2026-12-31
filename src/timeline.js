@@ -1,0 +1,223 @@
+import { clamp } from './state.js'
+import { targetCount, treatments, treatmentEffect, newAttempt } from './treatment.js'
+import { diseaseAt, diseaseDurations, diseaseCue } from './pathology.js'
+import { lessons } from './cases.js'
+import { canalNames, rootAngle, isSweep, sweepAngle } from './sites.js'
+
+export const smooth = (t, min = 0, max = 1) => {
+  const u = clamp((t - min) / (max - min), 0, 1)
+  return u * u * (3 - 2 * u)
+}
+const lerp = (a, b, t) => a + (b - a) * t
+
+// Hold the tooth still briefly when changing tools. A canal receives its own
+// approach, motion and withdrawal, independent of the other canals.
+export const lead = 940
+export const tail = 660
+export const passTime = (task) => task.ms + 1250
+export function track(module, index, channels) {
+  const intervals =
+    module === 'disease'
+      ? diseaseDurations(index)
+      : treatments[index]?.tasks.map(
+          (task) => lead + passTime(task) * targetCount(task, channels) + tail,
+        ) || []
+  const marks = [0]
+  for (const duration of intervals) marks.push(marks.at(-1) + duration)
+  const last = intervals.length,
+    total = marks.at(-1)
+  const timeAt = (cursor) => {
+    const k = clamp(cursor, 0, last),
+      n = Math.floor(k)
+    return marks[n] + (k - n) * (intervals[n] || 0)
+  }
+  const positionAt = (time) => {
+    if (time >= total) return last
+    if (time <= 0) return 0
+    const i = marks.findIndex((m) => m > time) - 1
+    return i + (time - marks[i]) / intervals[i]
+  }
+  return { intervals, marks, last, total, timeAt, positionAt }
+}
+
+export function demoFrame(index, phase, channels, time) {
+  const task = treatments[index].tasks[phase]
+  const n = targetCount(task, channels)
+  const span = passTime(task),
+    duration = lead + tail + n * span
+  const clock = clamp((time - lead) / span, 0, n)
+  const slot = Math.min(n - 1, Math.floor(clock))
+  const local = clock - slot
+  // A small linear component makes gradual changes visible even near the ends.
+  const t = clamp((local - 0.155) / 0.69, 0, 1)
+  const value = lerp(t, smooth(t), 0.38)
+  const values = Array.from({ length: n }, (_, i) => (i < slot ? 1 : i > slot ? 0 : value))
+  const attempt = values.every((x) => x >= 1)
+    ? newAttempt(index, channels, phase + 1)
+    : { index, phase, values }
+  const approach = smooth(local, 0, 0.155)
+  const withdraw = smooth(local, 0.845, 1)
+  const visible = clock > 0 && clock < n && task.tool !== 'review'
+  // On adjacent passes, the same tool lifts, travels across the opening and
+  // returns to contact. It leaves the shot only when the instrument changes.
+  const transfer = (slot > 0 && local < 0.155) || (slot < n - 1 && local > 0.845)
+  const lateral = slot - (slot > 0 ? 0.5 * (1 - approach) : 0) + (slot < n - 1 ? 0.5 * withdraw : 0)
+  const action = visible
+    ? {
+        task,
+        index,
+        slot,
+        value,
+        automatic: true,
+        down: t > 0 && t < 1,
+        approach,
+        withdraw,
+        local,
+        transfer,
+        lateral,
+        opacity: smooth(clock, 0, 0.062) * (1 - smooth(clock, n - 0.062, n)),
+      }
+    : null
+  const effect = treatmentEffect(index, phase, values, channels)
+  return {
+    effect,
+    attempt,
+    action,
+    task,
+    phase,
+    slot,
+    n,
+    value,
+    values,
+    time,
+    duration,
+    done: time >= duration,
+  }
+}
+
+export function sampleLesson(module, index, position, sites, line) {
+  const channels = sites.paths.length
+  const course = lessons[module][index]
+  const last = course.stages.length - 1
+  const pos = clamp(position, 0, last)
+  const k = Math.floor(pos),
+    fraction = pos - k
+  const section = pos === 0 ? 0 : Math.ceil(pos)
+  if (module === 'disease') {
+    const [title, description] = diseaseCue(index, pos)
+    return {
+      effect: diseaseAt(index, pos),
+      title,
+      description,
+      phase: k,
+      section,
+      action: null,
+      slot: 0,
+    }
+  }
+  if (!fraction) {
+    const [title, description] = course.stages[k]
+    const task = treatments[index]?.tasks[k - 1]
+    return {
+      effect: treatmentEffect(index, k, [], channels),
+      title,
+      description,
+      section: k,
+      phase: k,
+      task,
+      slot: 0,
+      action: null,
+    }
+  }
+  const frame = demoFrame(index, k, channels, fraction * line.intervals[k])
+  const task = frame.task
+  const spot =
+    task.kind === 'canals'
+      ? canalNames(sites.profile.code)[frame.slot]
+      : task.kind === 'zones'
+        ? ['左区', '中区', '右区'][frame.slot]
+        : ''
+  return { ...frame, section, title: task.title, description: task.result, spot }
+}
+
+// Camera directions are expressed in tooth space. Crossing from an open
+// section to a translucent inspection moves the cut plane through the crown
+// and interpolates opacity instead of abruptly switching to a different shot.
+export function shot(view, yaw, pitch, zoom = 1, x = 0, y = 0) {
+  const xray = view === 'xray'
+  return {
+    yaw,
+    pitch,
+    zoom,
+    pan: [x, y],
+    cut: view === 'anatomy' ? 0 : 10,
+    opacity: xray ? [0.27, 0.23, 0.24, 0.58, 1, 1, 1] : [1, 1, 1, 0.78, 1, 1, 1],
+  }
+}
+export function blendShot(a, b, t) {
+  const blend = (x, y) => lerp(x, y, t)
+  const diff = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))
+  return {
+    yaw: a.yaw + t * diff,
+    pitch: blend(a.pitch, b.pitch),
+    zoom: blend(a.zoom, b.zoom),
+    pan: a.pan.map((x, i) => blend(x, b.pan[i])),
+    cut: blend(a.cut, b.cut),
+    opacity: a.opacity.map((x, i) => blend(x, b.opacity[i])),
+  }
+}
+function primary(index, sites) {
+  if (index === 3) return shot('whole', 0.41, 0.41, 0.94)
+  if (index === 4) return shot('whole', -0.32, 0.15, 0.93)
+  return shot('anatomy', sites.front ? 1.37 : -0.31, sites.front ? 0.13 : 0.24)
+}
+function target(index, phase, sites) {
+  const task = treatments[index]?.tasks[phase]
+  if (!task) return primary(index, sites)
+  const { tool, kind } = task
+  if (kind === 'canals') return shot('xray', rootAngle(sites.paths), 0.128, 0.826, 0, 1.56)
+  if (['crown', 'trial'].includes(tool)) return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
+  if (tool === 'cement') return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
+  if (isSweep(tool))
+    return shot('whole', sweepAngle(0) + 0.64, tool === 'prepare' ? 0.39 : 0.21, 1.01, 0, 1.78)
+  if (tool === 'core') return shot('whole', 0.55, 0.53, 1.03, 0, 2.28)
+  if (index === 4) return shot('whole', -0.06, 0.14, tool === 'review' ? 0.98 : 1.08, 0, 0.64)
+  if (tool === 'polish' || tool === 'lamp')
+    return sites.front
+      ? shot('whole', Math.PI - 0.12, 0.44, 1.29, 0, 2.22)
+      : shot('whole', -0.21, 0.84, 1.23, 0, 2.82)
+  if (tool === 'spoon') return shot('anatomy', sites.front ? 1.39 : -0.13, 0.21, 1.12, 0, 2.62)
+  return shot(
+    'anatomy',
+    sites.front ? 1.4 : -0.184,
+    0.216,
+    sites.front ? 1.34 : 1.19,
+    0,
+    sites.front ? 3.67 : 3.32,
+  )
+}
+export function lessonCamera(index, pos, sites, line) {
+  const count = line.last
+  const phase = Math.min(Math.floor(pos), count - 1)
+  const duration = line.intervals[phase],
+    ms = (pos - phase) * duration
+  const current = target(index, phase, sites)
+  const prior = target(index, phase - 1, sites)
+  const task = treatments[index].tasks[phase]
+  if (task.tool === 'cement') {
+    const { value } = demoFrame(index, phase, sites.paths.length, ms)
+    const end = shot('anatomy', -0.28, 0.16, 0.96)
+    return blendShot(current, end, smooth(value, 0.63, 0.99))
+  }
+  if (isSweep(task.tool)) {
+    const { value } = demoFrame(index, phase, sites.paths.length, ms)
+    current.yaw = sweepAngle(value) + 0.64
+  }
+  if (ms < lead) return blendShot(prior, current, smooth(ms, 0, lead))
+  if (phase === count - 1 && ms > duration - tail) {
+    const end =
+      index === 4 ? primary(index, sites) : shot('anatomy', sites.front ? 1.36 : -0.28, 0.16, 0.96)
+    return blendShot(current, end, smooth(ms, duration - tail, duration))
+  }
+  return current
+}

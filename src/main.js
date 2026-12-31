@@ -1,6 +1,7 @@
 import { inspector } from './inspector.js'
+import { featureByName } from './features.js'
 import { annotations } from './annotations.js'
-import { demoFrame, treatments } from './treatment.js'
+import { makePlayer } from './player.js'
 import { mix, canalPoint } from './sites.js'
 import { createPractice } from './practice.js'
 import { createAtlas } from './arch.js'
@@ -388,16 +389,18 @@ function updateLabels(refine = false) {
     oldLabels = text
     const labels = $('#labels')
     labels.innerHTML = text
-    if (!s.module) {
+    {
       for (const text of labels.querySelectorAll('text')) {
-        const id = layers.findIndex(([name]) => name === text.textContent)
+        const id = s.module
+          ? featureByName(text.textContent, s.effect)
+          : layers.findIndex(([name]) => name === text.textContent)
         if (id < 0) continue
         const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
         g.dataset.layer = id
         g.classList.toggle('inspecting', s.highlight === id)
         const elements = [text]
         let prev = text.previousElementSibling
-        while (prev && ['circle', 'path'].includes(prev.tagName)) {
+        while (prev && ['circle', 'path', 'rect'].includes(prev.tagName)) {
           elements.unshift(prev)
           prev = prev.previousElementSibling
         }
@@ -410,10 +413,13 @@ function updateLabels(refine = false) {
 function draw() {
   frame = 0
   if (!app) return
+  player.prepare()
   practice.prepare()
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s)
+  inspection.afterDraw()
   practice.position(cam)
+  player.position(cam)
   viewport.style.setProperty('--u', cam.unit + 'px')
   $('#sparkles').hidden = !(
     !s.module &&
@@ -572,6 +578,7 @@ click('#views', (e) => {
   const mode = e.target.closest('button')?.dataset.view
   if (mode) {
     $('.left').classList.remove('expanded')
+    player.manualCamera()
     switchView(mode)
   }
 })
@@ -611,7 +618,7 @@ async function loadTooth(key, mode) {
 }
 model.onchange = async () => {
   stop()
-  const savedStep = step
+  const savedStep = player.cursor
   if ((await loadTooth(model.value)) && s.module) {
     changeCase(caseIndex)
     stage(savedStep)
@@ -646,6 +653,7 @@ click('#tags', () => {
   render()
 })
 click('#reset', () => {
+  player.manualCamera()
   if (s.module && (s.view === 'whole' || s.view === 'anatomy')) {
     switchView(s.view)
     return
@@ -673,12 +681,14 @@ function spin(t) {
   requestAnimationFrame(spin)
 }
 click('#orbit', () => {
+  player.manualCamera()
   inspection.clear()
   s.rotate = !s.rotate
   on('#orbit', s.rotate)
   if (s.rotate) requestAnimationFrame(spin)
 })
 function zoom(k) {
+  player.manualCamera()
   if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
   render()
@@ -696,6 +706,7 @@ const gap = () => {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 canvas.onpointerdown = (e) => {
+  player.manualCamera()
   $('.left').classList.remove('expanded')
   s.rotate = false
   on('#orbit', false)
@@ -742,11 +753,20 @@ canvas.onkeydown = (e) => {
   if (k === '+' || k === '=') zoom(1.15)
   if (k === '-') zoom(1 / 1.15)
   if (k.startsWith('Arrow')) {
+    player.manualCamera()
     s.yaw += (k === 'ArrowLeft' ? 1 : k === 'ArrowRight' ? -1 : 0) * 0.1
     s.pitch = clamp(s.pitch + (k === 'ArrowUp' ? -0.1 : k === 'ArrowDown' ? 0.1 : 0), -1.57, 1.57)
     render()
   }
 }
+const player = makePlayer({
+  s,
+  sites: () => app.sites,
+  render,
+  slider,
+  svg,
+  begin: (i, attempt) => practice.begin(i, attempt, true),
+})
 const practice = createPractice({
   s,
   sites: () => app.sites,
@@ -764,6 +784,8 @@ const practice = createPractice({
 })
 const dialog = $('dialog')
 function modal(html) {
+  player.pause()
+  practice.halt()
   $('article').innerHTML = html
   dialog.showModal()
 }
@@ -773,12 +795,12 @@ dialog.onclick = (e) => {
 }
 click('#about', () =>
   modal(
-    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。将鼠标移到牙齿、标注或图层上查看组织，单击或轻触可固定高亮。再点一次、点空白处或按 Esc 解除。</p><p>「手术演示」选择龋齿修复或根管治疗，点「动手练习」。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。将鼠标移到牙齿、标注或图层上查看组织，单击或轻触可固定高亮。再点一次、点空白处或按 Esc 解除。</p><p>进入「病变演示」可连续观察病变。拖动进度条查看任意时刻，点数字跳至关键位置。空格控制播放和暂停，进度条聚焦时用方向键微调，按住 Shift 可加大步长。</p><p>「手术演示」列出器械、材料和处理对象。播放时镜头自动跟随，转动或移动模型会接管镜头，点「跟随」可恢复。演示的速度、色彩和流程经过简化，不用于诊疗。</p><p>龋齿修复和根管治疗可随时点「动手练习」接着操作。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   ),
 )
 click('#download', () => {
   modal(
-    '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录牙位、视角、图层、步骤、练习进度和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
+    '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录牙位、视角、图层、时间轴位置、练习进度和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
       (!s.worn && s.tooth !== 37
         ? '<a download href="' +
           glbUrl(s.tooth) +
@@ -807,10 +829,10 @@ click('#download', () => {
     const body = saveSession(
       s,
       caseIndex,
-      step,
+      player.cursor,
       brushRadius,
       app.cuts.history,
-      practice.attempt || playback?.attempt,
+      practice.attempt,
     )
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
@@ -839,6 +861,7 @@ click('#download', () => {
       if (module) {
         changeCase(session.caseIndex)
         stage(session.step)
+        player.manualCamera()
       }
       Object.assign(s, state)
       if (session.attempt) practice.begin(session.caseIndex, session.attempt)
@@ -870,148 +893,24 @@ click('#shot', () => {
   render()
 })
 let caseIndex = 0,
-  step = 0,
-  playback,
   brushRadius = 0.9
 const active = () => lessons[s.module]?.[caseIndex]
 const caseName = (lesson) => (app.sites.front && lesson.front ? lesson.front : lesson.name)
-function compare() {
-  const before = $('#compare')
-  const isBefore = before.getAttribute('aria-pressed') === 'true'
-  stop()
-  if (isBefore) {
-    stage(step)
-    return
-  }
-  on('#compare', true)
-  s.effect = effectAt(s.module, caseIndex, 0, app.sites.paths.length)
-  $('#mini').textContent =
-    caseName(active()) + ' · ' + (s.module === 'disease' ? '健康对照' : '治疗前')
-  $('#compare span').textContent = '返回当前阶段'
-  $('#topic').textContent = active().stages[0][0]
-  $('#description').textContent = active().stages[0][1]
-  render()
-}
 function stop() {
-  if (playback) {
-    if (playback.attempt) {
-      const [title, desc] = active().stages[step]
-      $('#topic').textContent = title
-      $('#description').textContent = desc
-    }
-    clearInterval(playback.interval)
-    cancelAnimationFrame(playback.frame)
-    if (playback.attempt || s.action?.automatic) {
-      s.action = null
-      s.effect = effectAt(s.module, caseIndex, step, app.sites.paths.length)
-      render()
-    }
-  }
-  playback = null
-  if ($('#play')) $('#play').textContent = '播放'
-}
-function togglePlayback() {
-  const button = $('#play')
-  if (playback) {
-    if (playback.interval) {
-      stop()
-      return
-    }
-    playback.paused = !playback.paused
-    button.textContent = playback.paused ? '继续' : '暂停'
-    if (!playback.paused) {
-      playback.last = performance.now()
-      playback.frame = requestAnimationFrame(animateTreatment)
-    } else {
-      cancelAnimationFrame(playback.frame)
-      render()
-    }
-    return
-  }
-  if (step === active().stages.length - 1) stage(0)
-  else stage(step)
-  button.textContent = '暂停'
-  if (s.module === 'procedure' && caseIndex < 2) {
-    playback = { last: performance.now(), phase: -1, elapsed: 0 }
-    playback.frame = requestAnimationFrame(animateTreatment)
-  } else playback = { interval: setInterval(() => stage(step + 1), 2100) }
-}
-function animateTreatment(time) {
-  const p = playback
-  if (!p || p.paused) return
-  const task = treatments[caseIndex].tasks[step]
-  const channels = app.sites.paths.length
-  if (p.phase !== step) {
-    p.phase = step
-    p.elapsed = -370
-    if (s.view !== 'section' && s.view !== 'explode') {
-      if (task.kind === 'canals') {
-        switchView('xray')
-        s.yaw = channels === 1 ? -0.2 : 0.86
-        s.pitch = 0.11
-      } else switchView(task.tool === 'crown' ? 'whole' : 'anatomy')
-      s.zoom = task.tool === 'crown' ? 0.765 : 0.835
-      s.pan = [0, 1.74]
-    }
-  }
-  p.elapsed += Math.min(200, Math.max(0, time - p.last))
-  p.last = time
-  if (p.elapsed >= 0) {
-    const frame = demoFrame(caseIndex, step, channels, p.elapsed)
-    if (frame.done) {
-      p.attempt = null
-      s.action = null
-      stage(step + 1)
-      if (!playback) return
-    } else {
-      if (!p.attempt) {
-        $('#topic').textContent = task.title
-        $('#description').textContent = task.result
-      }
-      s.effect = frame.effect
-      p.attempt = frame.attempt
-      s.action = s.view === 'explode' ? null : frame.action
-      $('#mini').textContent =
-        task.title + '　' + (frame.action.slot + 1) + ' / ' + frame.attempt.values.length
-      render()
-    }
-  }
-  if (playback === p) p.frame = requestAnimationFrame(animateTreatment)
+  player.pause()
 }
 function stage(n) {
-  const course = active()
-  step = n
-  const [title, desc] = course.stages[n]
-  s.effect = effectAt(s.module, caseIndex, n, app.sites.paths.length)
-  if ($('#compare')) {
-    on('#compare', false)
-    $('#compare').disabled = n === 0
-    $('#compare span').textContent = s.module === 'disease' ? '对比健康牙' : '对比治疗前'
-  }
-  const count = course.stages.length
-  $('#topic').textContent = title
-  $('#description').textContent = desc
-  if (!course.manual) {
-    $('#count').textContent = n + 1 + ' / ' + count
-    $('#back').disabled = n === 0
-    $('#next').disabled = n === count - 1
-    slider($('#timeline'), n)
-    if (n === count - 1) stop()
-  }
-  $('#mini').textContent = course.manual
-    ? '点击牙体去除 · 拖动旋转'
-    : caseName(course) + '　' + (n + 1) + ' / ' + count + '　' + title
-  render()
+  player.seek(n)
 }
 function changeCase(n) {
-  stop()
+  player.close()
   caseIndex = n
   const course = active()
   const manual = course.manual
   dragBur = false
   const procedure = s.module === 'procedure'
   switchView(
-    manual || (!procedure && [1, 4, 5].includes(n)) || (procedure && n >= 3) ? 'whole' : 'anatomy',
+    manual || (!procedure && [1, 5].includes(n)) || (procedure && n >= 3) ? 'whole' : 'anatomy',
   )
   if (manual) {
     s.pitch = 1.04
@@ -1041,20 +940,10 @@ function changeCase(n) {
     '</div><div class="line"><strong id="topic"></strong><output id="count"></output></div><p id="description"></p>' +
     (manual
       ? '<button id="dragBur" aria-pressed="false">连续牙钻</button><div class="line"><label for="radius">去除半径</label><output id="size"></output></div><input type="range" id="radius" min="3" max="18"><div class="steps"><button id="undo">撤销</button><button id="clear">清空</button></div>'
-      : '<input type="range" aria-label="演示进度" id="timeline" min="0" max="' +
-        (course.stages.length - 1) +
-        '"><div class="steps"><button id="back">上一步</button><button class="primary" id="play">播放</button><button id="next">下一步</button></div>') +
-    (!manual ? '<button id="compare">' + svg('ArrowLeftRight') + '<span></span></button>' : '') +
-    '<small>仅展示形态变化，未模拟临床操作参数。</small>'
-  if (!manual) click('#compare', compare)
-  if (procedure && n < 2) {
-    const start = document.createElement('button')
-    start.id = 'startPractice'
-    start.className = 'primary'
-    start.innerHTML = svg('Drill') + '动手练习'
-    start.onclick = () => practice.begin(n, playback?.attempt)
-    $('#compare').after(start)
-  }
+      : '')
+  $('#lesson').classList.toggle('timeline', !manual)
+  $('#lesson').classList.toggle('playing', false)
+  player.bind(n, caseName(course), true)
   $('#lesson')
     .querySelectorAll('[data-case]')
     .forEach((b) => (b.onclick = () => changeCase(Number(b.dataset.case))))
@@ -1086,23 +975,12 @@ function changeCase(n) {
       strokeStatus()
     })
     update()
-  } else {
-    $('#timeline').oninput = (e) => {
-      stop()
-      stage(Number(e.target.value))
-    }
-    click('#back', () => {
-      stop()
-      stage(step - 1)
-    })
-    click('#next', () => {
-      stop()
-      stage(step + 1)
-    })
-    click('#play', togglePlayback)
+    $('#topic').textContent = course.stages[0][0]
+    $('#description').textContent = course.stages[0][1]
+    $('#mini').textContent = '点击牙体去除 · 拖动旋转'
+    s.effect = effectAt(s.module, caseIndex, 0)
+    strokeStatus()
   }
-  stage(manual || procedure ? 0 : Math.min(3, course.stages.length - 1))
-  if (manual) strokeStatus()
 }
 function strokeStatus() {
   const n = app.cuts.count
@@ -1136,7 +1014,7 @@ async function enterModule(mod) {
     toast('本演示使用 37 左下第二磨牙')
   }
   if (main.classList.contains('tour')) showRoom(false)
-  stop()
+  player.close()
   inspection.clear(true)
   s.module = mod
   $('#tags').title = mod ? '切换演示标注' : '切换结构标注'

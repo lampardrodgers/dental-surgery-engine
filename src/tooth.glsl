@@ -58,13 +58,20 @@ vec4 scan(vec3 p){
   if(outside>0.)return vec4(vec3(outside+.535),0.);
   return (texture(model,coord)*255.-128.)*.00625;
 }
+vec4 tissues(vec4 s){
+  float hard=max(s.x,-s.z);
+  return vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
+              max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
+}
 vec4 anatomy(vec3 p){
   vec4 s=scan(p);
-  float hard=max(s.x,-s.z);
   float clip=sectionDist(p);
-  vec4 d=vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
-              max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
-  d=operate(p,d,s);
+  vec4 d=operate(p,tissues(s),s);
+  if(cusp.z>.5 && disease.y>1.){
+    vec3 q=unchip(p);
+    vec3 detached=max(tissues(scan(q)).xyz,vec3(-.71*fissure(q)));
+    d.xyz=min(d.xyz,detached);
+  }
   d.xyz=max(d.xyz,vec3(clip));
   d.w=max(d.w,clip-(casePlane.x>2.5?0.:unroof*30.));
   return d;
@@ -227,7 +234,7 @@ void main(){
   vec3 ro=center+right*((uv.x-.5)*span.x)+up*((uv.y-.5)*span.y)+eye*40.;
   vec3 rd=-eye;
   vec3 inv=1./(rd+vec3(.0000001));
-  vec3 r=vec3(8.25+23.4*split,11.6+(compact>.5?11.:5.)*split,7.15);
+  vec3 r=vec3(8.25+23.4*split+3.*cusp.z,11.6+(compact>.5?11.:5.)*split,7.15+1.42*cusp.z);
   vec3 o=ro;
   vec3 a=(-r-o)*inv,b=(r-o)*inv;
   vec3 lo=min(a,b),hi=max(a,b);
@@ -261,6 +268,7 @@ void main(){
       if(tubes.z==stepDist)id=6;
       if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
+      pick=id;
       vec3 c=shade(pos,id);
       float opacity=id<4?visible[id]:vessels[id-4];
       if(id<3&&treatment.z>.5&&opacity<.45){
@@ -268,25 +276,29 @@ void main(){
         c=mix(vec3(.415,.686,.919),vec3(.14,.372,.699),edge*edge);
       }
       if(id==3 && emptyLumen(pos)){
+        pick=pos.y>=chamberFloor()?PICK_OPENING:PICK_LUMEN;
         float edge=1.-abs(dot(normalAt(pos,id),eye));
-        opacity=.18+.72*edge;
+        opacity=pos.y>=chamberFloor()?.068+.27*edge:.18+.72*edge;
         c=mix(vec3(.51,.765,.86),vec3(.1,.31,.54),edge);
       }
-      if(id==3 && opacity>.5 && treatment.z<.5 && disease.z<.1) {
+      if(id==3 && opacity>.5 && treatment.z<.5 ) {
         // Keep the pulp saturated while letting the smaller vessels read through it.
-        c=mix(c,vec3(1.,.19,.21),.28);
+        c=mix(c,vec3(1.,.19,.21),.28*(1.-smoothstep(0.,.21,disease.z))*(1.-pathology.z));
       }
       if(opacity<.99 && id!=3) opacity*=.55+.45*pow(1.-abs(dot(normalAt(pos,id),eye)),2.);
       if(id>3 && alpha.w<1. && alpha.w>.5 && acc.a<.99) {
-        acc*=.46;
-        strongest*=.46;
+        float passthrough=mix(1.,.46,smoothstep(.0,.45,opacity));
+        acc*=passthrough;
+        strongest*=passthrough;
       }
       // Store the dominant visible tissue (including vessels seen through
       // translucent pulp). The edit tool instead needs the first hard surface.
       float weight=(1.-acc.a)*opacity;
-      if(weight>strongest && (disease.w<.5||strongest==0.)){
-        strongest=weight;
-        surface=vec4(pos/24.+.5,float(id+1)/255.);
+      // In the endodontic transparency view keep the open chamber and
+      // prepared canals pickable through the ghosted outer shell.
+      if((weight>strongest || (id==3&&canalGuide())) && (disease.w<.5||strongest==0.)){
+        strongest=id==3&&canalGuide()?1.:weight;
+        surface=vec4(pos/24.+.5,float(pick+1)/255.);
       }
       acc+=weight*vec4(c,1.);
       if(acc.a>.994)break;

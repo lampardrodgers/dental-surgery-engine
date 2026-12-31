@@ -1,15 +1,22 @@
 import { chromium } from 'playwright'
-import { spawn } from 'node:child_process'
+import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { pathToFileURL } from 'node:url'
 import { resolve } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
+import { track } from '../src/timeline.js'
+import { diseaseCue } from '../src/pathology.js'
 import { treatments } from '../src/treatment.js'
 mkdirSync('.work', { recursive: true })
 const b = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
 const rate = 24
 const quick = process.argv.includes('--quick')
 const output = quick ? '.work/short.mp4' : '.work/Dental-Studio-demo.mp4'
+const version = JSON.parse(readFileSync('package.json', 'utf8')).version
+const chapters = [],
+  captions = []
+const capture = output + '.capture.mp4'
+let endFrame
 const enc = spawn(
   'ffmpeg',
   [
@@ -35,7 +42,7 @@ const enc = spawn(
     '16',
     '-movflags',
     '+faststart',
-    output,
+    capture,
   ],
   { stdio: ['pipe', 'ignore', 'inherit'] },
 )
@@ -74,7 +81,10 @@ try {
     await tick(230)
     await send(Math.round(rate * t))
   }
-  const label = (t) => console.log(Math.round((i / rate) * 10) / 10, t)
+  const label = (title) => {
+    console.log((i / rate).toFixed(2), title)
+    chapters.push({ frame: i, title })
+  }
   const drag = async (s, dx, dy, secs = 1) => {
     const rc = await box(s)
     const x = rc.x + rc.width / 2,
@@ -90,50 +100,111 @@ try {
     }
     await p.mouse.up()
   }
-  const exercise = async (index) => {
-    await click('[data-case="' + index + '"]')
-    await hold(0.6)
-    await click('#startPractice')
-    const tasks = treatments[index].tasks
-    for (const [j, task] of tasks.entries()) {
-      label(await $('#actionTitle').innerText())
-      await hold(0.26)
-      const count = await $('.target').count()
-      for (let k = 0; k < count; k++) {
-        const selector = '[data-slot="' + k + '"]'
-        const r = await box(selector)
-        await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
-        await tick(34)
-        await send(2)
-        await p.mouse.down()
-        const step = quick ? 240 : 52
-        const enough = Math.ceil(task.ms / step) + 3
-        for (let n = 0; n < enough; n++) {
-          await tick(step)
-          await send(1)
-          if (
-            (await $('#actionTitle').innerText()) !== task.title ||
-            (await $(selector)
-              .getAttribute('class')
-              .then((v) => v.includes('done')))
-          )
-            break
-        }
-        await p.mouse.up()
-      }
-      if ((await $('#actionTitle').innerText()) === task.title)
-        throw Error('No transition at ' + task.title)
-    }
-    await hold(0.86)
-    await click('#recenter')
-    await hold(0.88)
-    await click('#recenter')
-    await hold(0.95)
-    await click('#leaveAction')
-    await click('#tags')
-    await hold(1.4)
+  // Keep the clock moving at the browser's real rate. With no wall-clock
+  // dependency, a slow renderer can still export every sampled frame.
+  const advanceFrame = async (ms) => {
+    if (ms > 32) await p.clock.fastForward(ms - 16)
+    await tick(ms > 32 ? 16 : ms)
   }
-  label('Studio')
+  const exercise = async (index, phase) => {
+    label(index ? '根管练习 · 逐管冲洗' : '修复练习 · 分区去龋')
+    await click('[data-case="' + index + '"]')
+    await click('[data-point="' + phase + '"]')
+    await click('#startPractice')
+    await hold(0.65)
+    const task = treatments[index].tasks[phase]
+    const count = await $('.target').count()
+    if (!count) throw Error('Exercise has no target')
+    for (let k = 0; k < count; k++) {
+      const selector = '[data-slot="' + k + '"]'
+      const r = await box(selector)
+      await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
+      await tick(34)
+      await send(2)
+      await p.mouse.down()
+      const ms = quick ? 145 : 49
+      for (let n = 0; n < Math.ceil(task.ms / ms) + 8; n++) {
+        await advanceFrame(ms)
+        await send(1)
+        if (
+          (await $('#actionTitle').innerText()) !== task.title ||
+          (await $(selector + '.done').count())
+        )
+          break
+      }
+      await p.mouse.up()
+    }
+    if ((await $('#actionTitle').innerText()) === task.title)
+      throw Error('No transition at ' + task.title)
+    await hold(0.66)
+    await p.mouse.move(3, 3)
+    await click('#leaveWork')
+  }
+  const choose = async (index) => {
+    await click('[data-case="' + index + '"]')
+    await click('[data-point="0"]')
+  }
+  const run = async (module, index) => {
+    const speed = module === 'disease' ? 2 : index < 2 ? 1 : 1.5
+    await $('#rate').selectOption(String(speed))
+    const max = Number(await $('#timeline').getAttribute('max'))
+    await hold(0.45)
+    const line = track(module, index, 3)
+    if (max !== line.total) throw Error('Unexpected demonstration length')
+    for (let j = 0; j < line.last; j++) {
+      const start = (1000 * i) / rate
+      const align = (ms) =>
+        Math.max(start, start + (ms / speed - 96) * (quick ? 1000 / (127 * rate) : 1))
+      const task = module === 'procedure' ? treatments[index].tasks[j] : null
+      const [what, why] = task
+        ? [task.title + '  ·  ' + task.device + '  ·  ' + task.material, task.result]
+        : diseaseCue(index, j + 0.5)
+      captions.push({
+        start: align(line.marks[j]),
+        end: align(line.marks[j + 1]),
+        text: what + '\n' + why,
+      })
+    }
+    await click('#play')
+    let elapsed = 0
+    for (let n = 1; elapsed < max / speed + 70; n++) {
+      const time = quick ? n * 127 : Math.round((n * 1000) / rate)
+      await advanceFrame(time - elapsed)
+      elapsed = time
+      await send(1)
+    }
+    if ((await $('#play').getAttribute('aria-pressed')) === 'true')
+      throw Error('Clock did not finish')
+    await hold(0.68)
+  }
+  const disease = async (index, name) => {
+    label(name)
+    await choose(index)
+    await run('disease', index)
+    if (index === 0) {
+      await click('#tags')
+      await hold(0.39)
+      const spot = await box('#labels g[data-layer="7"] circle')
+      await p.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2)
+      await hold(1.19)
+      await p.mouse.move(3, 3)
+      await click('#compare')
+      await hold(0.76)
+      await click('#compare')
+      await hold(0.84)
+    }
+  }
+  const operation = async (index) => {
+    label(treatments[index].name)
+    await choose(index)
+    await run('procedure', index)
+    if (index < 2) {
+      await click('#tags')
+      await hold(1.25)
+      await exercise(index, index ? 3 : 0)
+    }
+  }
+  label('牙齿实验室 · 三维诊所')
   await hold(1.25)
   await drag('#viewport canvas', -90, 55, 1.18)
   await hold(0.53)
@@ -142,6 +213,7 @@ try {
   await drag('#room', -72, 23, 0.83)
   await hold(0.42)
   await click('#backToTooth')
+  label('恒牙牙弓与智齿')
   await click('#archOpen')
   await p.waitForFunction(() => document.getElementById('atlas').open, null, { polling: 25 })
   await tick(200)
@@ -166,6 +238,7 @@ try {
       await hold(0.93)
     }
   }
+  label('组织联动与分层拆解')
   await p.selectOption('#model', 'pearl')
   await p.waitForSelector('#loading', { state: 'hidden' })
   await click('[data-view=anatomy]')
@@ -179,31 +252,88 @@ try {
   await click('#all')
   await click('[data-view=explode]')
   await hold(1.02)
-  label('Caries')
   await click('[data-module=disease]')
-  await click('#back')
-  await click('#back')
-  await click('#back')
-  await click('#tags')
-  await hold(0.84)
-  for (let j = 0; j < 4; j++) {
-    await click('#next')
-    await hold(0.84)
-  }
-  await click('[data-view=whole]')
-  await hold(0.83)
+  for (const [index, name] of [
+    [0, '窝沟龋 · 进展与对照'],
+    [3, '邻面龋'],
+    [4, '根面龋'],
+    [2, '牙髓炎'],
+    [6, '根尖周炎'],
+    [1, '牙尖折裂'],
+    [5, '牙体磨损'],
+    [7, '牙周病'],
+  ])
+    await disease(index, name)
   await click('[data-module=procedure]')
-  await exercise(0)
-  await exercise(1)
-  await click('[data-view=whole]')
-  await hold(0.83)
+  for (const index of [0, 1, 3, 4]) await operation(index)
   await click('[data-module=""]')
   await p.mouse.move(3, 3)
-  await hold(1.52)
-  label('End')
+  await hold(1.12)
+  endFrame = i
+  console.log((i / rate).toFixed(2), 'End')
 } finally {
   enc.stdin.end()
   await b.close()
   const [status] = await done
   if (status !== 0) throw Error('FFmpeg exited with status ' + status)
 }
+const metadata = output + '.ffmetadata'
+const stamp = (frame) => Math.round((frame * 1000) / rate)
+const body = chapters
+  .map(({ frame, title }, i) =>
+    [
+      '[CHAPTER]',
+      'TIMEBASE=1/1000',
+      'START=' + stamp(frame),
+      'END=' + stamp(chapters[i + 1]?.frame ?? endFrame),
+      'title=' + title,
+    ].join('\n'),
+  )
+  .join('\n')
+writeFileSync(metadata, ';FFMETADATA1\ntitle=牙齿实验室 · V' + version + '\n' + body + '\n')
+const subtitle = output + '.srt'
+const clock = (ms) => new Date(Math.round(ms)).toISOString().slice(11, 23).replace('.', ',')
+writeFileSync(
+  subtitle,
+  captions
+    .map(
+      ({ start, end, text }, k) =>
+        k + 1 + '\n' + clock(start) + ' --> ' + clock(end) + '\n' + text + '\n',
+    )
+    .join('\n'),
+)
+execFileSync('ffmpeg', [
+  '-loglevel',
+  'error',
+  '-y',
+  '-i',
+  capture,
+  '-f',
+  'ffmetadata',
+  '-i',
+  metadata,
+  '-f',
+  'srt',
+  '-i',
+  subtitle,
+  '-map',
+  '0:v',
+  '-map',
+  '2:s',
+  '-map_metadata',
+  '1',
+  '-map_chapters',
+  '1',
+  '-c',
+  'copy',
+  '-c:s',
+  'mov_text',
+  '-metadata:s:s:0',
+  'language=zho',
+  '-disposition:s:0',
+  '0',
+  '-movflags',
+  '+faststart',
+  output,
+])
+unlinkSync(capture)

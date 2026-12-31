@@ -1,3 +1,4 @@
+int pick; // Visual material ID for the current ray intersection.
 uniform vec4 disease; // decay, fracture, inflammation, free edit field
 uniform vec4 pathology; // wear, apical lesion, necrosis, periodontium
 uniform vec3 treatment; // access type, resin, endodontic stage
@@ -5,12 +6,14 @@ uniform vec4 entry,axis; // current surface point and radius, outward unit vecto
 uniform vec4 depthInfo; // enamel (or cementum), remaining wall, cavity floor, site type
 uniform vec3 apex;
 uniform vec2 radii;
+uniform vec3 cusp; // tilted height, max y, detached fragment enabled
 uniform sampler3D edits;
 float fissure(vec3 p){
   return p.x-radii.x*.528+.58*(p.y-7.5)+p.z*.19+.068*sin(7.*p.y+3.*p.z);
 }
 float wearPlane(vec3 p){
-  return p.y-9.74+pathology.x*3.29+.082*p.x+.05*p.z;
+  float plane=mix(cusp.x+.015,min(6.46,cusp.x-2.25),pathology.x);
+  return p.y-plane+.082*p.x+.05*p.z;
 }
 vec2 axial(vec3 p){
   vec3 q=entry.xyz-p;
@@ -29,9 +32,11 @@ float access(vec3 p){
 }
 uniform vec4 work; // independent bur zones, adhesive
 uniform vec4 finishing; // cure, polish, chamber, crown
+uniform float luting;
+uniform vec4 details; // cavity rinse, adhesive cure, core build-up, surface polish
 uniform vec3 extras; // reduction, trial crown, calculus
 uniform vec4 pathX,pathZ,midX,midZ,endX,endZ,endY;
-uniform vec4 cleaned,rinsed,packedCanals;
+uniform vec4 cleaned,rinsed,dried,packedCanals;
 uniform float numPaths;
 
 int channelAt(vec3 p){
@@ -54,7 +59,7 @@ float prep(vec3 p){
   // Three overlapping bur sweeps. The final boundary is the rounded cavity.
   float a=access(p);
   if(min(work.x,min(work.y,work.z))>=1.)return a;
-  float x=(p.x-entry.x)*(axis.z<-.1?-1.:1.);
+  float x=axis.z<-.1?dot((p-entry.xyz).yz,vec2(axis.z,-axis.y)):p.x-entry.x;
   vec3 edge=abs(x+w*vec3(.575,0.,-.575))-.471*w;
   vec3 root=v.y-depthInfo.z*work.xyz;
   vec3 zones=max(edge,root);
@@ -85,6 +90,23 @@ float softCut(vec3 p){
   return max(d,p.y-reach);
 }
 float deeper(vec3 p,int i,float t){return p.y-mix(chamberFloor(),endY[i]-.36,t);}
+// A band of liquid advances with the rinse and retreats from the orifice
+// as a paper point follows. The other canals retain their own fill levels.
+float fluid(vec3 p,int i){
+  return min(deeper(p,i,rinsed[i]),-deeper(p,i,dried[i]));
+}
+float arcAt(vec3 p){
+  return fract((atan(p.x,p.z+.00001)+1.35)/6.28318530718);
+}
+float swept(vec3 p,float t){
+  float a=arcAt(p)*.948;
+  return smoothstep(a,a+.052,t);
+}
+float porcelainSeat(){return smoothstep(.77,1.,finishing.w);}
+float reduction(vec3 p){
+  float progress=extras.x>=1.?1.:swept(p,extras.x);
+  return .68*progress*(1.-porcelainSeat());
+}
 float vesselCut(vec3 p){
   return treatment.z>.5?softCut(p):-10.;
 }
@@ -98,58 +120,106 @@ vec4 shapeTreatment(vec3 p,vec4 d,vec4 s){
       // A thin enlarged band at cleaned walls lets the lumen remain visible.
       float lumen=s.z-.093*smoothstep(0.,.45,shaped);
       d.y=max(d.y,-lumen);
-      float liquid=deeper(p,k,rinsed[k]);
-      float fillLevel=mix(endY[k]-.39,chamberFloor(),packedCanals[k]);
+      float liquid=fluid(p,k);
+      float fillLevel=deeper(p,k,packedCanals[k]);
       if(canalGuide()&&cleaned[k]>0.)d.w=min(d.w,max(lumen,s.x));
-      if(rinsed[k]>0.&&!hasPacking())
+      if(rinsed[k]>0.&&dried[k]<1.)
         d.w=min(d.w,max(max(lumen,s.x),-liquid));
       if(packedCanals[k]>0.)
-        d.w=min(d.w,max(max(lumen,s.x),p.y-fillLevel));
+        d.w=min(d.w,max(max(lumen,s.x),-fillLevel));
+    }else if(canalGuide()&&treatment.y<=0.){
+      // A translucent, open chamber connects each canal to the access.
+      d.w=min(d.w,max(s.x,min(s.z,access(p))));
     }else if(treatment.y>0.){
       float level=mix(chamberFloor(),7.,min(1.,treatment.y*2.));
       d.w=min(d.w,max(max(s.z,s.x),p.y-level));
     }
   }
-  if(extras.x>.5)d.xyz=max(d.xyz,vec3(min(p.y-2.18,.68+s.x)));
+  if(extras.x>0.&&finishing.w<1.)d.xyz=max(d.xyz,vec3(min(p.y-2.18,reduction(p)+s.x)));
   return d;
 }
 bool emptyLumen(vec3 p){
-  if(!canalGuide()||p.y>=chamberFloor())return false;
+  if(!canalGuide())return false;
+  if(p.y>=chamberFloor())return treatment.y<=0.;
   int i=channelAt(p);
   if(cleaned[i]<=0.||deeper(p,i,cleaned[i])<0.)return false;
-  if(hasPacking())return p.y>mix(endY[i]-.39,chamberFloor(),packedCanals[i]);
-  return rinsed[i]<=0.||deeper(p,i,rinsed[i])<0.;
+  if(hasPacking())return deeper(p,i,packedCanals[i])<0.;
+  return rinsed[i]<=0.||dried[i]>=1.||fluid(p,i)<0.;
 }
 vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
-  if(extras.x>.5&&id<3&&s.x<-.655&&p.y>2.1)return vec3(.965,.762,.423)*(.73+.27*light);
+  if(id<3&&details.z>0.&&fissure(p)>.0&&p.y>2.1)pick=PICK_CORE;
+  if(id<3&&details.z>0.&&fissure(p)>-.026&&p.y>2.1)
+    c=mix(c,vec3(.718,.917,.998)*(.81+.19*light),smoothstep(-.026,.036,fissure(p)));
+  if(extras.x>0.&&id<3&&p.y>2.1&&finishing.w<1.){
+    float amount=reduction(p);
+    float edge=1.-smoothstep(.024,.084,abs(s.x+amount));
+    if(edge>.25&&amount>.13)pick=PICK_PREPARED;
+    c=mix(c,vec3(.965,.762,.423)*(.73+.27*light),edge*smoothstep(.0,.42,amount));
+  }
   if(treatment.z>.5&&id==3){
     if(p.y<chamberFloor()){
       int i=channelAt(p);
+      if(packedCanals[i]>0.)pick=PICK_PACKING;
       if(packedCanals[i]>0.)return mix(vec3(.787,.223,.037),vec3(1.,.659,.121),.24+.76*light);
-      if(rinsed[i]>0.)return mix(vec3(.066,.597,.916),vec3(.44,.964,1.),light);
-    }else if(treatment.y>0.)return vec3(.844,.921,.978)*(.91+.09*light);
+      if(rinsed[i]>0.&&dried[i]<1.){
+        pick=PICK_IRRIGANT;
+        float wave=.5+.5*cos(5.5*p.y+64.*rinsed[i]+32.*dried[i]);
+        return mix(vec3(.015,.397,.866),vec3(.46,.978,1.),.15+.39*light+.39*wave);
+      }
+    }else if(treatment.y>0.){pick=PICK_CORE;return vec3(.844,.921,.978)*(.91+.09*light);}
   }
   if(id>2)return c;
   if(treatment.x>.5){
     float a=access(p);
+    if(treatment.y<1.&&abs(prep(p))<.065)pick=PICK_OPENING;
     if(treatment.z>.5&&abs(s.z)<.175&&p.y<2.36&&cleaned[channelAt(p)]>.0&&treatment.y<.01)
       c=mix(c,vec3(.479,.252,.131),.56);
-    if(work.w>0.&&abs(a)<.093&&treatment.y==0.)
-      c=mix(c,vec3(.044,.845,.747)*(.8+.2*light),work.w);
+    if(treatment.x<1.5&&treatment.y==0.&&abs(a)<.162){
+      vec2 wall=axial(p);
+      float h=clamp(wall.y/depthInfo.z,0.,1.);
+      if(details.x<1.&&abs(prep(p))<.047){
+        float debris=smoothstep(.51,.77,noise(p*11.5))*(1.-smoothstep(.0,.81,details.x));
+        c=mix(c,vec3(.49,.28,.16),debris*.42);
+        float stream=smoothstep(.0,.14,details.x)*(1.-smoothstep(.78,1.,details.x));
+        if(stream>.1)pick=PICK_WATER;
+        float wave=.32+.15*cos(9.*wall.y-55.*details.x);
+        c=mix(c,vec3(.2,.789,1.),stream*wave);
+      }
+      if(work.w>0.&&abs(a)<.103){
+        float coated=smoothstep(.88*h,.88*h+.12,work.w);
+        vec3 film=mix(vec3(.015,.742,.678),vec3(.492,.923,.913),details.y);
+        float border=1.-smoothstep(.019,.096,abs(a));
+        if(coated*border>.09)pick=PICK_BOND;
+        c=mix(c,film*(.84+.16*light),coated*(section?border:.33*border));
+      }
+    }
     if(treatment.y>0.&&a<.025){
+      pick=treatment.z>.5?PICK_CORE:PICK_RESTORATION;
       vec3 resin=mix(vec3(.076,.739,.956),vec3(.924,.955,.99),finishing.x);
       float line=smoothstep(-.149,-.008,a);
       if(section)resin=mix(resin,vec3(.18,.67,.898),line*.72);
+      else if(finishing.x<1.)resin=mix(resin,vec3(.63,.86,1.),.11*(1.-light));
       if(!section&&finishing.y>0.)resin=mix(resin,c,.73*finishing.y);
       c=mix(c,resin*(section?1.:.85+.15*light),1.-smoothstep(-.02,.029,a));
     }
   }
+  if(details.w>0.&&p.y>2.2&&s.x>-.08&&!section){
+    float shine=(1.-smoothstep(.46,1.22,abs(p.y-3.6)))*swept(p,details.w);
+    c=mix(c,vec3(.943,.986,1.),.24*shine);
+  }
   if(finishing.w>0.&&p.y>2.15&&s.x>-.69){
     float band=smoothstep(2.15,2.32,p.y)*smoothstep(-.69,-.57,s.x);
-    vec3 porcelain=extras.y>.5?vec3(.376,.823,.982):vec3(.943,.974,1.);
+    if(band*porcelainSeat()>.34)pick=PICK_PORCELAIN;
+    vec3 porcelain=mix(vec3(.943,.974,1.),vec3(.376,.823,.982),extras.y);
     if(section)porcelain=mix(porcelain,vec3(.185,.724,.882),1.-smoothstep(-.63,-.44,s.x));
-    else porcelain=mix(porcelain,c,extras.y>.5?.13:.59);
-    c=mix(c,porcelain*(.91+.09*light),band*finishing.w);
+    else porcelain=mix(porcelain,c,mix(.59,.13,extras.y));
+    c=mix(c,porcelain*(.91+.09*light),band*porcelainSeat());
+    if(luting>.57&&section){
+      float fill=smoothstep(.57,.99,luting)*porcelainSeat();
+      float seam=(1.-smoothstep(.035,.103,abs(s.x+.595)))*fill;
+      c=mix(c,vec3(.072,.724,.676),seam);
+      if(seam>.4)pick=PICK_LUTING;
+    }
   }
   return c;
 }
@@ -158,23 +228,33 @@ float decay(vec3 p,float t){
   vec2 v=axial(p);
   float w=entry.w;
   float enamel=depthInfo.x;
-  float depth=mix(.01,enamel,smoothstep(.05,.48,t));
-  depth+=max(.0,depthInfo.y-enamel)*smoothstep(.48,1.,t);
-  float early=1.-smoothstep(.21,.34,t);
   float root=step(1.5,depthInfo.w);
-  float r=w*(.31+.115*t+.39*early+.25*root);
-  float irregular=.034*sin(p.x*7.+p.z*4.)+.037*cos(p.z*5.2-p.y*4.6);
+  float depth=mix(.015,enamel,smoothstep(0.,.48,t));
+  depth+=max(0.,depthInfo.y-enamel)*smoothstep(.43,1.,t);
+  float early=1.-smoothstep(.21,.4,t);
+  float r=w*(.31+.115*t+.32*early+.21*root)*smoothstep(-.04,.22,t);
+  float irregular=(.034*sin(p.x*7.+p.z*4.)+.037*cos(p.z*5.2-p.y*4.6))*smoothstep(.04,.25,t);
   float neck=r*(1.+.24*cos(3.14*v.y/max(.24,enamel)));
-  float throat=roundMax(v.x-neck,v.y-depth,.37*w);
-  float spread=w*(.63+.19*t)*smoothstep(.34,.64,t);
-  float reach=max(.18,(depth-enamel)*.61+.04*w);
-  float shape=spread/reach;
+  float throat=roundMax(v.x-neck,v.y-depth,.31*w);
+  float spread=w*(.63+.19*t)*smoothstep(.32,.64,t);
+  float reach=max(.13,(depth-enamel)*.61+.04*w);
+  float shape=max(.32,spread/reach);
   float bulb=(length(vec2(v.x,(v.y-depth+reach)*shape))-spread)/max(1.,shape);
-  return min(throat,spread>.12?bulb:1.)+irregular;
+  return min(throat,bulb+(1.-smoothstep(.04,.24,spread))*w)+irregular;
+}
+// Invert a rigid displacement of the chipped cusp around a crown pivot. The
+// moving piece samples the original tissue field at its original position.
+vec3 unchip(vec3 p){
+  float t=smoothstep(1.,2.,disease.y);
+  vec3 pivot=vec3(radii.x*.64,cusp.y-1.4,1.);
+  vec3 q=p-pivot-vec3(2.79*t,1.29*t-.43*t*t,.69*t);
+  float a=.39*t;
+  q.xy=mat2(cos(a),sin(a),-sin(a),cos(a))*q.xy;
+  return q+pivot;
 }
 float gumLevel(vec3 p){
   float t=pathology.w;
-  return 2.18+.22*cos(1.34*p.x+.15*p.z)+.06*p.z+(t==2.?.39:0.)-max(0.,t-2.)*1.17;
+  return 2.18+.22*cos(1.34*p.x+.15*p.z)+.06*p.z+.39*smoothstep(1.,2.,t)*(1.-smoothstep(2.,3.,t))-max(0.,t-2.)*1.17;
 }
 float surround(vec3 p,float s){
   float gy=gumLevel(p);
@@ -187,18 +267,24 @@ float surround(vec3 p,float s){
 float stone(vec3 p,float s){
   float uneven=.19*sin(3.*p.x+1.42*p.z)+.166*cos(p.z*3.1);
   float level=gumLevel(p)+.31;
-  return max(max(s-.34-.13*uneven,.016-s),max(abs(p.y-level)-.42+uneven,p.x-radii.x*(2.35*extras.z-1.12)));
+  float remaining=1.-swept(p,1.-extras.z);
+  return max(max(s-(.34+.13*uneven)*remaining,.016-s),abs(p.y-level)-.42+uneven);
 }
 float apicalZone(vec3 p){
   vec3 q=p-apex-vec3(0.,.26,.0);
-  return length(q*vec3(.91,1.17,1.))-(.51+pathology.y*1.38)+.068*sin(q.x*5.+q.y*1.3)*sin(q.z*5.);
+  return length(q*vec3(.91,1.17,1.))-(1.89*pow(pathology.y,.75))+.068*sin(q.x*5.+q.y*1.3)*sin(q.z*5.);
 }
 vec4 operate(vec3 p,vec4 d,vec4 s){
-  if(disease.x>.27){
-    float bite=decay(p,disease.x*.82)+.093*entry.w;
+  if(disease.x>.17){
+    float opening=smoothstep(.17,.46,disease.x);
+    float bite=decay(p,disease.x*.82)+(.093+.95*(1.-opening))*entry.w;
     d.xyz=max(d.xyz,vec3(-bite));
   }
-  if(disease.y>1.5)d.xyz=max(d.xyz,vec3(.71*fissure(p)));
+  if(disease.y>1.){
+    float loss=.71*fissure(p);
+    if(details.z>0.)loss=min(loss,p.y-mix(1.85,cusp.y+.035,details.z));
+    d.xyz=max(d.xyz,vec3(loss));
+  }
   if(pathology.x>0.)d.xyz=max(d.xyz,vec3(wearPlane(p)));
   if(pathology.y>0.)d.z=min(d.z,max(apicalZone(p),.034-s.x));
   if(pathology.w>0.)d.z=min(d.z,surround(p,s.x));
@@ -215,48 +301,55 @@ vec3 illustrate(vec3 color,vec3 p,int id,float key,vec4 s,bool section){
   if(id==3){
 
     if(disease.z>0.){
-      float heat=smoothstep(-.8,.8,p.y-5.7+13.*disease.z);
+      float heat=smoothstep(-.88,.96,p.y-5.7+13.*disease.z)*smoothstep(0.,.22,disease.z);
+      if(heat>.25)pick=PICK_INFLAMED;
       color=mix(color,vec3(.67+.22*key,.035,.17),heat*.95);
     }
-    if(pathology.z>.5)color=vec3(.38,.177,.21)*(.81+.26*key);
+    if(pathology.z>.36)pick=PICK_NECROTIC;
+    color=mix(color,vec3(.38,.177,.21)*(.81+.26*key),pathology.z);
   }
   if(id>2)return restoreColor(color,p,id,key,s,section);
-  if(extras.z>0.&&id==2&&s.x>.012&&abs(stone(p,s.x))<.024&&p.y>gumLevel(p))return vec3(.775,.57,.247)*(.75+.25*key)+.12*noise(p*22.);
+  if(extras.z>0.&&id==2&&s.x>.012&&abs(stone(p,s.x))<.024&&p.y>gumLevel(p)){pick=PICK_STONE;return vec3(.775,.57,.247)*(.75+.25*key)+.12*noise(p*22.);}
   if(pathology.y>0.&&id==2&&s.x>.01){
+    pick=PICK_APICAL;
     float border=smoothstep(-1.3,.06,apicalZone(p));
     return mix(vec3(.86,.15,.21),vec3(1.,.59,.29),border)*(.76+key*.25);
   }
   if(pathology.w>0.&&id==2&&s.x>.01){
     float loss=max(0.,pathology.w-2.);
     float bone=1.-smoothstep(-.14,.04,p.y-.25+1.76*loss+.24*cos(p.x));
-    float inflamed=pathology.w>1.5?smoothstep(-1.8,.16,p.y-gumLevel(p)):0.;
+    pick=section&&bone>.5?PICK_BONE:PICK_GUM;
+    float inflamed=smoothstep(1.,2.,pathology.w)*smoothstep(-1.8,.16,p.y-gumLevel(p));
     vec3 gum=mix(vec3(1.,.56,.64),vec3(.96,.127,.29),inflamed);
     vec3 boneTint=vec3(.992,.883,.714)-.17*smoothstep(.64,.79,noise(7.6*p));
     return mix(gum,boneTint,section?bone:0.)*(.83+.19*key);
   }
   if(disease.x>.0){
-    float edge=decay(p,disease.x)+.088*(noise(6.4*p)-.5);
-    float f=1.-smoothstep(-.048,.116,edge);
+    float t=disease.x;
+    float edge=decay(p,t)+.088*(noise(6.4*p)-.5);
+    float onset=smoothstep(0.,.17,t);
+    float dark=smoothstep(.19,.42,t);
+    float f=onset*(1.-smoothstep(-.048,.116,edge));
+    if(edge<.149&&onset>.038)pick=PICK_CARIES;
     vec3 tint=mix(vec3(.192,.065,.038),vec3(.67,.347,.125),smoothstep(-.52,.076,edge));
-    if(disease.x<.27){
-      tint=depthInfo.w>1.5?vec3(.69,.38,.15):vec3(1.,1.,.95);
-      if(depthInfo.w<1.5)color=mix(color,vec3(.53,.691,.743),.74*(1.-smoothstep(.041,.194,edge)));
-    }
-    if(disease.x>.27){
-      float halo=1.-smoothstep(.034,.263,edge);
-      color=mix(color,vec3(.855,.512,.193),halo*.8);
-      if(!section)tint*=.55+.45*key;
-      else tint=mix(tint,vec3(.73,.391,.127),.29);
-    }
-    color=mix(color,tint*(.81+.19*key)+.056*noise(p*27.),f);
+    tint=section?mix(tint,vec3(.73,.391,.127),.29):tint*(.55+.45*key);
+    vec3 early=depthInfo.w>1.5?vec3(.69,.38,.15):vec3(1.,1.,.95);
+    vec3 halo=mix(depthInfo.w>1.5?vec3(.9,.68,.45):vec3(.53,.691,.743),vec3(.855,.512,.193),dark);
+    color=mix(color,halo,onset*.77*(1.-smoothstep(.034,.194+.068*dark,edge)));
+    color=mix(color,mix(early,tint,dark)*(.81+.19*key)+.056*noise(p*27.),f);
   }
-  if(disease.y>.5 && p.y>3.5){
-    float crack=abs(fissure(p));
-    if(disease.y<1.5 || abs(s.x)<.024)
-      color=mix(color,vec3(.25,.20,.29),1.-smoothstep(.026,.098,crack));
-    else if(crack<.02)color*=.925+.102*noise(p*11.);
+  if(disease.y>0. && p.y>2.2 && details.z<=0.){
+    float progress=min(1.,disease.y);
+    float line=fissure(p);
+    float front=mix(cusp.y+.2,2.42,progress);
+    float extent=smoothstep(front-.34,front+.38,p.y+.075*p.z);
+    float crack=(1.-smoothstep(.015,.043+.067*progress,abs(line)))*extent;
+    if(crack>.15||(disease.y>1.&&abs(line)<.06))pick=PICK_CRACK;
+    color=mix(color,vec3(.25,.20,.29),crack*(1.-.93*smoothstep(1.,1.3,disease.y)));
+    if(disease.y>1.&&abs(line)<.065)color*=.92+.11*noise(p*11.);
   }
   if(pathology.x>0.&&abs(wearPlane(p))<.032){
+    pick=PICK_WEAR;
     color=mix(color,id==0?vec3(.91,.889,.817):vec3(.964,.671,.316),.48);
   }
   return restoreColor(color,p,id,key,s,section);

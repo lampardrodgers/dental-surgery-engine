@@ -24,7 +24,8 @@ import source from './tooth.glsl?raw'
 import inspect from './inspect.glsl?raw'
 import effects from './effects.glsl?raw'
 import { cutField } from './edit.js'
-const fragment = source.replace('// EFFECTS', effects)
+import { featureShader, instrumentID } from './features.js'
+const fragment = source.replace('// EFFECTS', featureShader + '\n' + effects)
 import { depth, loadVolumes } from './volume.js'
 
 const vertex = `
@@ -83,7 +84,7 @@ export async function engine(canvas, invalidate = () => {}) {
     preserveDrawingBuffer: true,
     antialias: false,
   })
-  let kit
+  let kit, activeInstrument
   const gl = renderer.getContext()
   if (gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth) throw Error('设备需支持 384 层三维纹理')
   renderer.autoClear = false
@@ -235,18 +236,17 @@ export async function engine(canvas, invalidate = () => {}) {
     uniform('axis', ...site.normal, site.length)
     uniform('depthInfo', site.enamel, site.wall, site.cavity, fx.site || 0)
     uniform('apex', ...sites.apex)
+    uniform('cusp', sites.roof, sites.top, +!!fx.fragment)
     uniform('radii', ...profile.radii)
     uniform('pathology', fx.wear || 0, fx.apical || 0, fx.necrosis || 0, fx.gum || 0)
     uniform('disease', fx.decay || 0, fx.fracture || 0, fx.flare || 0, fx.manual || 0)
     uniform('treatment', fx.access || 0, fx.resin || 0, fx.endo || 0)
     uniform('work', ...(fx.cuts || [0, 0, 0]), fx.bond || 0)
     uniform('finishing', fx.cure || 0, fx.polish || 0, fx.chamber || 0, fx.crown || 0)
-    uniform(
-      'extras',
-      state.action?.task?.tool === 'crown' ? 1 : fx.reduction || 0,
-      fx.trial || 0,
-      fx.calculus || 0,
-    )
+    uniform('extras', fx.reduction || 0, fx.trial || 0, fx.calculus || 0)
+    uniform('luting', fx.cement || 0)
+    uniform('details', fx.spray || 0, fx.primer || 0, fx.core || 0, fx.buff || 0)
+    uniform('dried', ...(fx.dry || [0, 0, 0, 0]))
     uniform('cleaned', ...(fx.clean || [0, 0, 0, 0]))
     uniform('rinsed', ...(fx.rinse || [0, 0, 0, 0]))
     uniform('packedCanals', ...(fx.fill || [0, 0, 0, 0]))
@@ -283,12 +283,11 @@ export async function engine(canvas, invalidate = () => {}) {
     const opacity = levels.slice(0, 4)
     if (fx.endo && fx.chamber === 1) opacity[3] = 1
     uniform('alpha', ...opacity)
+    const hideVessels =
+      fx.chamber === 1 && fx.clean?.slice(0, sites.paths.length).every((x) => x === 1)
     uniform(
       'fibers',
-      ...(fx.necrosis ||
-      (fx.chamber === 1 && fx.clean?.slice(0, sites.paths.length).every((x) => x === 1))
-        ? [0, 0, 0]
-        : levels.slice(4, 7)),
+      ...levels.slice(4, 7).map((a) => (hideVessels ? 0 : a * (1 - (fx.necrosis || 0)))),
     )
     uniform('unroof', +state.open)
     uniform(
@@ -318,7 +317,6 @@ export async function engine(canvas, invalidate = () => {}) {
       state.explode,
       state.module,
       fx,
-      state.action?.task?.tool === 'crown',
       revision,
     ])
     if (cached !== stamp) {
@@ -328,13 +326,14 @@ export async function engine(canvas, invalidate = () => {}) {
       renderer.setRenderTarget(null)
       cached = stamp
     }
-    display.selected.value = state.module ? -1 : (state.highlight ?? -1)
+    display.selected.value = state.highlight === instrumentID ? -1 : (state.highlight ?? -1)
     display.ratio.value = ratio
     renderer.clear()
     renderer.render(screen, lens)
+    activeInstrument = state.action?.automatic ? state.action : null
     if (state.action) {
       kit ??= instruments(invalidate)
-      kit.draw(renderer, lens, c, sites, state.action)
+      kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
     }
     return c
   }
@@ -344,6 +343,21 @@ export async function engine(canvas, invalidate = () => {}) {
     const py = target.height - 1 - Math.floor((y * target.height) / canvas.clientHeight)
     if (!cached || px < 0 || py < 0 || px >= target.width || py >= target.height) return -1
     renderer.readRenderTargetPixels(target, px, py, 1, 1, sample, undefined, 1)
+    if (activeInstrument) {
+      const obstruction =
+        sample[3] && !activeInstrument.overlay
+          ? vec(...Array.from(sample.slice(0, 3), (v) => (v / 255 - 0.5) * 24))
+          : null
+      if (
+        kit.hits(
+          (2 * x) / canvas.clientWidth - 1,
+          1 - (2 * y) / canvas.clientHeight,
+          lens,
+          obstruction,
+        )
+      )
+        return instrumentID
+    }
     return sample[3] - 1
   }
   // Snap projected teaching landmarks to the nearest pixel of the correct

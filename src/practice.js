@@ -1,6 +1,6 @@
 import { advance, newAttempt, progress, treatmentEffect, treatments } from './treatment.js'
 import { anchorsFor } from './instruments.js'
-import { canalNames } from './sites.js'
+import { canalNames, rootAngle, sweepAngle } from './sites.js'
 import { clamp } from './state.js'
 
 const $ = (s) => document.querySelector(s)
@@ -9,24 +9,6 @@ function guideElement(tag, attributes) {
   const e = document.createElementNS(svgNs, tag)
   for (const [name, value] of Object.entries(attributes)) e.setAttribute(name, value)
   return e
-}
-function rootAngle(paths) {
-  // Choose a view that separates canal entrances, including buccal / palatal pairs.
-  let best = -Infinity,
-    yaw = 0
-  for (let i = -20; i <= 20; i++) {
-    const a = i * 0.066
-    const xs = paths
-      .map((path) => path[3][0] * Math.cos(a) - path[3][2] * Math.sin(a))
-      .sort((a, b) => a - b)
-    const gaps = xs.slice(1).map((x, j) => x - xs[j])
-    const score = Math.min(...gaps, 5) - 0.21 * Math.abs(a)
-    if (score > best) {
-      best = score
-      yaw = a
-    }
-  }
-  return yaw
 }
 export function createPractice({ s, sites, render, switchView, sync, exit, stop, icon }) {
   const main = $('main'),
@@ -62,7 +44,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       return
     }
     const canal = task.kind === 'canals'
-    const top = task.kind === 'zones' || ['lamp', 'polish'].includes(task.tool)
+    const top = (task.kind === 'zones' && !sites().front) || ['lamp', 'polish'].includes(task.tool)
     const crown = task.tool === 'crown'
     switchView(canal ? 'xray' : top || crown ? 'whole' : 'anatomy')
     if (canal) {
@@ -71,6 +53,12 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       s.zoom = 0.844
       s.pan = [0, 1.62]
       s.opacity = [0.27, 0.23, 0.24, 0.58, 1, 1, 1]
+    } else if (task.tool === 'prepare') {
+      switchView('whole')
+      s.pitch = 0.42
+      s.yaw = sweepAngle(taskValues()[0]) + 0.64
+      s.zoom = 0.96
+      s.pan = [0, 2.5]
     } else if (crown) {
       s.pitch = 0.18
       s.zoom = 0.84
@@ -115,7 +103,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     $('#orbit').disabled = false
     s.rotate = false
   }
-  function begin(index, saved = null) {
+  function begin(index, saved = null, reframe = false) {
     if (attempt) close()
     stop()
     s.rotate = false
@@ -128,7 +116,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     main.classList.add('working')
     $('#model').disabled = true
     $('#orbit').disabled = true
-    drawTask(!saved)
+    drawTask(!saved || reframe)
   }
   function updateExercise() {
     const { index, phase, values } = attempt
@@ -181,6 +169,15 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       '<p id="workHint">' +
       summary +
       '</p>' +
+      (task
+        ? '<div class="workKit"><span>' +
+          task.device +
+          '</span><span>' +
+          task.material +
+          '</span></div><p class="workWhy">' +
+          task.result +
+          '</p>'
+        : '') +
       '<ol id="taskList">' +
       plan()
         .tasks.map(
@@ -312,6 +309,10 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
   }
   function apply(amount) {
     const prev = attempt
+    if (current()?.tool === 'prepare' && s.view === 'whole') {
+      const now = taskValues()[0]
+      s.yaw += sweepAngle(Math.min(1, now + amount)) - sweepAngle(now)
+    }
     attempt = advance(attempt, activeSlot, amount, channels())
     if (attempt.phase !== prev.phase) {
       drawTask()

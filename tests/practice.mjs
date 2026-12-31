@@ -12,13 +12,15 @@ const b = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swi
 try {
   const errors = []
   const page = await b.newPage({ viewport: { width: 1320, height: 848 } })
-  await page.context().setOffline(true)
+  if (!process.env.TEST_URL) await page.context().setOffline(true)
   page.setDefaultTimeout(24000)
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text())
   })
-  await page.goto(pathToFileURL(resolve('dist/offline/Dental-Studio.html')).href)
+  await page.goto(
+    process.env.TEST_URL || pathToFileURL(resolve('dist/offline/Dental-Studio.html')).href,
+  )
   const $ = (s) => page.locator(s)
   const shot = async (name) => {
     await page.waitForTimeout(280)
@@ -74,7 +76,7 @@ try {
   await page.mouse.up()
   await click('#stepUndo')
   assert.equal(await $('#workPercent').innerText(), '0%')
-  await finish(5)
+  await finish(7)
   await click('[data-case="1"]')
   await click('#play')
   await page.waitForFunction(() => document.querySelector('#mini')?.innerText.includes('打开髓室'))
@@ -102,7 +104,7 @@ try {
   await $('#importFile').setInputFiles(path)
   await $('.target.done').waitFor()
   assert.equal(await $('.target.done').getAttribute('data-slot'), '2')
-  await finish(5)
+  await finish(7)
   await shot('after')
   await change('16')
   await select(1)
@@ -111,14 +113,14 @@ try {
   assert.equal(await $('.target').count(), 4)
   await page.setViewportSize({ width: 390, height: 844 })
   await shot('mobile-4')
-  await finish(5)
+  await finish(7)
   await change('11')
   await select(1)
   await key(0)
   await key(0)
   assert.equal(await $('.target').count(), 1)
   await shot('mobile-incisor')
-  await finish(5)
+  await finish(7)
   await page.setViewportSize({ width: 844, height: 390 })
   await change('14')
   await select(1)
@@ -126,12 +128,12 @@ try {
   await key(0)
   assert.equal(await $('.target').count(), 2)
   await shot('landscape-premolar')
-  await finish(5)
+  await finish(7)
   await page.setViewportSize({ width: 390, height: 844 })
   await change('48')
   await select(0)
   await shot('mobile-wisdom')
-  await finish(5)
+  await finish(7)
   assert.deepEqual(errors, [])
   console.log(
     'Offline practice, mid-treatment restore, 1 / 2 / 3 / 4 canals, wisdom tooth and mobile checks passed',
