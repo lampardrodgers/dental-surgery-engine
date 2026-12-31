@@ -2,23 +2,12 @@
 // model frame, so cuts stay registered when the camera and tissue layers move.
 const size = [156, 180, 232]
 const origin = [-7.8, -9, -11.6]
-export function cutField(gl, program) {
-  const target = gl.TEXTURE_3D
+export function cutField() {
   const pixels = new Uint8Array(size[0] * size[1] * size[2]).fill(255)
   const history = []
-  gl.activeTexture(gl.TEXTURE2)
-  gl.bindTexture(target, gl.createTexture())
-  for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
-    gl.texParameteri(target, f, gl.CLAMP_TO_EDGE)
-  for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-    gl.texParameteri(target, f, gl.LINEAR)
-  gl.texImage3D(target, 0, gl.R8, ...size, 0, gl.RED, gl.UNSIGNED_BYTE, pixels)
-  gl.uniform1i(gl.getUniformLocation(program, 'edits'), 2)
-  gl.activeTexture(gl.TEXTURE0)
+  let revision = 0
   function upload() {
-    gl.activeTexture(gl.TEXTURE2)
-    gl.texSubImage3D(target, 0, 0, 0, 0, ...size, gl.RED, gl.UNSIGNED_BYTE, pixels)
-    gl.activeTexture(gl.TEXTURE0)
+    revision++
   }
   function stamp(p, r) {
     const center = [-p[2], p[0], -p[1]].map((v, i) => (v - origin[i]) * 10 - 0.5)
@@ -44,6 +33,11 @@ export function cutField(gl, program) {
   }
   return {
     history,
+    pixels,
+    size,
+    get revision() {
+      return revision
+    },
     restore,
     add(p, r) {
       history.push([p, r])

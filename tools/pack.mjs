@@ -15,8 +15,9 @@ const localGuide = readFileSync('README.md', 'utf8')
   .split('## 开发与扩展')[0]
   .replaceAll('docs/overview.png', 'overview.png')
   .replaceAll('docs/anatomy.png', 'anatomy.png')
+  .replaceAll('docs/clinic.png', 'clinic.png')
 writeFileSync(folder + '/README.md', localGuide)
-for (const image of ['overview.png', 'anatomy.png'])
+for (const image of ['overview.png', 'anatomy.png', 'clinic.png'])
   copyFileSync('docs/' + image, folder + '/' + image)
 const licenses = ['three', 'lucide']
   .map((lib) => lib + '\n' + readFileSync('node_modules/' + lib + '/LICENSE', 'utf8'))
@@ -49,6 +50,7 @@ execFileSync(
     'README.md',
     'overview.png',
     'anatomy.png',
+    'clinic.png',
     'ATTRIBUTION.md',
     'THIRD_PARTY.txt',
   ],

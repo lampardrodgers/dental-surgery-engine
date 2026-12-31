@@ -14,6 +14,7 @@
       </div>
       <nav id="modules"></nav>
       <div class="actions">
+        <button id="tour" data-icon="Hospital" title="浏览三维诊所"><span>诊所</span></button>
         <button id="about" data-icon="Info" title="操作与模型说明"></button>
         <button id="shot" data-icon="Camera" title="保存模型图片"></button>
         <button id="download" class="primary" data-icon="Download"><span>导出模型</span></button>
@@ -30,6 +31,18 @@
           <span>正在载入三维模型…</span>
         </div>
         <div id="mini"></div>
+      </div>
+      <canvas id="room" aria-label="三维牙医诊所背景"></canvas>
+      <div id="roomMenu" class="panel">
+        <button
+          id="roomLight"
+          data-icon="Lightbulb"
+          aria-pressed="true"
+          title="开关检查灯"
+        ></button>
+        <button id="roomReset" data-icon="RotateCcw" title="复位诊所"></button>
+        <button id="plain" data-icon="ImageOff">白底</button>
+        <button id="backToTooth" class="primary" data-icon="Box">回到牙齿</button>
       </div>
       <div class="left">
         <div class="model panel">

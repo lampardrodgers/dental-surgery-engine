@@ -1,3 +1,4 @@
+import { clinic } from './clinic.js'
 import { saveSession, readSession } from './session.js'
 import { lessons, effectAt } from './cases.js'
 import { engine } from './engine.js'
@@ -5,6 +6,9 @@ import { layers, orientation, view, initial, clamp, setSolo } from './state.js'
 import {
   createElement,
   Info,
+  Hospital,
+  Lightbulb,
+  ImageOff,
   Camera,
   Download,
   ChevronDown,
@@ -34,6 +38,9 @@ import {
 } from 'lucide'
 const icons = {
   Info,
+  Hospital,
+  Lightbulb,
+  ImageOff,
   Camera,
   Download,
   ChevronDown,
@@ -65,7 +72,7 @@ const $ = (s) => document.querySelector(s)
 const svg = (icon) => createElement(icons[icon], { 'aria-hidden': 'true' }).outerHTML
 const click = (selector, fn) => ($(selector).onclick = fn)
 const on = (selector, v) => $(selector).setAttribute('aria-pressed', String(v))
-const canvas = $('canvas'),
+const canvas = $('#viewport canvas'),
   viewport = $('#viewport'),
   s = initial()
 const modes = [
@@ -85,6 +92,39 @@ let app,
 document.querySelectorAll('[data-icon]').forEach((el) => {
   el.prepend(createElement(icons[el.dataset.icon], { 'aria-hidden': 'true' }))
   if (el.title) el.setAttribute('aria-label', el.title)
+})
+const main = $('main')
+let room,
+  lights = true
+const showRoom = (active) => {
+  if (!room) return
+  if (active) {
+    stop()
+    s.rotate = false
+    on('#orbit', false)
+  }
+  main.classList.toggle('tour', active)
+  on('#tour', active)
+  room.tour(active)
+  $('#plain').innerHTML =
+    svg(main.classList.contains('plain') ? 'Hospital' : 'ImageOff') +
+    (main.classList.contains('plain') ? '用诊所背景' : '用白底')
+  if (active) $('#backToTooth').focus()
+}
+click('#tour', () => showRoom(!main.classList.contains('tour')))
+click('#roomLight', () => {
+  lights = !lights
+  room.toggleLight(lights)
+  on('#roomLight', lights)
+})
+click('#roomReset', () => room.reset())
+click('#backToTooth', () => showRoom(false))
+click('#plain', () => {
+  main.classList.toggle('plain')
+  showRoom(false)
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && main.classList.contains('tour') && !dialog.open) showRoom(false)
 })
 function toast(text) {
   $('#toast').textContent = text
@@ -559,7 +599,7 @@ dialog.onclick = (e) => {
 }
 click('#about', () =>
   modal(
-    '<h2>探索一颗磨牙</h2><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>双根恒磨牙是原创的三根管教学模型，比例和颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+    '<h2>探索一颗磨牙</h2><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>双根恒磨牙是原创的三根管教学模型，比例和颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   ),
 )
 click('#download', () => {
@@ -620,17 +660,20 @@ click('#download', () => {
 })
 click('#shot', () => {
   if (!app) return
-  app.render(s, false, Math.min(3, 2600 / canvas.clientWidth))
+  const touring = main.classList.contains('tour')
+  if (touring) room.draw()
+  else app.render(s, false, Math.min(3, 2600 / canvas.clientWidth))
+  const source = touring ? $('#room') : canvas
   const out = document.createElement('canvas')
-  out.width = canvas.width
-  out.height = canvas.height
+  out.width = source.width
+  out.height = source.height
   const ctx = out.getContext('2d')
   ctx.fillStyle = '#f7fbff'
   ctx.fillRect(0, 0, out.width, out.height)
-  ctx.drawImage(canvas, 0, 0)
+  ctx.drawImage(source, 0, 0)
   const a = document.createElement('a')
   a.href = out.toDataURL()
-  a.download = '磨牙-' + s.view + '.png'
+  a.download = touring ? '牙医诊所.png' : '牙齿-' + s.view + '.png'
   a.click()
   render()
 })
@@ -778,6 +821,7 @@ async function enterModule(mod) {
     if (s.worn) return
     toast('演示使用双根恒磨牙')
   }
+  if (main.classList.contains('tour')) showRoom(false)
   stop()
   s.module = mod
   s.effect = {}
@@ -837,6 +881,13 @@ sync()
 engine(canvas)
   .then((instance) => {
     app = instance
+    try {
+      room = clinic($('#room'))
+    } catch (error) {
+      console.warn('诊所背景未能初始化', error)
+      main.classList.add('plain')
+      $('#tour').disabled = true
+    }
     draw()
     $('#loading').hidden = true
     $('#model').disabled = false

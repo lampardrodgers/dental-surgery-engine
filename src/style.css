@@ -1023,3 +1023,79 @@ dialog a {
     left: 193px;
   }
 }
+#room {
+  z-index: -2;
+  filter: blur(2.8px) saturate(1.12);
+  transform: scale(1.014);
+  pointer-events: none;
+}
+main::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(
+      ellipse 39% 67% at 55% 46%,
+      #eff9fff7 10%,
+      #edf8ffe3 53%,
+      #f8fcff85 85%,
+      #f9fcff8c
+    ),
+    linear-gradient(0deg, #ffffffbf, transparent 20%);
+  pointer-events: none;
+}
+main:not(:has(.whole))::before,
+main:has(#lesson:not([hidden]))::before {
+  background:
+    radial-gradient(ellipse 55% 78% at 55% 47%, #f2f9fffa 10%, #f4faffeb 55%, #ffffffb8),
+    linear-gradient(0deg, #ffffffe8, transparent 24%);
+}
+main.plain:not(.tour) #room,
+main.plain::before,
+main.tour::before,
+#roomMenu,
+main.tour > :not(#room, #roomMenu, #toast) {
+  display: none !important;
+}
+main.tour #room {
+  filter: none;
+  transform: none;
+  pointer-events: auto;
+  z-index: 0;
+}
+main.tour #roomMenu {
+  position: absolute;
+  display: flex !important;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  gap: 4px;
+  padding: 6px;
+  max-width: 100%;
+}
+#roomMenu button {
+  padding: 0 10px;
+}
+#tour {
+  gap: 6px;
+}
+@media (max-width: 1260px) {
+  #tour span {
+    display: none;
+  }
+}
+@media (max-width: 990px) {
+  #tour {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 720px) {
+  #roomMenu button {
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  main:not(.tour)::before {
+    background: radial-gradient(ellipse 55% 46% at 50% 50%, #eff9fffc 6%, #eff9ffce 60%, #f9fcff8f);
+  }
+}

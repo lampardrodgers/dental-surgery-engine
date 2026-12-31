@@ -31,6 +31,14 @@ try {
   const ready = () => $('#loading').waitFor({ state: 'hidden' })
   await ready()
   await capture('whole')
+  await click('#tour')
+  await click('#roomLight')
+  await capture('room')
+  await click('#roomLight')
+  await click('#plain')
+  await $('#viewport canvas').waitFor()
+  await click('#tour')
+  await click('#plain')
   await click('#face')
   await capture('plain')
   await click('#face')
@@ -74,7 +82,7 @@ try {
     await capture(name)
   }
   await click('[data-case="2"]')
-  const canvas = $('canvas'),
+  const canvas = $('#viewport canvas'),
     box = await canvas.boundingBox()
   const snapshot = async () => {
     await page.waitForTimeout(240)

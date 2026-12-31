@@ -1,4 +1,3 @@
-#version 300 es
 precision highp float;
 precision highp sampler3D;
 in vec2 uv;
@@ -214,6 +213,7 @@ void main(){
   vec3 lo=min(a,b),hi=max(a,b);
   float t=max(max(lo.x,lo.y),lo.z);
   float end=min(min(hi.x,hi.y),hi.z);
+  gl_FragDepth=1.;
   vec4 acc=vec4(0.);
   vec4 visible=alpha;
   vec3 vessels=fibers;
@@ -237,6 +237,7 @@ void main(){
       if(tubes.x==stepDist)id=4;
       if(tubes.y==stepDist)id=5;
       if(tubes.z==stepDist)id=6;
+      if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
       if(picking>.5){frag=vec4(pos/24.+.5,1.);return;}
       vec3 c=shade(pos,id);

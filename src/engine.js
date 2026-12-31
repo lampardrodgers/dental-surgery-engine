@@ -1,14 +1,30 @@
-import { Vector3 } from 'three'
+import {
+  WebGLRenderer,
+  Data3DTexture,
+  LinearFilter,
+  RGBFormat,
+  RGBAFormat,
+  RedFormat,
+  PlaneGeometry,
+  RawShaderMaterial,
+  OrthographicCamera,
+  Scene,
+  Mesh,
+  GLSL3,
+  NoBlending,
+  Vector3,
+} from 'three'
 import source from './tooth.glsl?raw'
 import effects from './effects.glsl?raw'
 import { cutField } from './edit.js'
 const fragment = source.replace('// EFFECTS', effects)
 import { depth, loadVolumes } from './volume.js'
 
-const vertex = `#version 300 es
+const vertex = `
+in vec3 position;
 out vec2 uv;
 void main(){
-  uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  uv=position.xy*.5+.5;
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
 const vec = (...a) => new Vector3(...a)
@@ -44,60 +60,60 @@ export function camera({ yaw, pitch, zoom, pan, explode, worn }, width, height) 
   return { compact, forward, right, up, unit, center, project, ray }
 }
 
+function field(bytes, size, format) {
+  const map = new Data3DTexture(bytes, ...size)
+  map.format = format
+  map.internalFormat = format === RGBFormat ? 'RGB8' : format === RedFormat ? 'R8' : 'RGBA8'
+  map.minFilter = map.magFilter = LinearFilter
+  map.unpackAlignment = 1
+  map.needsUpdate = true
+  return map
+}
 export async function engine(canvas) {
-  const gl = canvas.getContext('webgl2', {
-    antialias: false,
+  const renderer = new WebGLRenderer({
+    canvas,
     alpha: true,
-    premultipliedAlpha: true,
     preserveDrawingBuffer: true,
+    antialias: false,
   })
-  if (!gl || gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth)
-    throw Error('设备需支持 WebGL 2 和 384 层三维纹理')
-  const program = gl.createProgram()
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ]) {
-    const shader = gl.createShader(type)
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
-    gl.attachShader(program, shader)
-  }
-  gl.linkProgram(program)
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program))
-  gl.useProgram(program)
-  const locations = {}
-  const uniform = (key, ...v) => {
-    const location = (locations[key] ??= gl.getUniformLocation(program, key))
-    gl['uniform' + v.length + 'f'](location, ...v)
-  }
+  const gl = renderer.getContext()
+  if (gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth) throw Error('设备需支持 384 层三维纹理')
+  renderer.autoClear = false
   let volumes = await loadVolumes()
-  const texture = gl.createTexture()
-  const target = gl.TEXTURE_3D
-  gl.bindTexture(target, texture)
-  for (const flag of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
-    gl.texParameteri(target, flag, gl.CLAMP_TO_EDGE)
-  for (const flag of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-    gl.texParameteri(target, flag, gl.LINEAR)
-  gl.texImage3D(target, 0, gl.RGBA8, 260, 300, depth, 0, gl.RGBA, gl.UNSIGNED_BYTE, volumes.full)
-  if (gl.getError() !== gl.NO_ERROR) throw Error('三维纹理载入失败，请检查显存')
-  gl.activeTexture(gl.TEXTURE1)
-  gl.bindTexture(target, gl.createTexture())
-  for (const flag of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R])
-    gl.texParameteri(target, flag, gl.CLAMP_TO_EDGE)
-  for (const flag of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-    gl.texParameteri(target, flag, gl.LINEAR)
-  gl.texImage3D(target, 0, gl.RGB8, 200, 256, 288, 0, gl.RGB, gl.UNSIGNED_BYTE, volumes.bundles)
-  gl.uniform1i(gl.getUniformLocation(program, 'bundles'), 1)
-  gl.activeTexture(gl.TEXTURE0)
-  const cuts = cutField(gl, program)
+  const cuts = cutField()
+  let revision = cuts.revision
+  const uniforms = {}
+  const uniform = (key, ...values) => {
+    const slot = (uniforms[key] ??= { value: null })
+    slot.value = values.length === 1 ? values[0] : values
+  }
+  uniform('model', field(volumes.full, [260, 300, depth], RGBAFormat))
+  uniform('bundles', field(volumes.bundles, [200, 256, 288], RGBFormat))
+  uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
+  uniform('picking', 0)
+  const scene = new Scene()
+  const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
+  const mat = new RawShaderMaterial({
+    vertexShader: vertex,
+    fragmentShader: fragment,
+    glslVersion: GLSL3,
+    uniforms,
+    blending: NoBlending,
+  })
+  const tooth = new Mesh(new PlaneGeometry(2, 2), mat)
+  tooth.frustumCulled = false
+  tooth.name = 'Tooth · signed tissue volumes'
+  scene.add(tooth)
   async function swap(worn) {
     volumes = await loadVolumes(worn)
-    gl.texSubImage3D(target, 0, 0, 0, 0, 260, 300, 384, gl.RGBA, gl.UNSIGNED_BYTE, volumes.full)
-    gl.activeTexture(gl.TEXTURE1)
-    gl.texSubImage3D(target, 0, 0, 0, 0, 200, 256, 288, gl.RGB, gl.UNSIGNED_BYTE, volumes.bundles)
-    gl.activeTexture(gl.TEXTURE0)
+    for (const [name, bytes] of [
+      ['model', volumes.full],
+      ['bundles', volumes.bundles],
+    ]) {
+      const texture = uniforms[name].value
+      texture.image.data = bytes
+      texture.needsUpdate = true
+    }
   }
   function render(state, fast = false, dprOverride = 0) {
     const w = canvas.clientWidth,
@@ -110,12 +126,20 @@ export async function engine(canvas) {
       )
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
-    if (width !== canvas.width || height !== canvas.height) {
-      canvas.width = width
-      canvas.height = height
-    }
-    gl.viewport(0, 0, width, height)
+    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
     const c = camera(state, w, h)
+    lens.left = -w / (2 * c.unit)
+    lens.right = -lens.left
+    lens.top = h / (2 * c.unit)
+    lens.bottom = -lens.top
+    lens.position.copy(c.center).addScaledVector(c.forward, 40)
+    lens.up.copy(c.up)
+    lens.lookAt(c.center)
+    lens.updateProjectionMatrix()
+    if (revision !== cuts.revision) {
+      uniforms.edits.value.needsUpdate = true
+      revision = cuts.revision
+    }
     uniform('studio', +!state.worn)
     uniform('eye', ...c.forward.toArray())
     uniform('right', ...c.right.toArray())
@@ -144,19 +168,21 @@ export async function engine(canvas) {
         state.opacity[0] > 0.5
       ),
     )
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    renderer.clear()
+    renderer.render(scene, lens)
     return c
   }
   function pick(x, y) {
     const px = Math.floor((x * canvas.width) / canvas.clientWidth)
     const py = canvas.height - 1 - Math.floor((y * canvas.height) / canvas.clientHeight)
     const data = new Uint8Array(4)
-    gl.enable(gl.SCISSOR_TEST)
-    gl.scissor(px, py, 1, 1)
+    renderer.setScissorTest(true)
+    renderer.setScissor(px, py, 1, 1)
     uniform('picking', 1)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    renderer.clear()
+    renderer.render(scene, lens)
     gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data)
-    gl.disable(gl.SCISSOR_TEST)
+    renderer.setScissorTest(false)
     uniform('picking', 0)
     return data[3] ? Array.from(data.slice(0, 3), (v) => (v / 255 - 0.5) * 24) : null
   }
