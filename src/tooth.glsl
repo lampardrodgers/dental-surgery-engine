@@ -29,7 +29,7 @@ float sectionDist(vec3 p){
   // Follow the curvature of the two near canals while leaving the back root intact.
   if(studio>.5){
     float w=1.-smoothstep(-2.,1.,p.x);
-    float d=w*(1.28-.72*pow(clamp((2.35-p.y)/9.9,0.,1.),2.));
+    float d=w*(1.28-.72*pow(clamp((2.35-(p.y<0.?p.y/.86:p.y))/9.9,0.,1.),2.));
     return (p.z-d+.14-.17*(p.y-5.+sqrt((p.y-5.)*(p.y-5.)+1.55))-plane.w)*.85;
   }
   float y=min(p.y,0.);
@@ -44,7 +44,7 @@ vec4 scan(vec3 p){
   p=local(p);
   vec3 coord=vec3(.5-p.z/13.,.5+p.x/15.,(10.9-p.y)/19.2);
   float outside=max(max(abs(p.x)-7.5,abs(p.z)-6.5),abs(p.y-1.3)-9.6);
-  if(outside>0.)return vec4(vec3(outside+.22),0.);
+  if(outside>0.)return vec4(vec3(outside+.535),0.);
   return (texture(model,coord)*255.-128.)*.00625;
 }
 vec4 anatomy(vec3 p){
@@ -67,7 +67,7 @@ vec3 bundle(vec3 p){
   vec3 q=local(p);
   vec3 coord=vec3(124.-20.*q.z,125.+20.*q.x,122.-20.*q.y)/vec3(200.,256.,288.);
   vec3 d=(texture(bundles,coord).rgb*255.-128.)/340.;
-  if(studio>.5 && p.y< -6.8)d=max(d,vec3(scan(p).x+.015));
+  if(studio>.5 && p.y< -5.7)d=max(d,vec3(scan(p).x+.015));
   return max(d,vec3(sectionDist(p)-unroof*30.));
 }
 float distanceAt(vec3 p,int id){
@@ -100,20 +100,32 @@ float disc(vec2 p,vec2 r){
   return 1.-smoothstep(.965,1.035,d);
 }
 vec3 smile(vec3 c,vec3 p){
-  vec2 q=p.xy-vec2(0.,4.86);
+  vec2 q=p.xy-vec2(0.,4.61);
   vec2 mirror=vec2(abs(q.x),q.y);
-  vec2 cheek=mirror-vec2(3.28,-.75);
-  c=mix(c,vec3(1.,.525,.575),.79*exp(-1.3*dot(cheek/vec2(.95,.52),cheek/vec2(.95,.52))));
-  c=mix(c,vec3(1.,.8,.77),.82*disc(cheek+vec2(.27,-.01),vec2(.073,.092)));
-  vec2 eyePos=q-vec2(sign(q.x)*2.32,.10);
-  vec3 iris=mix(vec3(.089,.108,.21),vec3(.23,.33,.48),smoothstep(.12,.79,-eyePos.y));
-  c=mix(c,iris,disc(eyePos,vec2(.54,.695)));
-  c=mix(c,vec3(1.),disc(eyePos-vec2(-.169,.239),vec2(.168)));
-  c=mix(c,vec3(.88,.982,1.),disc(eyePos-vec2(.21,-.23),vec2(.081)));
-  vec2 lip=q+vec2(0.,.405);
-  float bite=max(length(lip/vec2(.812,.802))-1.,(lip.y+.116-.235*lip.x*lip.x)*1.5);
-  vec3 mouth=mix(vec3(.241,.125,.22),vec3(1.,.415,.50),disc(lip+vec2(.034,.811),vec2(.639,.371)));
-  c=mix(c,mouth,1.-smoothstep(-.04,.01,bite));
+  vec2 cheek=mirror-vec2(3.66,-.93);
+  vec2 blush=cheek/vec2(.93,.525);
+  c=mix(c,vec3(1.,.535,.616),.90*exp(-.93*pow(dot(blush,blush),1.38)));
+  for(int i=-1;i<2;i++){
+    vec2 streak=cheek-vec2(float(i)*.21,.015);
+    streak.x-=.29*streak.y;
+    c=mix(c,vec3(1.,.805,.778),.85*disc(streak,vec2(.047,.115)));
+  }
+  vec2 v=q-vec2(sign(q.x)*2.48,.045);
+  float d=length(v/vec2(.74,.856));
+  vec3 ink=vec3(.102,.095,.198);
+  vec3 iris=mix(ink,vec3(.30,.427,.642),smoothstep(.16,.81,-v.y));
+  iris=mix(iris,ink,smoothstep(.84,.97,d));
+  iris+=.074*exp(-12.*dot(v-vec2(.17,-.52),v-vec2(.17,-.52)));
+  c=mix(c,iris,1.-smoothstep(.965,1.017,d));
+  c=mix(c,vec3(1.),disc(v-vec2(-.213,.292),vec2(.234)));
+  c=mix(c,vec3(.87,.982,1.),disc(v-vec2(.252,-.21),vec2(.118)));
+  c=mix(c,vec3(.86,.932,1.),disc(v-vec2(.19,.46),vec2(.067)));
+  vec2 lip=q+vec2(0.,.31);
+  float edge=length(lip/vec2(.81,.725))-1.;
+  float curve=(lip.y+.135-.274*lip.x*lip.x)*1.7;
+  float bite=max(edge,curve)+.15*pow(max(0.,1.-abs(edge-curve)/.6),2.);
+  vec3 mouth=mix(vec3(.232,.105,.199),vec3(1.,.438,.56),disc(lip+vec2(.0,.70),vec2(.658,.335)));
+  c=mix(c,mouth,1.-smoothstep(-.042,.013,bite));
   return c;
 }
 vec3 shade(vec3 p,int id){

@@ -146,7 +146,11 @@ def export(field, name_prefix, offset):
                 w
                 * w
                 * (3 - 2 * w)
-                * (1.28 - 0.72 * np.clip((2.35 - y) / 9.9, 0, 1) ** 2)
+                * (
+                    1.28
+                    - 0.72
+                    * np.clip((2.35 - np.where(y < 0, y / 0.86, y)) / 9.9, 0, 1) ** 2
+                )
             )
             face = d - 0.14 + 0.17 * (y - 5 + np.sqrt((y - 5) ** 2 + 1.55))
             data = np.maximum(data, (z - face) / STEP)
@@ -208,11 +212,13 @@ def polish_cut(scene):
         x, y, z = m.vertices.T
         t = np.clip((1 - x) / 3, 0, 1)
         w = t * t * (3 - 2 * t)
-        h = np.clip((2.35 - y) / 9.9, 0, 1)
+        h = np.clip((2.35 - np.where(y < 0, y / 0.86, y)) / 9.9, 0, 1)
         a = 1.28 - 0.72 * h * h
         surface = w * a - 0.14 + 0.17 * (y - 5 + np.sqrt((y - 5) ** 2 + 1.55))
         dx = -2 * t * (1 - t) * a
-        dy = w * 1.44 * h / 9.9 + 0.17 * (1 + (y - 5) / np.sqrt((y - 5) ** 2 + 1.55))
+        dy = w * 1.44 * h / (9.9 * np.where(y < 0, 0.86, 1.0)) + 0.17 * (
+            1 + (y - 5) / np.sqrt((y - 5) ** 2 + 1.55)
+        )
         v = np.column_stack((-dx, -dy, np.ones_like(z)))
         norms = m.vertex_normals.copy()
         selected = np.abs(z - surface) < 0.025

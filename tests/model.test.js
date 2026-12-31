@@ -29,12 +29,13 @@ test('Three continuous canals feed the illustrated crown, with four distinct pul
   assert.equal(data.length, 384 * planeBytes)
   for (let y = -7.12; y < 2; y += 0.05) {
     const t = Math.min(1, Math.max(0, (2.2 - y) / 9.6))
-    const x = 2.52 + 1.93 * t + 0.3 * Math.sin(t * 4.7)
+    const x = 2.52 + 1.65 * t + 0.22 * Math.sin(t * 4.7)
     const z = 1.28 - 0.72 * ((2.35 - y) / 9.9) ** 2
+    const cy = y < 0 ? y * 0.86 : y
     for (const xyz of [
-      [x, y, 0],
-      [-x, y, z],
-      [-x, y, -z],
+      [x, cy, 0],
+      [-x, cy, z],
+      [-x, cy, -z],
     ])
       assert.equal(tissueAt(data, xyz), 3, xyz.join())
   }

@@ -186,7 +186,7 @@ function updateLabels() {
           [0, [3.45, 7.85, 1], -23],
           [1, [4.72, 4.5, 0], -4],
           [3, [1.6, 2.64, 1.8], 22],
-          [2, [5.9, -2, 0], 20],
+          [2, [5.74, -2, 0], 20],
         ]
     if (
       !s.worn &&
@@ -314,6 +314,7 @@ function layersUI() {
   }
   refresh()
 }
+const lastOpacity = layers.map((_, i) => (i === 3 ? 0.78 : 1))
 click('#list', (e) => {
   const btn = e.target.closest('button')
   if (!btn) return
@@ -322,7 +323,10 @@ click('#list', (e) => {
   s.selected = i
   if (d.eye !== undefined) {
     s.solo = -1
-    s.opacity[i] = s.opacity[i] > 0 ? 0 : 1
+    if (s.opacity[i] > 0) {
+      lastOpacity[i] = s.opacity[i]
+      s.opacity[i] = 0
+    } else s.opacity[i] = lastOpacity[i]
   }
   if (d.solo !== undefined) {
     if (s.explode > 0) switchView('whole')

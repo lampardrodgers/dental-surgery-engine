@@ -10,7 +10,14 @@ for (const name of ['pearl', 'scan', 'pearl-fibers', 'bundles'])
   binary[name] = base64('models/' + name + '.bin.gz')
 for (const name of ['pearl', 'scan', 'cutaway'])
   copyFileSync('dist/models/' + name + '.glb', folder + '/models/' + name + '.glb')
-for (const name of ['README.md', 'ATTRIBUTION.md']) copyFileSync(name, folder + '/' + name)
+copyFileSync('ATTRIBUTION.md', folder + '/ATTRIBUTION.md')
+const localGuide = readFileSync('README.md', 'utf8')
+  .split('## 开发与扩展')[0]
+  .replaceAll('docs/overview.png', 'overview.png')
+  .replaceAll('docs/anatomy.png', 'anatomy.png')
+writeFileSync(folder + '/README.md', localGuide)
+for (const image of ['overview.png', 'anatomy.png'])
+  copyFileSync('docs/' + image, folder + '/' + image)
 const licenses = ['three', 'lucide']
   .map((lib) => lib + '\n' + readFileSync('node_modules/' + lib + '/LICENSE', 'utf8'))
   .join('\n')
@@ -40,6 +47,8 @@ execFileSync(
     'Dental-Studio.html',
     'models',
     'README.md',
+    'overview.png',
+    'anatomy.png',
     'ATTRIBUTION.md',
     'THIRD_PARTY.txt',
   ],

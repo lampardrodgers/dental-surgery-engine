@@ -202,6 +202,7 @@ def pearl_paths():
     def curve(coords, widths, channel, name):
         # Convert model coordinates to the common texture frame.
         q = np.array(coords)
+        q[:, 1] = np.where(q[:, 1] < 0, q[:, 1] * 0.86, q[:, 1])
         pts = np.column_stack(
             (548 - 40 * q[:, 2], 524 + 40 * q[:, 0], 332 - 40 * q[:, 1])
         )

@@ -12,7 +12,7 @@ void main(){
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
 const vec = (...a) => new Vector3(...a)
-export function camera({ yaw, pitch, zoom, pan, explode }, width, height) {
+export function camera({ yaw, pitch, zoom, pan, explode, worn }, width, height) {
   const forward = vec(
     Math.sin(yaw) * Math.cos(pitch),
     Math.sin(pitch),
@@ -23,10 +23,12 @@ export function camera({ yaw, pitch, zoom, pan, explode }, width, height) {
   const compact = explode > 0 && width / height < 1.25
   const unit =
     Math.min(
-      height / (22.8 + explode * (compact ? 22 : 3)),
+      height / ((worn ? 22.8 : 21.35) + explode * (compact ? 22 : 3)),
       width / (17 + explode * (compact ? 17 : 51)),
     ) * zoom
-  const center = vec(0, 0.77, 0).addScaledVector(right, -pan[0]).addScaledVector(up, pan[1])
+  const center = vec(0, worn ? 0.77 : 1.46, 0)
+    .addScaledVector(right, -pan[0])
+    .addScaledVector(up, pan[1])
   const project = (p) => {
     const v = vec(...p).sub(center)
     return [width / 2 + v.dot(right) * unit, height / 2 - v.dot(up) * unit]

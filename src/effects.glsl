@@ -13,10 +13,10 @@ float access(vec3 p){
 }
 float decay(vec3 p,float t){
   // Widened zone below a narrower occlusal entry.
-  vec3 q=p-vec3(0.,7.62,.25);
+  vec3 q=p-vec3(0.,7.71,.25);
   float r=.28+.77*t;
   float pit=length(vec3(q.x,q.y*.64,q.z))-r;
-  float core=length(vec3(q.x,(q.y+1.95*t)*.73,q.z))-1.08*t;
+  float core=length(vec3(q.x,(q.y+2.04*t)*.73,q.z))-1.08*t;
   return min(pit,core);
 }
 vec4 operate(vec3 p,vec4 d,vec4 s){

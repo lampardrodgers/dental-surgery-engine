@@ -21,32 +21,33 @@ def ell(x, y, z, a, b, c, n=2):
 
 def center(y):
     t = np.clip((2.2 - y) / 9.6, 0, 1)
-    return 2.52 + 1.93 * t + 0.30 * np.sin(t * 4.7)
+    return 2.52 + 1.65 * t + 0.22 * np.sin(t * 4.7)
 
 
 def tissue(x, y, z):
     # A clover-shaped crown. Two unequal grooves gently split the four cusps.
-    top = np.clip((y - 4) / 3.5, 0, 1)
-    valley = 1.06 * np.exp(
-        -(((x + 0.19 * np.sin(z * 1.4)) / 1.64) ** 2)
-    ) + 0.86 * np.exp(-(((z - 0.15 * np.sin(x * 1.2)) / 0.92) ** 2))
-    valley += 0.16 * np.exp(
-        -(((z - 0.15 * np.sin(x * 1.2)) / 0.19) ** 2)
-    ) + 0.14 * np.exp(-(((x + 0.19 * np.sin(z * 1.4)) / 0.27) ** 2))
-    relief = top * (valley + 0.08 * x + 0.06 * z)
-    crown = ell(x, y - 5.06 + relief, z, 6.69, 4.42, 5.47, 2.55)
-    # A subtle buccal groove at the crown, blended into the neck.
-    crown += 0.19 * np.exp(-((x / 0.76) ** 2)) * np.clip((y - 2.0) / 3.0, 0, 1)
-    neck = ell(x, y - 1.45, z, 5.61, 2.89, 4.43, 2.45)
-    s = union(crown, neck, 1.32)
+    y = np.where(y < 0, y / 0.86, y)
+    top = np.clip((y - 4.4) / 3.2, 0, 1)
+    valley = 0.76 * np.exp(-(((x + 0.12 * np.sin(z * 1.5)) / 1.90) ** 2))
+    valley = valley + 0.78 * np.exp(-(((z - 0.16 * np.sin(x)) / 1.19) ** 2))
+    valley += 0.11 * np.exp(-(((z - 0.15 * np.sin(x)) / 0.27) ** 2))
+    relief = top * (valley + 0.038 * x + 0.034 * z)
+    left = ell(x + 2.68, y - 4.87 + relief, z, 4.38, 4.64, 5.45, 2.15)
+    right = ell(x - 2.68, y - 4.87 + relief, z, 4.38, 4.64, 5.45, 2.15)
+    crown = union(left, right, 1.66)
+    # A convex front leaves room for the enamel decoration.
+    front = ell(x, y - 4.28, z - 2.27, 5.99, 3.59, 3.41, 2.14)
+    crown = union(crown, front, 0.92)
+    neck = ell(x, y - 1.64, z, 5.63, 3.15, 4.58, 2.27)
+    s = union(crown, neck, 1.16)
     t = np.clip((1.5 - y) / 8.95, 0, 1)
-    w = 2.72 - 1.59 * t**1.3
-    d = 3.95 - 2.55 * t**1.42
+    w = 2.76 - 0.92 * t**1.25
+    d = 3.90 - 1.65 * t**1.27
     for sign in [-1, 1]:
         dx = x - sign * center(y)
-        h = np.minimum(y + 6.25 - (sign * 0.13), 0) + np.maximum(y - 0.87, 0)
-        root = ell(dx, h, z, w, w, d - sign * 0.22, 2.15)
-        s = union(s, root, 1.35)
+        h = np.minimum(y + 5.48 - (sign * 0.09), 0) + np.maximum(y - 0.79, 0)
+        root = ell(dx, h, z, w, w, d - sign * 0.17, 2.0)
+        s = union(s, root, 1.52)
     # Thin at the neck, thickest at the cusps. e<0 identifies enamel.
     cej = 1.97 + 0.17 * np.cos(x * 1.06) + 0.08 * np.sin(z)
     thickness = np.clip(0.19 + 0.24 * (y - cej), 0.12, 1.69)
@@ -115,10 +116,12 @@ def decoration(scene, surface):
         x = rx * rings * np.cos(theta)
         y = ry * rings * np.sin(theta)
         if kind == "smile":
-            y = np.minimum(y, -0.105 + 0.225 * x * x)
+            y = np.minimum(y, -0.135 + 0.274 * x * x)
+        if kind == "streak":
+            x += 0.29 * y
         if kind == "tongue":
             y = np.maximum(
-                y, -0.79 * np.sqrt(np.maximum(0, 1 - (x / 0.81) ** 2)) + 0.70
+                y, -0.72 * np.sqrt(np.maximum(0, 1 - (x / 0.81) ** 2)) + 0.70
             )
         x = x.ravel() + cx
         y = y.ravel() + cy
@@ -149,10 +152,23 @@ def decoration(scene, surface):
         scene.add_geometry(mesh, node_name="Smile_" + name, geom_name="Smile_" + name)
 
     for sign, side in [(-1, "L"), (1, "R")]:
-        x = sign * 2.32
-        patch(side + "Blush", sign * 3.36, 4.11, 0.572, 0.266, "ffabb0", 0.018)
-        patch(side + "Eye", x, 4.96, 0.54, 0.695, "252845", 0.024)
-        patch(side + "Light", x - 0.169, 5.199, 0.168, 0.168, "ffffff", 0.041)
-        patch(side + "Glint", x + 0.21, 4.73, 0.081, 0.081, "e4f7ff", 0.041)
-    patch("Mouth", 0, 4.455, 0.812, 0.802, "452238", 0.025, "smile")
-    patch("Tongue", 0, 3.755, 0.54, 0.276, "ff7383", 0.048, "tongue")
+        x = sign * 2.48
+        patch(side + "Blush", sign * 3.66, 3.68, 0.81, 0.414, "ff9cac", 0.019)
+        for k in range(3):
+            patch(
+                side + "BlushLight" + str(k),
+                sign * (3.66 + (k - 1) * 0.21),
+                3.695,
+                0.047,
+                0.115,
+                "ffded5",
+                0.04,
+                "streak",
+            )
+        patch(side + "Eye", x, 4.655, 0.74, 0.856, "211f3c", 0.025)
+        patch(side + "Iris", x, 4.177, 0.462, 0.235, "506590", 0.041)
+        patch(side + "Light", x - 0.213, 4.947, 0.234, 0.234, "ffffff", 0.057)
+        patch(side + "Glint", x + 0.252, 4.445, 0.118, 0.118, "e4f7ff", 0.057)
+        patch(side + "Spark", x + 0.19, 5.115, 0.067, 0.067, "dcf4ff", 0.057)
+    patch("Mouth", 0, 4.30, 0.81, 0.725, "43203a", 0.025, "smile")
+    patch("Tongue", 0, 3.60, 0.592, 0.326, "ff7594", 0.045, "tongue")
