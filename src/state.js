@@ -42,7 +42,6 @@ export const initial = () => ({
   tooth: 37,
   face: true,
   tags: false,
-  selected: 0,
   pinned: -1,
   highlight: -1,
   reveal: -1,

@@ -103,6 +103,7 @@ try {
   assert.ok(xy)
   await p.mouse.move(...xy)
   await frame()
+  assert.ok(await $('#tissueTip').isVisible(), 'The first visible instrument pixel is pickable')
   assert.equal(await $('#tissueTip b').textContent(), treatments[1].tasks[3].device)
   assert.match(await $('#tissueTip span').textContent(), /次氯酸钠/)
   assert.equal(await $('#lesson.instrument').count(), 1)

@@ -88,6 +88,11 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     button.setAttribute('aria-pressed', String(playing))
     $('#lesson').classList.toggle('playing', playing)
   }
+  function status(label, stage, { spot, slot, n } = {}) {
+    set($('#miniCase'), label)
+    set($('#miniStage'), stage)
+    set($('#miniSpot'), spot ? '· ' + spot + ' ' + (slot + 1) + '/' + n : '')
+  }
   function updateCue() {
     const { task, title, description, section, spot, slot, n, values } = sample
     const isOp = clinic()
@@ -111,8 +116,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
       set($('#description'), description)
       set($('#count'), before ? '对照' : phase)
       const crumb = before ? (isOp ? '治疗前' : '健康对照') : title
-      const segment = spot ? ' · ' + spot + ' ' + (slot + 1) + '/' + n : ''
-      set($('#mini'), name + '　' + crumb + segment)
+      status(name, crumb, sample)
       if (isOp) {
         const intro = treatments[index].tasks[0]
         const object = ['crown', 'trial', 'cement'].includes(task?.tool)
@@ -340,6 +344,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     if (exercise) {
       displayed = exercise
       const phase = exercise.section + ' / ' + treatments[exercise.index].tasks.length
+      status(treatments[exercise.index].name, exercise.title, exercise)
       note.cue(
         'procedure',
         treatments[exercise.index].name,
@@ -349,8 +354,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
         materialTitle(exercise.task.tool),
       )
     } else if (s.module && s.effect?.manual) {
+      const continuous = $('#dragBur').getAttribute('aria-pressed') === 'true'
+      status('', continuous ? '按住牙体拖动牙钻' : '点击牙体去除 · 拖动旋转')
       displayed = {
-        title: $('#dragBur').getAttribute('aria-pressed') === 'true' ? '连续牙钻' : '自由去除',
+        title: continuous ? '连续牙钻' : '自由去除',
         description: $('#description').textContent,
         action: s.action,
         effect: s.effect,
@@ -367,7 +374,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     } else if (enabled() && sample) {
       displayed = sample
       s.action = s.view === 'explode' || s.view === 'section' ? null : sample.action
-    } else displayed = null
+    } else {
+      displayed = null
+      if ($('main.working')) status('', $('#actionTitle').textContent)
+    }
     note.prepare(!!displayed)
   }
   function position(cam) {

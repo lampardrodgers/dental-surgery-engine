@@ -11,6 +11,10 @@ export function occupiedCells({ full, half }) {
     ny = Math.round(19.2 / pitch),
     nz = 13 / pitch
   const bins = new Uint8Array(19 * 24 * 17)
+  // Our orthographic camera's screen-right axis has no Y component. Keep
+  // the two Z extremes of each X column for a tight, cheap screen edge.
+  const near = new Int16Array(nx).fill(nz)
+  const far = new Int16Array(nx).fill(-1)
   for (let k = 0; k < ny; k += stride) {
     const slab = Math.floor((k * pitch) / voxel) * 19
     for (let i = 0; i < nx; i += stride) {
@@ -18,6 +22,10 @@ export function occupiedCells({ full, half }) {
       let q = (k * nx + i) * nz * 4
       for (let j = 0; j < nz; j += stride, q += 4 * stride) {
         if (full[q] >= 160) continue
+        if (full[q] < 128) {
+          near[i] = Math.min(near[i], j)
+          far[i] = Math.max(far[i], j)
+        }
         const at = row + Math.floor((j * pitch) / voxel)
         bins[at] |= 1 | (full[q + 2] < 176 ? 2 : 0)
       }
@@ -36,7 +44,16 @@ export function occupiedCells({ full, half }) {
             bits,
           )
       }
-  return new Float32Array(cells)
+  const outline = []
+  for (let i = 0; i < nx; i += stride) {
+    if (far[i] < 0) continue
+    outline.push(
+      (i + 0.5) * pitch - 7.5,
+      6.5 - (far[i] + 0.5) * pitch,
+      6.5 - (near[i] + 0.5) * pitch,
+    )
+  }
+  return { cloud: new Float32Array(cells), outline: new Float32Array(outline) }
 }
 
 // Project occupied blocks onto a very small screen grid. Each tile holds a
@@ -44,10 +61,26 @@ export function occupiedCells({ full, half }) {
 // occupied tiles bypass empty space in front of and behind the real geometry.
 export function envelope() {
   const tile = 24
-  let map, sw, sh, stamp, cloud, rect
+  let map, sw, sh, stamp, cloud, outline, rect
   function build(volumes) {
-    cloud = occupiedCells(volumes)
+    const cells = occupiedCells(volumes)
+    cloud = cells.cloud
+    outline = cells.outline
     stamp = null
+  }
+  function toothSpan(right, sign, xLimit, zLimit) {
+    let low = 0,
+      high = 0
+    for (let i = 0; i < outline.length; i += 3) {
+      const x = outline[i] * sign
+      const back = outline[i + 1]
+      if (x > xLimit || back > zLimit) continue
+      const start = right.x * x + right.z * back
+      const end = right.x * x + right.z * Math.min(zLimit, outline[i + 2])
+      low = Math.min(low, start, end)
+      high = Math.max(high, start, end)
+    }
+    return [low - 0.08, high + 0.08]
   }
   function project(cam, sign, split, key, width, height, ratio) {
     const w = Math.ceil(width / tile),
@@ -130,6 +163,7 @@ export function envelope() {
   }
   return {
     build,
+    toothSpan,
     project,
     get rect() {
       return rect

@@ -49,9 +49,24 @@ try {
     assert.ok(r, selector + ' has a position')
     return [r.x + r.width / 2, r.y + r.height / 2]
   }
+  const unselected = async () => {
+    assert.equal(await $('#list .inspecting, #list .selected, #labels .inspecting').count(), 0)
+    assert.equal(await $('#list [data-pick][aria-pressed=true]').count(), 0)
+    assert.equal(await $('#details').getAttribute('data-layer'), null)
+    assert.ok(await $('#details input').isHidden())
+    assert.ok(await $('#details input').isDisabled())
+    assert.ok(await $('#tissueTip').isHidden())
+    assert.ok(
+      await $('#list .row').evaluateAll((rows) =>
+        rows.every((r) => getComputedStyle(r).backgroundColor === 'rgba(0, 0, 0, 0)'),
+      ),
+      'no stale tint on any tissue',
+    )
+  }
   await $('#loading').waitFor({ state: 'hidden' })
   await click('[data-view=anatomy]')
   await idle()
+  await unselected()
   await shot('anatomy')
   const initial = await size()
   assert.equal(await $('#labels g').count(), 7)
@@ -128,6 +143,45 @@ try {
   console.log(
     'All seven surface hits, labels, full rows, descriptions and persistent selections passed',
   )
+  await idle()
+  await unselected()
+  for (const selector of [
+    '[data-pick="1"]',
+    '#labels [data-layer="1"] text',
+    '#labels [data-layer="1"] circle',
+  ]) {
+    const xy = await point(selector)
+    await p.mouse.click(...xy)
+    await frames()
+    assert.equal(await $('[data-pick="1"]').getAttribute('aria-pressed'), 'true')
+    await p.mouse.click(...xy)
+    await settled()
+    await unselected()
+    assert.ok(await same(), selector + ' repeated click restores the original material')
+  }
+  await click('[data-pick="1"]')
+  const adjust = (value) =>
+    $('#details input').evaluate((el, v) => {
+      el.value = v
+      el.dispatchEvent(new Event('input'))
+    }, value)
+  await adjust(45)
+  await $('[data-pick="3"]').hover()
+  await idle()
+  assert.equal(await $('#details output').textContent(), '45%')
+  await p.keyboard.press('Escape')
+  await settled()
+  await unselected()
+  await adjust(75)
+  await click('[data-pick="1"]')
+  assert.equal(await $('#details output').textContent(), '45%', 'deselect preserves opacity')
+  await click('#all')
+  await idle()
+  await unselected()
+  assert.ok(await same(), 'reset returns to the original view')
+  console.log(
+    'Empty selection after Escape, repeated tissue/label/model clicks and opacity reset passed',
+  )
   const box = await canvas.boundingBox(),
     x = box.x + box.width / 2,
     y = box.y + box.height * 0.5
@@ -160,6 +214,7 @@ try {
   assert.equal(await same(), false)
   await p.mouse.click(box.x + box.width * 0.25, box.y + 60)
   await idle()
+  await unselected()
   assert.ok(await same(), 'tap blank space to clear')
   await click('[data-pick="6"]')
   await idle()
@@ -167,6 +222,7 @@ try {
   assert.ok(!(await same()), 'nerve revealed through hard tissue')
   await click('#all')
   await idle()
+  await unselected()
   assert.ok(await same(), 'show all restores whole tooth')
   assert.deepEqual(errors, [])
   console.log(

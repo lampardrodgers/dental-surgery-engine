@@ -199,12 +199,13 @@
 #lesson #compare svg {
   width: 15px;
 }
-#lesson.timeline:has(#startPractice) #compare,
-#lesson.timeline #startPractice {
+/* The mobile grid sizes each button. Keep the desktop half-width rule
+   out of that grid even when the production build combines selectors. */
+html:not(.handheld) #lesson.timeline:has(#startPractice) :is(#compare, #startPractice) {
   width: calc(50% - 3px);
   vertical-align: middle;
 }
-#lesson.timeline #startPractice {
+html:not(.handheld) #lesson.timeline #startPractice {
   margin-left: 6px;
 }
 #lesson.timeline small {
@@ -212,7 +213,9 @@
   line-height: 1.45;
 }
 #mini:not(:empty) {
+  z-index: 2;
   display: flex;
+  width: max-content;
   align-items: center;
   gap: 8px;
   padding: 7px 15px;
@@ -228,10 +231,14 @@
 #mini:not(:empty)::before {
   content: '';
   background: #3e87ff;
+  flex: none;
   width: 7px;
   height: 7px;
   border-radius: 50%;
   box-shadow: 0 0 0 3px #e3eeff;
+}
+#mini span:empty {
+  display: none;
 }
 main:has(.playing) #mini::before {
   background: #11baa4;
@@ -243,17 +250,6 @@ main:has(.playing) #mini::before {
     top: 20px;
     gap: 10px;
     max-height: calc(100% - 75px);
-  }
-  main:not(.working):has(#lesson.timeline:not([hidden])) #viewport:not(.section, .explode) {
-    left: clamp(182px, 15vw, 258px);
-    right: 2.5%;
-    top: 30px;
-  }
-  main:not(.working):has(#lesson.timeline:not([hidden])) #mini {
-    top: -18px;
-  }
-  main:not(.working):has(#lesson.timeline:not([hidden])) .dock {
-    left: 56%;
   }
   #coach {
     width: clamp(247px, 22vw, 294px);

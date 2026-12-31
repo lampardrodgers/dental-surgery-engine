@@ -213,11 +213,12 @@ function updateLabels(refine = false) {
     const items = annotations(s, app.sites)
     const note = player.noteFrame
     const compact =
-      note?.bottom || w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
+      note?.strip || w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
     const anchored = !compact && items.every((item) => item.point)
     if (anchored) {
-      const right = note
-        ? note.x + 30
+      const side = note?.flipped ? -1 : 1
+      const end = note
+        ? note.x + (note.flipped ? note.cw - 30 : 30)
         : Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
       const points = items
         .map((item) => ({ ...item, xy: cam.project(item.point) }))
@@ -232,11 +233,12 @@ function updateLabels(refine = false) {
         },
       ] of points.entries()) {
         const row = clamp(y, last + 35, h - 45 - 35 * (points.length - i - 1))
-        if (x >= 0 && x <= w && y >= 0 && y <= h) label(x, y, name, tone, 1, right - x, row - y)
+        if (x >= 0 && x <= w && y >= 0 && y <= h)
+          label(x, y, name, tone, side, side * (end - x), row - y)
         last = row
       }
     } else {
-      const row = note ? note.bottom : h < 390 || w < 620
+      const row = note ? note.strip : h < 390 || w < 620
       for (const [i, { name, tone }] of items.entries()) {
         const x = row
           ? w * 0.5 +
@@ -432,8 +434,8 @@ function draw() {
   cam = app.render(s)
   gestureZoom = s.zoom
   inspection.afterDraw()
-  practice.position(cam)
   player.position(cam)
+  practice.position(cam, player.noteFrame)
   if (viewport.style.getPropertyValue('--u') !== cam.unit + 'px')
     viewport.style.setProperty('--u', cam.unit + 'px')
   $('#sparkles').hidden = !(
@@ -1014,7 +1016,6 @@ function changeCase(n) {
       $('#description').textContent = dragBur
         ? '按住牙体拖动牙钻，抬起后可整笔撤销。关闭工具后可旋转观察。'
         : course.stages[0][1]
-      $('#mini').textContent = dragBur ? '按住牙体拖动牙钻' : '点击牙体去除 · 拖动旋转'
       render()
     })
     const radius = $('#radius')
@@ -1038,7 +1039,6 @@ function changeCase(n) {
     update()
     $('#topic').textContent = course.stages[0][0]
     $('#description').textContent = course.stages[0][1]
-    $('#mini').textContent = '点击牙体去除 · 拖动旋转'
     s.effect = effectAt(s.module, caseIndex, 0)
     strokeStatus()
   }

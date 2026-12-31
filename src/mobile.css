@@ -164,14 +164,35 @@
   max-width: 95vw;
   text-align: center;
 }
-.handheld #mini {
+.handheld #mini:not(:empty) {
   font-size: 12px;
   top: 6px;
-  max-width: 84%;
+  line-height: 1.35;
+  padding: 4px 10px;
+  gap: 6px;
+  text-align: center;
   white-space: normal;
+  text-wrap: balance;
 }
-.handheld main:has(#dragBur) #mini {
-  display: none;
+.sideways #mini:not(:empty) {
+  font-size: 11px;
+  top: 3px;
+  padding: 3px 8px;
+}
+@media (max-width: 740px) {
+  .sideways #viewport:has(#callout:not([hidden])) #miniSpot {
+    display: none;
+  }
+}
+@media (max-width: 614px) {
+  .sideways #viewport:has(#callout:not([hidden])) #miniCase {
+    display: none;
+  }
+}
+@media (max-width: 349px) {
+  .handheld #mini:has(#miniSpot:not(:empty)) #miniCase {
+    display: none;
+  }
 }
 .handheld main.tour #roomMenu {
   bottom: calc(14px + var(--safe));
@@ -1167,7 +1188,10 @@
     display: none;
   }
   .sideways #callout {
-    width: 149px;
+    width: 157px;
+  }
+  .sideways #callout .eyebrow {
+    gap: 2px;
   }
   .sideways #noteContext::before {
     display: none;

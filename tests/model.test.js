@@ -84,6 +84,17 @@ test('All illustrated nerve and vessel voxels lie within the pulp space', () => 
 })
 
 import { saveSession, readSession } from '../src/session.js'
+test('Only an explicit pin restores a selection from a saved demonstration', () => {
+  const saved = JSON.parse(saveSession(initial(), 0, 0, 0.7, []))
+  // Older sessions still have an opacity editor pointing to dentin.
+  saved.controls.selected = 1
+  delete saved.controls.pinned
+  assert.equal(readSession(JSON.stringify(saved)).state.pinned, -1)
+  saved.controls.pinned = -1
+  assert.equal(readSession(JSON.stringify(saved)).state.pinned, -1)
+  const pinned = { ...initial(), pinned: 3 }
+  assert.equal(readSession(saveSession(pinned, 0, 0, 0.7, [])).state.pinned, 3)
+})
 test('Demonstration archive round trip and invalid settings', () => {
   const state = { ...initial(), ...view('anatomy'), module: 'procedure' }
   const session = saveSession(state, 2, 0, 0.7, [[[1, 2, 3], 0.95]])

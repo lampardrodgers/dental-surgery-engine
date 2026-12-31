@@ -250,19 +250,26 @@ export async function engine(canvas, invalidate = () => {}) {
     const site = focus(sites, fx)
     tooth.material = fx.endo && !state.explode ? endodontics : mat
     uniform('endoState', fx.decay || 0, fx.reduction || 0, fx.access || 0, fx.resin || 0)
-    uniform(
-      'casePlane',
-      state.module
-        ? fx.site === 2
-          ? 3
-          : sites.front && !fx.site && (fx.centered || fx.access || fx.decay)
-            ? 2
-            : fx.centered || fx.access || fx.decay
-              ? 1
-              : 0
-        : 0,
-      sites.base[0],
-    )
+    const casePlane = state.module
+      ? fx.site === 2
+        ? 3
+        : sites.front && !fx.site && (fx.centered || fx.access || fx.decay)
+          ? 2
+          : fx.centered || fx.access || fx.decay
+            ? 1
+            : 0
+      : 0
+    uniform('casePlane', casePlane, sites.base[0])
+    if (state.module) {
+      const side = state.open ? casePlane >= 2 : state.normal[0]
+      const front = state.open ? casePlane < 2 : state.normal[2]
+      c.toothSpan = grid.toothSpan(
+        c.right,
+        profile.sign,
+        side ? state.cut + (state.open && casePlane === 3 ? sites.base[0] : 0) : Infinity,
+        front ? state.cut + (state.open && casePlane === 0 ? 1.5 : 0) : Infinity,
+      )
+    }
     uniform('entry', ...site.point, site.radius)
     uniform('axis', ...site.normal, site.length)
     uniform('depthInfo', site.enamel, site.wall, site.cavity, fx.site || 0)
@@ -444,21 +451,23 @@ export async function engine(canvas, invalidate = () => {}) {
       const bytes = new Uint8Array(4)
       return renderer
         .readRenderTargetPixelsAsync(target, px, py, 1, 1, bytes, undefined, 1)
-        .then(() => materialAt(x, y, bytes))
+        .then(() => materialAt(px, py, bytes))
     }
     renderer.readRenderTargetPixels(target, px, py, 1, 1, sample, undefined, 1)
-    return materialAt(x, y, sample)
+    return materialAt(px, py, sample)
   }
-  function materialAt(x, y, sample) {
+  function materialAt(px, py, sample) {
     if (activeInstrument) {
       const obstruction =
         sample[3] && !activeInstrument.overlay
           ? vec(...Array.from(sample.slice(0, 3), (v) => (v / 255 - 0.5) * 24))
           : null
+      // Aim at the same device pixel centre as the volume sample. At
+      // thin instrument edges a ray through the pixel corner can miss.
       if (
         kit.hits(
-          (2 * x) / canvas.clientWidth - 1,
-          1 - (2 * y) / canvas.clientHeight,
+          (2 * px + 1) / target.width - 1,
+          (2 * py + 1) / target.height - 1,
           lens,
           obstruction,
         )

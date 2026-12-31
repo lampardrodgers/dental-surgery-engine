@@ -58,9 +58,11 @@ try {
       for (const i of todo) await key(i)
     }
     assert.equal(await $('#actionTitle').innerText(), '练习完成')
+    await page.waitForFunction(() => document.querySelector('#miniStage').innerText === '练习完成')
     assert.equal(await $('#workPercent').innerText(), '100%')
     await click('#recenter')
     assert.equal(await $('#actionTitle').innerText(), '治疗前')
+    await page.waitForFunction(() => document.querySelector('#miniStage').innerText === '治疗前')
     await click('#recenter')
     await click('#leaveAction')
   }

@@ -138,6 +138,11 @@ try {
   await page.waitForTimeout(180)
   await shot('layers')
   assert.equal(await $('#details').getAttribute('data-layer'), '3')
+  await tap('[data-pick="3"]')
+  await settle()
+  assert.equal(await $('#details').getAttribute('data-layer'), null)
+  assert.equal(await $('#list .inspecting, #list .selected, #labels .inspecting').count(), 0)
+  assert.ok(await $('#details input').isHidden())
   await tap('[data-eye="5"]')
   assert.equal(await $('[data-eye="5"]').getAttribute('data-visible'), 'false')
   await tap('#all')
@@ -158,6 +163,8 @@ try {
   assert.ok(await $('#tissueTip').isVisible(), 'A touch tooltip must outlive the tap')
   await tap('#calloutToggle')
   assert.ok(!(await $('#tissueTip').isVisible()))
+  assert.ok(await $('#mini').isVisible())
+  assert.equal(await $('#miniStage').innerText(), '根面暴露')
   await tap('#calloutToggle')
   assert.equal(await $('#noteTitle').innerText(), '根面暴露')
   assert.equal(
@@ -207,10 +214,12 @@ try {
     const result = await page.evaluate(() => {
       const bounds = (s) => document.querySelector(s).getBoundingClientRect()
       const card = bounds('#callout'),
+        status = bounds('#mini'),
         model = bounds('#viewport'),
         handle = bounds('#targetMark'),
         dock = bounds('#views')
       const content = document.querySelector('#callout')
+      const practice = document.querySelector('#startPractice')
       const inside = (r) =>
         r.left >= -0.5 &&
         r.right <= innerWidth + 0.5 &&
@@ -218,6 +227,15 @@ try {
         r.bottom <= innerHeight + 0.5 &&
         r.height > 0
       return {
+        practiceFits:
+          inside(bounds('#startPractice')) &&
+          practice.clientWidth >= 40 &&
+          practice.scrollWidth <= practice.clientWidth + 1,
+        status:
+          inside(status) &&
+          status.top >= model.top &&
+          (status.bottom <= card.top || status.right <= card.left) &&
+          document.querySelector('#miniStage').innerText === '冲洗根管',
         isReadable: inside(card) && content.scrollHeight <= content.clientHeight + 1,
         visible: inside(model) && inside(handle) && inside(dock),
         connected: !!document.querySelector('#leader').getAttribute('d'),
@@ -233,6 +251,7 @@ try {
   await tap('#startPractice')
   await settle()
   assert.equal(await $('.target').count(), 3)
+  assert.equal(await $('#miniStage').innerText(), '冲洗根管')
   await shot('exercise')
   const spot = await rect('.target[data-slot="1"]')
   await touch('touchStart', [[spot.x + spot.width / 2, spot.y + spot.height / 2]])

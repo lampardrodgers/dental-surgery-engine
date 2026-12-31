@@ -17,7 +17,6 @@ const keys = [
   'face',
   'worn',
   'tooth',
-  'selected',
   'pinned',
 ]
 export function saveSession(state, caseIndex, step, brushRadius, edits, attempt = null) {
@@ -29,7 +28,11 @@ export function saveSession(state, caseIndex, step, brushRadius, edits, attempt 
       step: attempt?.phase ?? step,
       attempt,
       brushRadius,
-      controls: Object.fromEntries(keys.map((k) => [k, state[k]])),
+      controls: {
+        ...Object.fromEntries(keys.map((k) => [k, state[k]])),
+        // Older readers require an opacity editor index, even without a pin.
+        selected: Math.max(0, state.pinned ?? -1),
+      },
       edits,
     },
     null,
@@ -122,7 +125,7 @@ export function readSession(text) {
   check(vector(s.opacity, 7, 0, 1) && num(s.explode, 0, 1) && num(s.cut, -10, 20))
   if (s.pinned === undefined) s.pinned = -1
   check(Number.isInteger(s.pinned) && num(s.pinned, -1, 6))
-  check(Number.isInteger(s.selected) && num(s.selected, 0, 6))
+  if (s.selected !== undefined) check(Number.isInteger(s.selected) && num(s.selected, 0, 6))
   check([s.face, s.tags, s.worn].every((v) => typeof v === 'boolean'))
   const state = initial()
   for (const k of keys) state[k] = s[k]

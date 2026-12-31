@@ -882,6 +882,10 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
 #details p {
   min-height: 3.4em;
 }
+#details:not([data-layer]) p {
+  margin: 0;
+  text-wrap: pretty;
+}
 #tissueTip {
   position: fixed;
   left: 0;

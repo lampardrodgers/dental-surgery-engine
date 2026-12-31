@@ -391,7 +391,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       }
     }
   }
-  function position(cam) {
+  function position(cam, note) {
     if (!attempt) return
     spots.hidden = !guided
     guide.toggleAttribute('hidden', !guided)
@@ -404,7 +404,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     const bounds = spots.getBoundingClientRect()
     const leftLimit =
       innerWidth > 940 ? Math.max(36, coach.getBoundingClientRect().right - bounds.left + 50) : 34
-    const rightLimit = w - Math.max(s.framePadding?.[1] || 0, innerWidth > 940 ? 104 : 35)
+    const rightLimit = note && !note.bottom ? note.x - 33 : w - (innerWidth > 940 ? 104 : 35)
     const bottomLimit = Math.max(70, h - (s.framePadding?.[3] || 0) - 43)
     centers = marks.map(({ el, line, dot, path }, i) => {
       const [x, y] = actual[i]

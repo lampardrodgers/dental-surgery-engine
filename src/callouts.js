@@ -9,11 +9,34 @@ function attr(el, key, value) {
   if (el.getAttribute(key) !== String(value)) el.setAttribute(key, value)
 }
 
+// The measured silhouette covers the original tooth. Allow for additions
+// outside it, including the gum, a detached cusp and separated layers.
+function toothEdges(cam, data, s, center) {
+  const [rx, rz] = data.profile.radii
+  const { x, z } = cam.right
+  const fx = s.effect || {}
+  let [low, high] = cam.toothSpan
+  if (fx.gum) {
+    const gum = Math.hypot((rx + 0.85) * x, (rz + 0.97) * z)
+    low = Math.min(low, -gum)
+    high = Math.max(high, gum)
+  }
+  if (fx.fragment && fx.fracture > 1) {
+    const t = fx.fracture - 1
+    const shift = (2.79 * x + 0.69 * z) * t * t * (3 - 2 * t)
+    low += Math.min(0, shift)
+    high += Math.max(0, shift)
+  }
+  const split = s.explode * (cam.compact ? 8 : 23.4) * Math.abs(x)
+  return [center + (low - split) * cam.unit, center + (high + split) * cam.unit]
+}
+
 // This overlay is projected through the very same camera used for the last
 // completed draw, including the instrument contact from that draw.
 export function callouts(s, render) {
   const viewport = $('#viewport'),
     card = $('#callout'),
+    status = $('#mini'),
     trace = $('#trace'),
     toggle = $('#calloutToggle')
   const title = $('#noteTitle'),
@@ -25,6 +48,7 @@ export function callouts(s, render) {
     target = $('#targetMark'),
     route = $('#activeRoute')
   let visible = true,
+    badgeBounds = null,
     frame = null
   toggle.onclick = () => {
     visible = !visible
@@ -35,7 +59,10 @@ export function callouts(s, render) {
     card.hidden = toggle.hidden = true
     trace.toggleAttribute('hidden', true)
     frame = null
+    badgeBounds = null
     s.framePadding = null
+    status.style.removeProperty('left')
+    status.style.removeProperty('max-width')
   }
   function cue(mode, name, sample, phase, before, category) {
     const op = mode === 'procedure'
@@ -70,12 +97,11 @@ export function callouts(s, render) {
     if (card.hidden !== !visible) card.hidden = !visible
     trace.toggleAttribute('hidden', !visible)
     frame = null
-    s.framePadding = null
-    if (!visible) return
     const rect = viewport.getBoundingClientRect()
     const { width: w, height: h } = rect
-    const bottom = getComputedStyle(card).getPropertyValue('--below').trim() === '1'
     const wideMenu = !document.documentElement.classList.contains('handheld')
+    const bottom = getComputedStyle(card).getPropertyValue('--below').trim() === '1'
+    const top = wideMenu ? 46 : bottom ? 32 : 26
     const left = wideMenu
       ? Math.max(
           0,
@@ -86,34 +112,96 @@ export function callouts(s, render) {
       : 0
     const edge = $('.right').getBoundingClientRect()
     const right = edge.width ? Math.max(0, rect.right - edge.left + 14) : 12
+    badgeBounds = bottom ? [48, w - 48] : [left, w - right]
+    if (!visible || bottom) status.style.maxWidth = badgeBounds[1] - badgeBounds[0] + 'px'
+    if (!visible) {
+      s.framePadding = [0, 0, top, 0]
+      return
+    }
     const cw = card.offsetWidth,
       ch = card.offsetHeight
     const tags = s.tags && s.view !== 'explode'
-    let x, y, tagRow
     if (bottom) {
       // A stable lower band keeps the tooth motionless as paragraphs wrap.
       const reserve = parseFloat(getComputedStyle(card).getPropertyValue('--note-band'))
-      x = (w - cw) / 2
-      y = h - ch - 5
+      const x = (w - cw) / 2
+      const y = h - ch - 5
       const tagHeight = tags ? 32 : 0
-      s.framePadding = [0, 0, 0, Math.min(h * 0.46, Math.max(reserve, ch + 10) + tagHeight)]
-      tagRow = y - 19
+      s.framePadding = [0, 0, top, Math.min(h * 0.46, Math.max(reserve, ch + 10) + tagHeight)]
+      frame = { x, y, w, h, cw, ch, bottom, strip: true, tagRow: y - 19 }
     } else {
-      x = w - right - cw
-      y = tags ? Math.max(3, (h - ch - 166) * 0.34) : Math.max(6, (h - ch) * 0.37)
-      s.framePadding = [left, right + cw + 10, 0, 0]
-      tagRow = y + ch + 30
+      // Keep the normal exploration centre whenever the model and notes fit.
+      // Use the rail only as a limit, never as the preferred anchor.
+      const gap = wideMenu ? 24 : 13
+      const maxX = w - right - cw
+      const space = Math.max(1, maxX - gap - left)
+      const reach = s.effect?.fragment ? 0.49 : s.module === 'procedure' ? 0.42 : 0.36
+      const strip = tags && h < 420
+      const footer = strip ? 32 : 0
+      const half = Math.min(space / 2, (h - top - footer) * reach)
+      const center = s.explode ? left + space / 2 : clamp(w / 2, left + half, left + space - half)
+      s.framePadding = [center - space / 2, w - center - space / 2, top, footer]
+      status.style.maxWidth = Math.min(space, 2 * (center - left)) + 'px'
+      frame = { w, h, cw, ch, bottom, left, maxX, gap, tags, strip, top }
     }
-    frame = { x, y, w, h, cw, ch, bottom, tagRow }
-    const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
-    if (card.style.transform !== transform) card.style.transform = transform
   }
   function position(cam, data, mode, index, sample) {
-    if (!frame || !sample) return
-    const { x, y, w, h, cw, ch, bottom } = frame
+    if (!sample || !badgeBounds) return
+    const center = cam.project([0, 0, 0])[0]
+    const halfBadge = status.offsetWidth / 2
+    const badgeX = clamp(center, badgeBounds[0] + halfBadge, badgeBounds[1] - halfBadge)
+    status.style.left = badgeX + 'px'
+    if (!frame) return
+    const { w, h, cw, ch, bottom } = frame
     const point = landmark(data, mode, index, sample, s.view, cam.compact, s.explode, cam.contact)
     const [u, v] = cam.project(point)
-    const off = u < 0 || u > w || v < 0 || v > h || (bottom ? v > y : u > x && v > y && v < y + ch)
+    if (!bottom) {
+      const { left, maxX, gap, tags, strip, top } = frame
+      const [lo, hi] = toothEdges(cam, data, s, center)
+      const handles = sample.practice && sample.task.kind === 'canals' ? 40 : 0
+      // Prefer the right side. After a deliberate pan or magnification,
+      // use the other side if it alone can keep the tooth unobstructed.
+      const opposite = Math.min(lo - gap, u - 36) - cw
+      frame.flipped = !sample.practice && hi > maxX && opposite >= left
+      frame.x = frame.flipped
+        ? Math.min(opposite, maxX)
+        : clamp(Math.max(hi + gap + handles, u + 36), left, maxX)
+      // Disease notes follow the lesion. Keep text still during individual
+      // instrument strokes so that the reader can follow the full sentence.
+      let desired = (h - ch) * 0.39
+      if (mode === 'disease') desired = v - ch * 0.32
+      else if (sample.task && sample.task.kind !== 'canals') {
+        // Anterior instruments enter from the side. Molar handpieces
+        // sweep above the crown, so leave room for the hose there.
+        const tool = sample.task.tool
+        if (data.front) desired = h * 0.37 - ch
+        else if (tool === 'bur' || tool === 'polish' || tool === 'spray')
+          desired = h * (tool === 'polish' ? 0.57 : 0.43)
+      }
+      const margin = strip ? 32 : tags ? 166 : h < 420 ? 5 : 50
+      const maxY = Math.max(4, h - ch - margin)
+      const minY =
+        frame.x < badgeX + halfBadge + 6 && frame.x + cw > badgeX - halfBadge - 6 ? top + 6 : 4
+      frame.y = clamp(desired, Math.min(minY, maxY), maxY)
+      // When panning carries a marker to the right rail, move the note
+      // above or below it instead of letting the card hide the marker.
+      if (!frame.flipped && u > frame.x - 18 && v > frame.y - 24 && v < frame.y + ch + 24) {
+        const above = v - ch - 36
+        const below = v + 36
+        if (above >= minY && (below > maxY || v > frame.y + ch / 2)) frame.y = above
+        else if (below <= maxY) frame.y = below
+      }
+      frame.tagRow = strip ? h - 13 : frame.y + ch + 30
+    }
+    const { x, y } = frame
+    const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
+    if (card.style.transform !== transform) card.style.transform = transform
+    const off =
+      u < 0 ||
+      u > w ||
+      v < 0 ||
+      v > h ||
+      (bottom ? v > y : u > x && u < x + cw && v > y && v < y + ch)
     attr(target, 'opacity', off ? 0 : 1)
     attr(target, 'transform', 'translate(' + u.toFixed(2) + ' ' + v.toFixed(2) + ')')
     const radius = bottom ? 6 : 8
@@ -129,12 +217,18 @@ export function callouts(s, render) {
       ex = w * 0.5 + side * reach
       ey = y + 1
       elbow = [ex, Math.min(ey - 12, v + Math.min((ey - v) * 0.38, 46))]
+    } else if (!frame.flipped && u > x - 18 && (v < y || v > y + ch)) {
+      ex = clamp(u, x + 22, x + cw - 22)
+      ey = v < y ? y + 1 : y + ch - 1
+      elbow = [ex, ey + clamp((v - ey) * 0.42, -20, 20)]
     } else {
-      ex = x + 1
+      const side = frame.flipped ? -1 : 1
+      ex = frame.flipped ? x + cw - 1 : x + 1
       // Keep a visible angle between this leader and the numbered practice
       // controls fanning out from the same target.
       ey = y + clamp(ch * (sample.practice ? 0.16 : 0.28) + (v - y) * 0.09, 20, ch - 22)
-      elbow = [ex - 20, ey]
+      // A short leader still needs to clear the marker's outer ring.
+      elbow = [ex - side * clamp(Math.abs(ex - u) * 0.42, 0, 20), ey]
     }
     const dx = elbow[0] - u,
       dy = elbow[1] - v
@@ -142,7 +236,10 @@ export function callouts(s, render) {
     const start = [u + (dx / d) * radius, v + (dy / d) * radius]
     const bend = Math.min(13, Math.max(0, (d - radius) * 0.5))
     const lead = [elbow[0] - (dx / d) * bend, elbow[1] - (dy / d) * bend]
-    const turn = bottom ? [ex, elbow[1] + bend] : [elbow[0] + bend, ey]
+    const turn = [
+      elbow[0] + Math.sign(ex - elbow[0]) * bend,
+      elbow[1] + Math.sign(ey - elbow[1]) * bend,
+    ]
     const pt = (a) => a.map((p) => p.toFixed(1)).join(' ')
     attr(
       path,

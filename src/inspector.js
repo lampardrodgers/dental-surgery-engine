@@ -51,18 +51,33 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
   panel.innerHTML =
     '<div class="line"><span></span><output></output></div><input aria-label="透明度" type="range" min="0" max="100"><p></p>'
   const input = panel.querySelector('input')
-  function describe() {
-    const id = !s.module && hovered >= 0 ? hovered : s.selected
+  function describe(id) {
+    const empty = id < 0
+    const line = panel.querySelector('.line')
+    const description = panel.querySelector('p')
+    line.hidden = input.hidden = empty
+    input.disabled = empty || id !== s.pinned
+    panel.classList.toggle('inspecting', !empty)
+    if (empty) {
+      if (!panel.hasAttribute('data-layer') && description.textContent) return
+      delete panel.dataset.layer
+      panel.style.removeProperty('--tone')
+      line.querySelector('span').textContent = ''
+      line.querySelector('output').textContent = ''
+      input.setAttribute('aria-label', '透明度')
+      slider(input, 0)
+      description.textContent = '点选牙齿或图层，查看组织说明并调节透明度。'
+      return
+    }
     const [name, tone, desc] = layers[id]
     const percent = Math.round(100 - 100 * s.opacity[id])
     panel.dataset.layer = id
     panel.style.setProperty('--tone', tone)
-    panel.classList.toggle('inspecting', s.highlight >= 0)
     panel.querySelector('.line span').textContent = name + '透明度'
     panel.querySelector('output').textContent = percent + '%'
     input.setAttribute('aria-label', name + '透明度')
     slider(input, percent)
-    panel.querySelector('p').textContent = desc
+    description.textContent = desc
   }
   function mark() {
     const id = s.module ? -1 : hovered >= 0 ? hovered : s.pinned
@@ -72,13 +87,12 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     s.reveal = s.module ? -1 : source === 'row' || source === 'label' ? hovered : s.pinned
     for (const [i, row] of entries.entries()) {
       row.classList.toggle('inspecting', id === i)
-      row.classList.toggle('selected', id < 0 && s.selected === i)
       row.querySelector('[data-pick]').setAttribute('aria-pressed', String(s.pinned === i))
     }
     for (const label of labels.querySelectorAll('[data-layer]')) {
       label.classList.toggle('inspecting', +label.dataset.layer === s.highlight)
     }
-    describe()
+    describe(id)
   }
   function refresh() {
     entries.forEach((row, i) => {
@@ -119,19 +133,13 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     render()
   }
   function select(id) {
-    if (id < 0) {
+    if (id < 0 || s.pinned === id) {
       clear(true)
       return
     }
     if (s.solo >= 0 && s.solo !== id) setSolo(s, s.solo)
     if (s.opacity[id] === 0) s.opacity[id] = previous[id] || 1
-    s.pinned = s.pinned === id ? -1 : id
-    s.selected = id
-    if (s.pinned === -1) {
-      hovered = -1
-      source = ''
-      tip.hidden = true
-    }
+    s.pinned = id
     refresh()
     render()
   }
@@ -335,8 +343,7 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       select(id)
       return
     }
-    s.selected = id
-    s.pinned = -1
+    clear(true)
     if (data.eye !== undefined) {
       s.solo = -1
       if (s.opacity[id] > 0) {
@@ -351,9 +358,9 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     render()
   })
   input.oninput = () => {
-    s.opacity[s.selected] = 1 - input.value / 100
+    if (input.disabled || s.pinned < 0) return
+    s.opacity[s.pinned] = 1 - input.value / 100
     s.solo = -1
-    if (!s.opacity[s.selected]) s.pinned = -1
     refresh()
     render()
   }

@@ -6,9 +6,6 @@
 #list:has(.inspecting) .row:not(.inspecting) button:focus-visible {
   outline-color: transparent;
 }
-#list .row.selected:not(.inspecting) {
-  background: #fff8ec;
-}
 #viewport {
   --signal: #e07a33;
   --signal-text: #a14313;
@@ -124,8 +121,7 @@
   color: #994512;
 }
 main:has(#calloutToggle:not([hidden])) #face,
-main:has(#callout:not([hidden]))
-  :is(#mini, #lesson #description, #coach .workKit, #coach .workWhy) {
+main:has(#callout:not([hidden])) :is(#lesson #description, #coach .workKit, #coach .workWhy) {
   display: none;
 }
 main:has(#callout:not([hidden])) #lesson.timeline .line {
