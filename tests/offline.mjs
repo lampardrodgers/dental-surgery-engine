@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { chromium } from 'playwright'
+import { pathToFileURL } from 'node:url'
+import { resolve } from 'node:path'
+import { mkdirSync, readFileSync } from 'node:fs'
+const dir = '.work/ui-check'
+mkdirSync(dir, { recursive: true })
+const browser = await chromium.launch({
+  channel: 'msedge',
+  headless: true,
+  args: ['--enable-unsafe-swiftshader'],
+})
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(15000)
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  await page.context().setOffline(true)
+  await page.goto(pathToFileURL(resolve('dist/offline/Dental-Studio.html')).href)
+  const $ = (s) => page.locator(s)
+  const click = (s) => $(s).click()
+  const capture = async (name) => {
+    await page.waitForTimeout(320)
+    await page.screenshot({ path: dir + '/' + name + '.png' })
+  }
+  const view = (mode) => click('[data-view="' + mode + '"]')
+  const tab = (mod) => click('[data-module="' + mod + '"]')
+  const ready = () => $('#loading').waitFor({ state: 'hidden' })
+  await ready()
+  await capture('whole')
+  await click('#face')
+  await capture('plain')
+  await click('#face')
+  for (const name of ['anatomy', 'section', 'xray', 'explode']) {
+    await view(name)
+    await capture(name)
+    if (name === 'section') {
+      await click('[data-axis="1"]')
+      await $('#setting input').press('ArrowRight')
+      assert.equal(await $('#setting output').innerText(), '1%')
+      await click('[data-axis="2"]')
+      await capture('axial')
+    }
+  }
+  await view('whole')
+  for (let i = 0; i < 7; i++) {
+    await click('[data-solo="' + i + '"]')
+    assert.equal(await $('.row:not(.off)').count(), 1)
+    await click('[data-solo="' + i + '"]')
+    assert.equal(await $('.row:not(.off)').count(), 7)
+  }
+  await click('[data-eye="0"]')
+  assert.equal(await $('.row.off').count(), 1)
+  await click('#all')
+  await tab('disease')
+  await capture('decay')
+  await click('#play')
+  await page.waitForFunction(() => document.getElementById('count').textContent === '5 / 5')
+  await click('[data-case="1"]')
+  await capture('fracture')
+  await click('[data-case="2"]')
+  await capture('inflammation')
+  await tab('procedure')
+  for (const name of ['remove', 'fill', 'restored']) {
+    await click('#next')
+    await capture(name)
+  }
+  await click('[data-case="1"]')
+  for (const name of ['access', 'clear', 'seal', 'repaired']) {
+    await click('#next')
+    await capture(name)
+  }
+  await click('[data-case="2"]')
+  const canvas = $('canvas'),
+    box = await canvas.boundingBox()
+  const snapshot = async () => {
+    await page.waitForTimeout(240)
+    return canvas.evaluate((c) => c.toDataURL())
+  }
+  const before = await snapshot()
+  const drill = () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  await drill()
+  await drill()
+  await click('#undo')
+  assert.equal(await $('#count').innerText(), '1 次')
+  const after = await snapshot()
+  assert.ok(before !== after, 'brush should change the rendered model')
+  await click('#download')
+  const download = page.waitForEvent('download')
+  await click('#saveCase')
+  const file = await (await download).path()
+  assert.equal(JSON.parse(readFileSync(file)).edits.length, 1)
+  await click('#clear')
+  assert.ok(before === (await snapshot()), 'clearing should restore original pixels')
+  await tab('')
+  await click('#download')
+  await $('#importFile').setInputFiles(file)
+  await page.waitForFunction(() => document.getElementById('count')?.textContent === '1 次')
+  assert.ok(after === (await snapshot()), 'import should reproduce the edited view')
+  await capture('drill')
+  await tab('')
+  await $('#model').selectOption('scan')
+  await ready()
+  await capture('scan')
+  await $('#model').selectOption('pearl')
+  await ready()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await capture('mobile')
+  await view('explode')
+  await capture('mobile-explode')
+  await view('anatomy')
+  await capture('mobile-anatomy')
+  await click('#drawer')
+  await click('[data-solo="3"]')
+  await view('section')
+  await capture('mobile-section')
+  await tab('procedure')
+  await capture('mobile-case')
+  assert.deepEqual(errors, [])
+  console.log('Offline Edge checks passed')
+} finally {
+  await browser.close()
+}

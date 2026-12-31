@@ -16,3 +16,10 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 - 数据集 README 给出的原始体素范围为 22–26 μm，未标明样例视频的精确标定。假设每帧为相邻等距切片，取 25 μm，2×2×2 降采样为约 0.05 mm 网格。压缩、插值和阈值都会影响结果。尺寸只作展示参考。
 
 仅用于形态观察和软件演示。未经临床验证，不能用于诊断、手术规划、配准、器械导航或治疗决策。
+
+## 教学内容依据
+
+- [美国国立牙科与颅面研究所 · 牙齿充填](https://www.nidcr.nih.gov/health-info/dental-fillings) 提供去除龋坏组织和充填的基本概念。
+- [美国牙髓病协会 · 根管治疗](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/) 提供牙髓、根管清理与充填的基础说明。
+
+教学场景不含个体影像或病历。病变、去除和充填由几何函数生成，步骤为概念摘要。材料配色、病损深度和组织边界均为视觉示意。

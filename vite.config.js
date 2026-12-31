@@ -1,2 +1,5 @@
 import { defineConfig } from 'vite'
-export default defineConfig({ base: './',server:{watch:{ignored:['**/.work/**','**/.venv/**']}} })
+export default defineConfig({
+  base: './',
+  server: { watch: { ignored: ['**/.work/**', '**/.venv/**'] } },
+})

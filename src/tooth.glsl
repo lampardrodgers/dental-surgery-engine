@@ -8,7 +8,7 @@ uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span;
 uniform vec4 plane,alpha;
-uniform float happy,studio,split,unroof,quick;
+uniform float compact,happy,studio,split,unroof,quick;
 
 float hash(vec3 p){
   p=fract(p*.1031);
@@ -22,6 +22,7 @@ float noise(vec3 p){
   return mix(mix(mix(hash(i),hash(i+x),u.x),mix(hash(i+y),hash(i+x+y),u.x),u.y),
     mix(mix(hash(i+z),hash(i+x+z),u.x),mix(hash(i+y+z),hash(i+1.),u.x),u.y),u.z);
 }
+// EFFECTS
 vec3 local(vec3 p){return p;}
 float sectionDist(vec3 p){
   if(unroof<.5)return dot(plane.xyz,p)-plane.w;
@@ -29,13 +30,14 @@ float sectionDist(vec3 p){
   if(studio>.5){
     float w=1.-smoothstep(-2.,1.,p.x);
     float d=w*(1.28-.72*pow(clamp((2.35-p.y)/9.9,0.,1.),2.));
-    return (p.z-d+.14-.34*max(p.y-5.,0.)-plane.w)*.85;
+    return (p.z-d+.14-.17*(p.y-5.+sqrt((p.y-5.)*(p.y-5.)+1.55))-plane.w)*.85;
   }
   float y=min(p.y,0.);
   float z=1.89-.54*p.y-.046*y*y-.068*p.x+.90*(.5*(p.y-4.3+sqrt((p.y-4.3)*(p.y-4.3)+.68)));
   return (p.z-z-plane.w)*.83;
 }
 vec3 offset(int id){
+  if(compact>.5)return vec3((id==0||id>=3)?-8.:8.,(id<2?10.:-10.)-(id==0?4.:0.),0.)*split;
   return vec3(id==0?-23.4:id==1?-7.8:id==2?23.4:7.8,id==0?-5.:0.,0.)*split;
 }
 vec4 scan(vec3 p){
@@ -51,6 +53,7 @@ vec4 anatomy(vec3 p){
   float clip=sectionDist(p);
   vec4 d=vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
               max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
+  d=operate(p,d,s);
   d.xyz=max(d.xyz,vec3(clip));
   d.w=max(d.w,clip-unroof*30.);
   return d;
@@ -64,6 +67,7 @@ vec3 bundle(vec3 p){
   vec3 q=local(p);
   vec3 coord=vec3(124.-20.*q.z,125.+20.*q.x,122.-20.*q.y)/vec3(200.,256.,288.);
   vec3 d=(texture(bundles,coord).rgb*255.-128.)/340.;
+  if(studio>.5 && p.y< -6.8)d=max(d,vec3(scan(p).x+.015));
   return max(d,vec3(sectionDist(p)-unroof*30.));
 }
 float distanceAt(vec3 p,int id){
@@ -173,16 +177,26 @@ vec3 shade(vec3 p,int id){
     color+=vec3(.06,.06,.07)*smoothstep(.24,.99,facing);
     color=mix(color,vec3(.65,.77,.89),.72*pow(1.-facing,2.5));
   }
+  if(studio>.5 && !section && id<3 && abs(s.x)<.022){
+    // Soft frontal bounce and a pair of reflected studio panels.
+    vec2 planeR=vec2(dot(refl,right),dot(refl,up));
+    vec2 panel=(planeR-vec2(-.59,.48))/vec2(.26,.135);
+    float glossSpot=exp(-dot(panel,panel)*1.48)*smoothstep(.1,.7,dot(refl,eye));
+    color=mix(color,vec3(.955,.978,1.),.18+.075*facing);
+    color+=vec3(.13,.14,.155)*glossSpot;
+    if(id==1&&s.w<.012)color=vec3(.86,.875,.914);
+  }
   if(studio>.5 && id==3)color+=vec3(.08,.082,.105);
-  color*=pow(ao,.84);
+  color*=pow(ao,.80);
   if(happy>.5 && id==0 && p.z>2.1)color=smile(color,p);
+  color=illustrate(color,p,id,key);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
 void main(){
   vec3 ro=center+right*((uv.x-.5)*span.x)+up*((uv.y-.5)*span.y)+eye*40.;
   vec3 rd=-eye;
   vec3 inv=1./(rd+vec3(.0000001));
-  vec3 r=vec3(8.25+23.4*split,11.6+5.*split,7.15);
+  vec3 r=vec3(8.25+23.4*split,11.6+(compact>.5?11.:5.)*split,7.15);
   vec3 o=ro;
   vec3 a=(-r-o)*inv,b=(r-o)*inv;
   vec3 lo=min(a,b),hi=max(a,b);
@@ -212,9 +226,10 @@ void main(){
       if(tubes.y==stepDist)id=5;
       if(tubes.z==stepDist)id=6;
       vec3 pos=p-offset(id);
+      if(picking>.5){frag=vec4(pos/24.+.5,1.);return;}
       vec3 c=shade(pos,id);
       float opacity=id<4?visible[id]:vessels[id-4];
-      if(id==3 && opacity>.5) {
+      if(id==3 && opacity>.5 && treatment.z<.5 && disease.z<.1) {
         // Keep the pulp saturated while letting the smaller vessels read through it.
         c=mix(c,vec3(1.,.19,.21),.28);
       }

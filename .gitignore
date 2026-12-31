@@ -4,3 +4,5 @@ dist/
 .DS_Store
 .venv/
 __pycache__/
+.ruff_cache/
+Dental-Studio/
