@@ -87,42 +87,12 @@ def reconstruct(v):
     return np.stack([surface, cap, lumen, cement],axis=-1)
 
 
-def restored(field):
-    """Illustrative reconstruction of missing crown relief, anchored at wear facets."""
-    yy, xx = np.mgrid[:300,:260]
-    u, w = (yy-149.5)*STEP, (129.5-xx)*STEP
-    def bell(a,b,ra,rb):
-        return np.exp(-((u-a)/ra)**2-((w-b)/rb)**2)
-    # Broad cusps followed by finer ridges and shallow developmental grooves.
-    bumps = [(-2.7,1.63,2.22,2.04,1.60),(-2.32,-3.02,2.5,1.85,1.72),
-             (2.19,3.32,2.03,1.9,1.42),(2.38,-1.12,2.4,2.62,1.95)]
-    relief = sum(h*bell(a,b,ra,rb) for a,b,ra,rb,h in bumps)
-    curve = w-.4*u+.32+.27*np.sin(2.25*u)+.08*np.sin(5.1*u)
-    relief += .34*bell(0,-.2,4.0,3.5)
-    relief -= .40*np.exp(-(curve/.16)**2)*bell(0,0,3.1,4)
-    relief -= .32*np.exp(-((u+.32+.18*w+.22*np.sin(w*2.1))/.14)**2)*bell(0,0,4,3.9)
-    relief -= .20*bell(-.34,-.34,.34,.34)
-    a = np.pad(field, ((52,0),(0,0),(0,0),(0,0)),mode='edge')
-    s,e,p,c = np.moveaxis(a,-1,0)
-    original = field[...,0]
-    mask = ndi.gaussian_filter((original[:45].min(0)<-4).astype('f'),6)
-    lift = np.maximum(.14,relief)*mask/STEP
-    old = s[:114].copy()
-    for k in range(114):
-        src = k-52+lift*np.clip((114-k)/27,0,1)
-        shifted = ndi.map_coordinates(original,[np.maximum(src,0),yy,xx],order=1)
-        s[k] = shifted+np.maximum(-src,0)
-        if k<100:
-            e[k] = np.minimum(e[k],np.maximum(s[k]-1.8,-old[k]-1.1))
-    s[:114] = signed(s[:114]<0,1.15)
-    e[:114] = signed(e[:114]<0,1.05)
-    return a
-
-
 def export(field, name_prefix, offset):
-    packed = np.clip(np.rint(field[:114 if offset else None]*8)+128,0,255).astype('u1')
-    with open(OUTPUT/(name_prefix+'.bin.gz'),'wb') as f:
-        f.write(gzip.compress(packed.tobytes(),compresslevel=6,mtime=0))
+
+    packed = np.clip(np.rint(field*8)+128,0,255).astype('u1')
+    if name_prefix!='cutaway':
+        with open(OUTPUT/(name_prefix+'.bin.gz'),'wb') as f:
+            f.write(gzip.compress(packed.tobytes(),compresslevel=6,mtime=0))
     surface,cap,lumen,cement = np.moveaxis(field,-1,0)
     shell = np.maximum(surface,-lumen)
     scene = trimesh.Scene()
@@ -132,6 +102,13 @@ def export(field, name_prefix, offset):
         ('Cementum',np.maximum(np.maximum(shell,-cap),-surface-cement),'cfac82',150000),
         ('PulpSpace',np.maximum(lumen,surface),'cf4146',80000)
     ]:
+        if name_prefix=='cutaway' and name!='PulpSpace':
+            k,j,i = np.ogrid[:384,:300,:260]
+            y,x,z = (217.5-k)*STEP,(j-149.5)*STEP,(129.5-i)*STEP
+            w=np.clip((1-x)/3,0,1)
+            d=w*w*(3-2*w)*(1.28-.72*np.clip((2.35-y)/9.9,0,1)**2)
+            face=d-.14+.34*np.maximum(y-5,0)
+            data=np.maximum(data,(z-face)/STEP)
         v,f,_,_ = marching_cubes(data,-.015,allow_degenerate=False)
         # [slice,row,column] to right-handed [row, -slice, -column]
         v = (v[:,[1,0,2]]-[149.5,165.5+offset,129.5])*[STEP,-STEP,-STEP]
@@ -151,11 +128,41 @@ def export(field, name_prefix, offset):
         print(name,len(mesh.faces),mesh.is_watertight,mesh.volume,mesh.bounds,flush=True)
         assert mesh.is_volume, name
         scene.add_geometry(mesh,node_name=name,geom_name=name)
+    add_color(scene,name_prefix)
+    if name_prefix=='pearl':
+        from pearl import decoration
+        decoration(scene,surface)
     scene.export(str(OUTPUT/(name_prefix+'.glb')),include_normals=True)
+
+
+def add_color(scene,name_prefix):
+    from bundles import build
+    fibers=build(name_prefix!="scan")
+    for tissue in ['Artery','Vein','Nerve']:
+        parts = [m for key,m in fibers.geometry.items() if key.startswith(tissue)]
+        joined = trimesh.Trimesh(np.vstack([m.vertices for m in parts]),
+            np.vstack([m.faces+sum(len(p.vertices) for p in parts[:i]) for i,m in enumerate(parts)]),
+            process=False)
+        scene.add_geometry(joined,node_name=tissue,geom_name=tissue)
+    palette=dict(Enamel='f7fbff',Dentin='ffca83',Cementum='fff0d7',PulpSpace='ed5361',
+                 Artery='ff3328',Vein='287ad8',Nerve='ffcf39')
+    for name,m in scene.geometry.items():
+        # glTF baseColorFactor stores linear RGB, unlike CSS hex.
+        rgb=np.array(list(bytes.fromhex(palette[name])))/255
+        linear=np.where(rgb<=.04045,rgb/12.92,((rgb+.055)/1.055)**2.4)
+        trans=name=='PulpSpace' and name_prefix=='cutaway'
+        rgba=np.r_[linear,.57 if trans else 1.]
+        mat=trimesh.visual.material.PBRMaterial(name=name,baseColorFactor=rgba,
+            alphaMode='BLEND' if trans else 'OPAQUE',metallicFactor=0,roughnessFactor=.32)
+        m.visual=trimesh.visual.TextureVisuals(material=mat)
+        assert m.is_volume,name
 
 
 if __name__ == '__main__':
     fields = reconstruct(scan())
     np.save(WORK/'fields.npy',fields)
     export(fields,'scan',0)
-    export(restored(fields),'molar',52)
+    from pearl import generate
+    crown=generate()
+    export(crown,'pearl',52)
+    export(crown,'cutaway',52)
