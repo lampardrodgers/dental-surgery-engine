@@ -19,10 +19,11 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 
 ## 教学内容依据
 
-- [美国国立牙科与颅面研究所 · 牙齿充填](https://www.nidcr.nih.gov/health-info/dental-fillings) 提供去除龋坏组织和充填的基本概念。
-- [美国牙髓病协会 · 根管治疗](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/) 提供牙髓、根管清理与充填的基础说明。
+- 龋损从脱矿到形成缺损的表现参考 [NIDCR 的龋病介绍](https://www.nidcr.nih.gov/health-info/tooth-decay)。去龋和充填参考 [NIDCR 的牙齿充填资料](https://www.nidcr.nih.gov/health-info/dental-fillings) 与 [ADA 的牙色树脂介绍](https://www.mouthhealthy.org/all-topics-a-z/fillings-tooth-colored)。
+- 髓室、根管清理、充填和冠部修复的概念参考 [美国牙髓病协会的根管治疗说明](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/)。根尖周改变参考[该协会的牙髓病理资料](https://www.aae.org/specialty/a-concise-guide-to-pathology-within-endodontics/)。
+- 牙周支持组织、牙石与清洁示例参考 [NIDCR 的牙周病资料](https://www.nidcr.nih.gov/health-info/gum-disease)。折裂和磨损示例参考 [AAE 的牙裂资料](https://www.aae.org/patients/dental-symptoms/cracked-teeth/)和 [ADA 对牙体硬组织丧失的说明](https://www.ada.org/resources/ada-library/oral-health-topics/dental-erosion)。磨耗平面只演示轮廓变化，不推断成因。
 
-教学场景不含个体影像或病历。病变、去除和充填由几何函数生成，步骤为概念摘要。材料配色、病损深度和组织边界均为视觉示意。
+病损、去除和充填均由几何函数生成。器械、牙槽骨与牙龈使用简化造型。三处去龋目标、根管引线、动画时长和颜色仅用于交互，不能作为操作顺序、角度、剂量、工作长度或疗效的依据。练习不包含临床诊断、麻醉、隔离、测量、影像确认或复诊。每颗牙的治疗过程是一个示范，不代表该牙位都需要或适合同一种修复方式。
 
 ## 原创恒牙系列与全口模型
 

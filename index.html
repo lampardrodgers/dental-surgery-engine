@@ -7,6 +7,7 @@
     <link rel="icon" href="./logo.svg" />
     <link rel="stylesheet" href="./src/style.css" />
     <link rel="stylesheet" href="./src/arch.css" />
+    <link rel="stylesheet" href="./src/practice.css" />
   </head>
   <body>
     <header>
@@ -32,6 +33,8 @@
           <span>正在载入三维模型…</span>
         </div>
         <div id="mini"></div>
+        <svg id="guide" aria-hidden="true" hidden></svg>
+        <div id="spots" hidden></div>
       </div>
       <canvas id="room" aria-label="三维牙医诊所背景"></canvas>
       <div id="roomMenu" class="panel">
@@ -63,6 +66,7 @@
         </section>
         <section id="lesson" class="panel" hidden></section>
       </div>
+      <section id="coach" class="panel" aria-label="动手练习"></section>
       <div class="right">
         <button class="panel" id="face" data-icon="Smile" title="切换笑脸装饰"></button>
         <button class="panel" id="tags" data-icon="Tags" title="切换结构标注"></button>

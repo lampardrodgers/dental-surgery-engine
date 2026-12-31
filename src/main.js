@@ -1,3 +1,7 @@
+import { annotations } from './annotations.js'
+import { demoFrame, treatments } from './treatment.js'
+import { mix } from './sites.js'
+import { createPractice } from './practice.js'
 import { createAtlas } from './arch.js'
 import { fdiCodes, info, glbUrl, modelKey, quadrants, landmarks } from './dentition.js'
 import { clinic } from './clinic.js'
@@ -9,6 +13,7 @@ import {
   createElement,
   Info,
   Scan,
+  ArrowLeftRight,
   Hospital,
   Lightbulb,
   ImageOff,
@@ -42,6 +47,7 @@ import {
 const icons = {
   Info,
   Scan,
+  ArrowLeftRight,
   Hospital,
   Lightbulb,
   ImageOff,
@@ -117,6 +123,7 @@ let room,
 const showRoom = (active) => {
   if (!room) return
   if (active) {
+    practice.halt()
     stop()
     s.rotate = false
     on('#orbit', false)
@@ -189,7 +196,61 @@ function updateLabels() {
       name +
       '</text>'
   }
-  if (w < 620 && s.tags && !cam.compact) {
+  if (s.tags && s.module && s.view !== 'explode') {
+    const items = annotations(s, app.sites)
+    const compact = w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
+    const anchored = !compact && items.every((item) => item.point)
+    if (anchored) {
+      const right = Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
+      const points = items
+        .map((item) => ({ ...item, xy: cam.project(item.point) }))
+        .sort((a, b) => a.xy[1] - b.xy[1])
+      let last = 28
+      for (const [
+        i,
+        {
+          name,
+          tone,
+          xy: [x, y],
+        },
+      ] of points.entries()) {
+        const row = clamp(y, last + 35, h - 45 - 35 * (points.length - i - 1))
+        if (x >= 0 && x <= w && y >= 0 && y <= h) label(x, y, name, tone, 1, right - x, row - y)
+        last = row
+      }
+    } else {
+      const row = h < 390 || w < 620
+      for (const [i, { name, tone }] of items.entries()) {
+        const x = row
+          ? w * 0.5 +
+            (i - (items.length - 1) / 2) * Math.min(96, w / items.length) -
+            name.length * 5 -
+            6
+          : w - 166
+        const y = row ? h - 17 : 60 + i * 30
+        text +=
+          '<rect x="' +
+          (x - 9) +
+          '" y="' +
+          (y - 14) +
+          '" width="' +
+          (name.length * 12 + 32) +
+          '" height="24" fill="#ffffff" fill-opacity=".91" rx="10"/><circle cx="' +
+          x +
+          '" cy="' +
+          (y - 2) +
+          '" r="4" fill="' +
+          tone +
+          '"/><text x="' +
+          (x + 10) +
+          '" y="' +
+          (y + 2) +
+          '" fill="#34547b" font-size="12">' +
+          name +
+          '</text>'
+      }
+    }
+  } else if (w < 620 && s.tags && !cam.compact) {
     text = layers
       .flatMap(([n, c], i) => (s.opacity[i] ? [{ n, c }] : []))
       .map(({ n, c }, i) => {
@@ -231,7 +292,7 @@ function updateLabels() {
           '" y="' +
           y +
           '" text-anchor="middle" font-size="13" fill="#536d93">' +
-          layers[i][0] +
+          (i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0]) +
           '</text>'
     }
   } else if (s.tags) {
@@ -297,7 +358,10 @@ function updateLabels() {
 function draw() {
   frame = 0
   if (!app) return
+  practice.prepare()
+  if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s, fastMode)
+  practice.position(cam)
   viewport.style.setProperty('--u', cam.unit + 'px')
   $('#sparkles').hidden = !(
     !s.module &&
@@ -482,6 +546,7 @@ function sync() {
   render()
 }
 function switchView(name) {
+  endBrush()
   Object.assign(s, view(name), orientation(s.worn))
   if (name === 'explode') {
     s.yaw = -0.11
@@ -493,7 +558,44 @@ function switchView(name) {
   }
   if (!s.worn && info(s.tooth).type === 14 && name === 'whole') s.yaw = -0.52 * info(s.tooth).sign
   if (!s.worn && info(s.tooth).type === 16 && name === 'whole') s.yaw = -0.36 * info(s.tooth).sign
-  s.tags = !s.module && (name === 'explode' || name === 'anatomy')
+  if (s.module && (name === 'whole' || name === 'anatomy')) {
+    const disease = s.module === 'disease'
+    const front = app.sites.front
+    const idx = disease ? caseIndex : caseIndex === 4 ? 7 : caseIndex === 3 ? 1 : 0
+    if (name === 'whole') {
+      if ([0, 2, 6].includes(idx)) {
+        s.yaw = front ? Math.PI - 0.16 : -0.23
+        s.pitch = front ? 0.36 : 0.94
+      } else if (idx === 3) {
+        s.yaw = 1.28
+        s.pitch = 0.23
+      } else if (idx === 4) {
+        s.yaw = -0.21 * app.sites.profile.sign
+        s.pitch = 0.04
+      } else if (idx === 5) {
+        s.pitch = 0.86
+        s.yaw = -0.38
+      } else if (idx === 7) {
+        s.pitch = 0.21
+        s.yaw = -0.46
+      } else {
+        s.pitch = 0.51
+        s.yaw = 0.31
+      }
+    } else {
+      if (idx === 4 || (front && [0, 2, 6].includes(idx))) {
+        s.yaw = 1.37
+        s.pitch = 0.13
+      }
+      if (idx === 6 || idx === 7) {
+        s.zoom = 0.91
+        s.pitch = 0.07
+        s.pan = [0, -0.51]
+      }
+      if (idx === 3) s.yaw = 0.22
+    }
+  }
+  if (!s.module) s.tags = name === 'explode' || name === 'anatomy'
   s.rotate = false
   sync()
 }
@@ -508,15 +610,21 @@ click('#views', (e) => {
   }
 })
 let atlas
+const cutHistory = new Map()
 async function loadTooth(key, mode) {
   const worn = key === 'scan'
   const code = worn || key === 'pearl' ? 37 : Number(key)
   if (!app || busy) return false
   busy = true
+  $('#lesson').inert = true
   model.disabled = $('#archOpen').disabled = true
   $('#loading').hidden = false
   try {
     await app.swap(worn, code)
+    if (s.tooth !== code || s.worn !== worn) {
+      cutHistory.set(modelKey(s), app.cuts.history.slice())
+      app.cuts.restore(cutHistory.get(key) || [])
+    }
     s.worn = worn
     s.tooth = code
     model.value = modelKey(s)
@@ -528,12 +636,20 @@ async function loadTooth(key, mode) {
     return false
   } finally {
     busy = false
-    model.disabled = !!s.module
+    $('#lesson').inert = false
+    model.disabled = false
     $('#archOpen').disabled = false
     $('#loading').hidden = true
   }
 }
-model.onchange = () => loadTooth(model.value)
+model.onchange = async () => {
+  stop()
+  const savedStep = step
+  if ((await loadTooth(model.value)) && s.module) {
+    changeCase(caseIndex)
+    stage(savedStep)
+  }
+}
 click('#atlasClose', () => $('#atlas').close())
 click('#archOpen', async () => {
   if (busy || !app) return
@@ -563,6 +679,10 @@ click('#tags', () => {
   render()
 })
 click('#reset', () => {
+  if (s.module && (s.view === 'whole' || s.view === 'anatomy')) {
+    switchView(s.view)
+    return
+  }
   Object.assign(s, orientation(s.worn))
   s.rotate = false
   on('#orbit', false)
@@ -611,9 +731,20 @@ canvas.onpointerdown = (e) => {
   s.rotate = false
   on('#orbit', false)
   canvas.setPointerCapture(e.pointerId)
+  if (dragBur && s.effect?.manual && e.button === 0 && !e.shiftKey && s.explode === 0) {
+    if (!stroke) {
+      stroke = { id: e.pointerId, added: false }
+      applyBur(e)
+    }
+    return
+  }
   pointers.set(e.pointerId, e)
 }
 canvas.onpointermove = (e) => {
+  if (stroke?.id === e.pointerId) {
+    applyBur(e)
+    return
+  }
   const prev = pointers.get(e.pointerId)
   if (!prev || !cam) return
   const pinch = pointers.size === 2
@@ -632,6 +763,7 @@ canvas.onpointermove = (e) => {
   render(true)
 }
 canvas.onpointerup = canvas.onpointercancel = (e) => {
+  if (stroke?.id === e.pointerId) endBrush()
   pointers.delete(e.pointerId)
   render()
 }
@@ -646,6 +778,21 @@ canvas.onkeydown = (e) => {
     render()
   }
 }
+const practice = createPractice({
+  s,
+  sites: () => app.sites,
+  render,
+  switchView,
+  sync,
+  stop,
+  toast,
+  icon: svg,
+  exit: (index, n) => {
+    changeCase(index)
+    stage(n)
+    if (innerWidth <= 940) $('.left').classList.add('expanded')
+  },
+})
 const dialog = $('dialog')
 function modal(html) {
   $('article').innerHTML = html
@@ -657,12 +804,12 @@ dialog.onclick = (e) => {
 }
 click('#about', () =>
   modal(
-    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>双根恒磨牙是原创的三根管教学模型，比例和颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>「手术演示」选择龋齿修复或根管治疗，点「动手练习」。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   ),
 )
 click('#download', () => {
   modal(
-    '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录当前视角、图层、步骤和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
+    '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录牙位、视角、图层、步骤、练习进度和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
       (!s.worn && s.tooth !== 37
         ? '<a download href="' +
           glbUrl(s.tooth) +
@@ -688,7 +835,14 @@ click('#download', () => {
   )
   click('#saveCase', () => {
     if (!app || busy) return
-    const body = saveSession(s, caseIndex, step, brushRadius, app.cuts.history)
+    const body = saveSession(
+      s,
+      caseIndex,
+      step,
+      brushRadius,
+      app.cuts.history,
+      practice.attempt || playback?.attempt,
+    )
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
     link.download = 'Dental-Studio-' + s.view + '.json'
@@ -705,6 +859,7 @@ click('#download', () => {
       if (file.size > 1024 * 1024) throw Error('演示文件过大')
       const session = readSession(await file.text())
       const { state, module, edits } = session
+      practice.close()
       stop()
       if (modelKey(state) !== modelKey(s)) {
         if (!(await loadTooth(modelKey(state)))) throw Error('模型载入失败')
@@ -717,6 +872,7 @@ click('#download', () => {
         stage(session.step)
       }
       Object.assign(s, state)
+      if (session.attempt) practice.begin(session.caseIndex, session.attempt)
       $('.left').classList.remove('expanded')
       sync()
       toast('已载入演示')
@@ -749,16 +905,120 @@ let caseIndex = 0,
   playback,
   brushRadius = 0.9
 const active = () => lessons[s.module]?.[caseIndex]
+const caseName = (lesson) => (app.sites.front && lesson.front ? lesson.front : lesson.name)
+function compare() {
+  const before = $('#compare')
+  const isBefore = before.getAttribute('aria-pressed') === 'true'
+  stop()
+  if (isBefore) {
+    stage(step)
+    return
+  }
+  on('#compare', true)
+  s.effect = effectAt(s.module, caseIndex, 0, app.sites.paths.length)
+  $('#mini').textContent =
+    caseName(active()) + ' · ' + (s.module === 'disease' ? '健康对照' : '治疗前')
+  $('#compare span').textContent = '返回当前阶段'
+  $('#topic').textContent = active().stages[0][0]
+  $('#description').textContent = active().stages[0][1]
+  render()
+}
 function stop() {
-  clearInterval(playback)
+  if (playback) {
+    if (playback.attempt) {
+      const [title, desc] = active().stages[step]
+      $('#topic').textContent = title
+      $('#description').textContent = desc
+    }
+    clearInterval(playback.interval)
+    cancelAnimationFrame(playback.frame)
+    if (playback.attempt || s.action?.automatic) {
+      s.action = null
+      s.effect = effectAt(s.module, caseIndex, step, app.sites.paths.length)
+      render()
+    }
+  }
   playback = null
   if ($('#play')) $('#play').textContent = '播放'
+}
+function togglePlayback() {
+  const button = $('#play')
+  if (playback) {
+    if (playback.interval) {
+      stop()
+      return
+    }
+    playback.paused = !playback.paused
+    button.textContent = playback.paused ? '继续' : '暂停'
+    if (!playback.paused) {
+      playback.last = performance.now()
+      playback.frame = requestAnimationFrame(animateTreatment)
+    } else {
+      cancelAnimationFrame(playback.frame)
+      render()
+    }
+    return
+  }
+  if (step === active().stages.length - 1) stage(0)
+  else stage(step)
+  button.textContent = '暂停'
+  if (s.module === 'procedure' && caseIndex < 2) {
+    playback = { last: performance.now(), phase: -1, elapsed: 0 }
+    playback.frame = requestAnimationFrame(animateTreatment)
+  } else playback = { interval: setInterval(() => stage(step + 1), 2100) }
+}
+function animateTreatment(time) {
+  const p = playback
+  if (!p || p.paused) return
+  const task = treatments[caseIndex].tasks[step]
+  const channels = app.sites.paths.length
+  if (p.phase !== step) {
+    p.phase = step
+    p.elapsed = -370
+    if (s.view !== 'section' && s.view !== 'explode') {
+      if (task.kind === 'canals') {
+        switchView('xray')
+        s.yaw = channels === 1 ? -0.2 : 0.86
+        s.pitch = 0.11
+      } else switchView(task.tool === 'crown' ? 'whole' : 'anatomy')
+      s.zoom = task.tool === 'crown' ? 0.765 : 0.835
+      s.pan = [0, 1.74]
+    }
+  }
+  p.elapsed += Math.min(200, Math.max(0, time - p.last))
+  p.last = time
+  if (p.elapsed >= 0) {
+    const frame = demoFrame(caseIndex, step, channels, p.elapsed)
+    if (frame.done) {
+      p.attempt = null
+      s.action = null
+      stage(step + 1)
+      if (!playback) return
+    } else {
+      if (!p.attempt) {
+        $('#topic').textContent = task.title
+        $('#description').textContent = task.result
+      }
+      s.effect = frame.effect
+      p.attempt = frame.attempt
+      s.action = s.view === 'explode' ? null : frame.action
+      $('#mini').textContent =
+        task.title + '　' + (frame.action.slot + 1) + ' / ' + frame.attempt.values.length
+      render(true)
+    }
+  }
+  if (playback === p) p.frame = requestAnimationFrame(animateTreatment)
 }
 function stage(n) {
   const course = active()
   step = n
   const [title, desc] = course.stages[n]
-  s.effect = effectAt(s.module, caseIndex, n)
+  s.effect = effectAt(s.module, caseIndex, n, app.sites.paths.length)
+  if ($('#compare')) {
+    on('#compare', false)
+    $('#compare').disabled = n === 0
+    $('#compare span').textContent = s.module === 'disease' ? '对比健康牙' : '对比治疗前'
+  }
   const count = course.stages.length
   $('#topic').textContent = title
   $('#description').textContent = desc
@@ -771,7 +1031,7 @@ function stage(n) {
   }
   $('#mini').textContent = course.manual
     ? '点击牙体去除 · 拖动旋转'
-    : course.name + '　' + (n + 1) + ' / ' + count + '　' + title
+    : caseName(course) + '　' + (n + 1) + ' / ' + count + '　' + title
   render()
 }
 function changeCase(n) {
@@ -779,8 +1039,11 @@ function changeCase(n) {
   caseIndex = n
   const course = active()
   const manual = course.manual
+  dragBur = false
   const procedure = s.module === 'procedure'
-  switchView(manual ? 'whole' : 'anatomy')
+  switchView(
+    manual || (!procedure && [1, 4, 5].includes(n)) || (procedure && n >= 3) ? 'whole' : 'anatomy',
+  )
   if (manual) {
     s.pitch = 1.04
     s.yaw = -0.16
@@ -791,7 +1054,9 @@ function changeCase(n) {
     '<div class="head"><span>' +
     svg(procedure ? 'Drill' : 'Activity') +
     (procedure ? '手术演示' : '病变演示') +
-    '</span></div><div class="cases">' +
+    '</span></div><div class="cases ' +
+    (procedure ? 'operation' : 'condition') +
+    '">' +
     lessons[s.module]
       .map(
         (item, i) =>
@@ -800,21 +1065,40 @@ function changeCase(n) {
           '" data-case="' +
           i +
           '">' +
-          item.name +
+          caseName(item) +
           '</button>',
       )
       .join('') +
     '</div><div class="line"><strong id="topic"></strong><output id="count"></output></div><p id="description"></p>' +
     (manual
-      ? '<div class="line"><label for="radius">去除半径</label><output id="size"></output></div><input type="range" id="radius" min="3" max="18"><div class="steps"><button id="undo">撤销</button><button id="clear">清空</button></div>'
+      ? '<button id="dragBur" aria-pressed="false">连续牙钻</button><div class="line"><label for="radius">去除半径</label><output id="size"></output></div><input type="range" id="radius" min="3" max="18"><div class="steps"><button id="undo">撤销</button><button id="clear">清空</button></div>'
       : '<input type="range" aria-label="演示进度" id="timeline" min="0" max="' +
         (course.stages.length - 1) +
         '"><div class="steps"><button id="back">上一步</button><button class="primary" id="play">播放</button><button id="next">下一步</button></div>') +
+    (!manual ? '<button id="compare">' + svg('ArrowLeftRight') + '<span></span></button>' : '') +
     '<small>仅展示形态变化，未模拟临床操作参数。</small>'
+  if (!manual) click('#compare', compare)
+  if (procedure && n < 2) {
+    const start = document.createElement('button')
+    start.id = 'startPractice'
+    start.className = 'primary'
+    start.innerHTML = svg('Drill') + '动手练习'
+    start.onclick = () => practice.begin(n, playback?.attempt)
+    $('#compare').after(start)
+  }
   $('#lesson')
     .querySelectorAll('[data-case]')
     .forEach((b) => (b.onclick = () => changeCase(Number(b.dataset.case))))
   if (manual) {
+    click('#dragBur', () => {
+      dragBur = !dragBur
+      on('#dragBur', dragBur)
+      $('#dragBur').textContent = dragBur ? '关闭连续牙钻' : '连续牙钻'
+      $('#description').textContent = dragBur
+        ? '按住牙体拖动牙钻，抬起后可整笔撤销。关闭工具后可旋转观察。'
+        : course.stages[0][1]
+      $('#mini').textContent = dragBur ? '按住牙体拖动牙钻' : '点击牙体去除 · 拖动旋转'
+    })
     const radius = $('#radius')
     const update = () => {
       slider(radius, brushRadius * 10)
@@ -846,21 +1130,16 @@ function changeCase(n) {
       stop()
       stage(step + 1)
     })
-    click('#play', () => {
-      if (playback) return stop()
-      if (step === course.stages.length - 1) stage(0)
-      $('#play').textContent = '暂停'
-      playback = setInterval(() => stage(step + 1), 2100)
-    })
+    click('#play', togglePlayback)
   }
   stage(manual || procedure ? 0 : Math.min(3, course.stages.length - 1))
   if (manual) strokeStatus()
 }
-function strokeStatus() {
-  const n = app.cuts.history.length
+function strokeStatus(fast = false) {
+  const n = app.cuts.count
   $('#count').textContent = n + ' 次'
   $('#undo').disabled = $('#clear').disabled = !n
-  render()
+  render(fast)
 }
 const modules = [
   ['', '结构探索', 'BookOpen'],
@@ -882,17 +1161,19 @@ $('#modules').innerHTML = modules
   .join('')
 async function enterModule(mod) {
   if (!app || busy) return
-  if ((s.worn || s.tooth !== 37) && mod) {
-    $('#model').value = 'pearl'
-    await $('#model').onchange({ target: $('#model') })
-    if (s.worn || s.tooth !== 37) return
+  practice.close()
+  if (s.worn && mod) {
+    if (!(await loadTooth('pearl'))) return
     toast('本演示使用 37 左下第二磨牙')
   }
   if (main.classList.contains('tour')) showRoom(false)
   stop()
   s.module = mod
+  $('#tags').title = mod ? '切换演示标注' : '切换结构标注'
+  $('#tags').setAttribute('aria-label', $('#tags').title)
   s.effect = {}
-  $('#model').disabled = !!mod
+  model.disabled = false
+  model.querySelector('[value=scan]').disabled = !!mod
   $('#layers').hidden = !!mod
   $('#lesson').hidden = !mod
   $('#mini').hidden = !mod
@@ -910,12 +1191,59 @@ click('#modules', (e) => {
   const b = e.target.closest('button')
   if (b) enterModule(b.dataset.module)
 })
-let startPointer = null
+let startPointer = null,
+  stroke = null,
+  dragBur = false
+function endBrush() {
+  if (!stroke) return
+  stroke = null
+  s.action = null
+  render()
+}
+function applyBur(e) {
+  if (!cam || !app || !s.effect?.manual || s.explode) return
+  const { offsetX: x, offsetY: y } = e
+  if (Math.hypot(x - stroke.x, y - stroke.y) < Math.max(3, brushRadius * cam.unit * 0.42)) return
+  stroke.x = x
+  stroke.y = y
+  if (app.cuts.history.length >= 2000) {
+    toast('已达到 2000 个采样点上限')
+    endBrush()
+    return
+  }
+  const point = app.pick(x, y)
+  if (point) {
+    const from = stroke.last
+    const distance = from ? Math.hypot(...point.map((n, i) => n - from[i])) : 0
+    const count =
+      distance < brushRadius * 3.25 ? Math.max(1, Math.ceil(distance / (brushRadius * 0.57))) : 1
+    for (let i = 1; i <= count && app.cuts.history.length < 2000; i++) {
+      app.cuts.add(i === count ? point : mix(from, point, i / count), brushRadius, stroke.added)
+      stroke.added = true
+    }
+    stroke.last = point
+    s.action = {
+      task: { tool: 'bur' },
+      free: point,
+      value: app.cuts.history.length * 0.019,
+      overlay: true,
+      down: true,
+    }
+  } else {
+    stroke.last = null
+    s.action = null
+  }
+  strokeStatus(true)
+}
+canvas.addEventListener('lostpointercapture', (e) => {
+  if (stroke?.id === e.pointerId) endBrush()
+})
 canvas.addEventListener('pointerdown', (e) => {
   startPointer = e.isPrimary && e.button === 0 ? [e.x, e.y] : null
 })
 canvas.addEventListener('pointerup', (e) => {
   if (
+    dragBur ||
     !s.effect?.manual ||
     !startPointer ||
     !app ||
@@ -945,7 +1273,7 @@ canvas.addEventListener('pointerup', (e) => {
 new ResizeObserver(() => render()).observe(viewport)
 $('#model').disabled = true
 sync()
-engine(canvas)
+engine(canvas, render)
   .then((instance) => {
     app = instance
     $('#archOpen').disabled = false

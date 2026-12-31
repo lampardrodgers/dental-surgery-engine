@@ -1,3 +1,5 @@
+import { instruments } from './instruments.js'
+import { focus, measureSites } from './sites.js'
 import { info } from './dentition.js'
 import {
   WebGLRenderer,
@@ -70,17 +72,19 @@ function field(bytes, size, format) {
   map.needsUpdate = true
   return map
 }
-export async function engine(canvas) {
+export async function engine(canvas, invalidate = () => {}) {
   const renderer = new WebGLRenderer({
     canvas,
     alpha: true,
     preserveDrawingBuffer: true,
     antialias: false,
   })
+  let kit
   const gl = renderer.getContext()
   if (gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth) throw Error('设备需支持 384 层三维纹理')
   renderer.autoClear = false
   let volumes = await loadVolumes()
+  let sites = measureSites(volumes.full, 37)
   const cuts = cutField()
   let revision = cuts.revision
   const uniforms = {}
@@ -108,7 +112,10 @@ export async function engine(canvas) {
   let current = 37
   async function swap(worn, code = 37) {
     const key = worn ? 'scan' : info(code).type
-    if (current === key) return
+    if (current === key) {
+      if (!worn && sites.profile.code !== code) sites = measureSites(volumes.full, code)
+      return
+    }
     const next = await loadVolumes(worn, key)
     for (const [name, bytes, size, format] of [
       ['model', next.full, [260, 300, depth], RGBAFormat],
@@ -123,6 +130,7 @@ export async function engine(canvas) {
         old.dispose()
       }
     }
+    if (!worn) sites = measureSites(next.full, code)
     volumes = next
     current = key
   }
@@ -151,7 +159,7 @@ export async function engine(canvas) {
       uniforms.edits.value.needsUpdate = true
       revision = cuts.revision
     }
-    const profile = info(state.tooth)
+    const profile = sites.profile
     uniform(
       'design',
       state.worn ? 1 : profile.sign,
@@ -170,12 +178,61 @@ export async function engine(canvas) {
     uniform('compact', +c.compact)
     uniform('plane', ...state.normal, state.cut)
     const fx = state.effect || {}
+    const site = focus(sites, fx)
+    uniform(
+      'casePlane',
+      state.module
+        ? fx.site === 2
+          ? 3
+          : sites.front && !fx.site && (fx.centered || fx.access || fx.decay)
+            ? 2
+            : fx.centered || fx.access || fx.decay
+              ? 1
+              : 0
+        : 0,
+      sites.base[0],
+    )
+    uniform('entry', ...site.point, site.radius)
+    uniform('axis', ...site.normal, site.length)
+    uniform('depthInfo', site.enamel, site.wall, site.cavity, fx.site || 0)
+    uniform('apex', ...sites.apex)
+    uniform('radii', ...profile.radii)
+    uniform('pathology', fx.wear || 0, fx.apical || 0, fx.necrosis || 0, fx.gum || 0)
     uniform('disease', fx.decay || 0, fx.fracture || 0, fx.flare || 0, fx.manual || 0)
     uniform('treatment', fx.access || 0, fx.resin || 0, fx.endo || 0)
+    uniform('work', ...(fx.cuts || [0, 0, 0]), fx.bond || 0)
+    uniform('finishing', fx.cure || 0, fx.polish || 0, fx.chamber || 0, fx.crown || 0)
+    uniform(
+      'extras',
+      state.action?.task?.tool === 'crown' ? 1 : fx.reduction || 0,
+      fx.trial || 0,
+      fx.calculus || 0,
+    )
+    uniform('cleaned', ...(fx.clean || [0, 0, 0, 0]))
+    uniform('rinsed', ...(fx.rinse || [0, 0, 0, 0]))
+    uniform('packedCanals', ...(fx.fill || [0, 0, 0, 0]))
+    uniform('numPaths', sites.paths.length)
+    for (const [name, k, d] of [
+      ['pathX', 0, 0],
+      ['pathZ', 0, 2],
+      ['midX', 6, 0],
+      ['midZ', 6, 2],
+      ['endX', 12, 0],
+      ['endZ', 12, 2],
+      ['endY', 12, 1],
+    ]) {
+      uniform(name, ...[0, 1, 2, 3].map((i) => sites.paths[i]?.[k][d] ?? 0))
+    }
     const opacity = state.opacity.slice(0, 4)
-    if (fx.endo > 1) opacity[3] = 1
+    if (fx.endo && fx.chamber === 1) opacity[3] = 1
     uniform('alpha', ...opacity)
-    uniform('fibers', ...(fx.endo ? [0, 0, 0] : state.opacity.slice(4, 7)))
+    uniform(
+      'fibers',
+      ...(fx.necrosis ||
+      (fx.chamber === 1 && fx.clean?.slice(0, sites.paths.length).every((x) => x === 1))
+        ? [0, 0, 0]
+        : state.opacity.slice(4, 7)),
+    )
     uniform('unroof', +state.open)
     uniform('quick', +fast)
     uniform(
@@ -190,6 +247,10 @@ export async function engine(canvas) {
     )
     renderer.clear()
     renderer.render(scene, lens)
+    if (state.action) {
+      kit ??= instruments(invalidate)
+      kit.draw(renderer, lens, c, sites, state.action)
+    }
     return c
   }
   function pick(x, y) {
@@ -211,6 +272,9 @@ export async function engine(canvas) {
     swap,
     cuts,
     pick,
+    get sites() {
+      return sites
+    },
     get data() {
       return volumes.full
     },

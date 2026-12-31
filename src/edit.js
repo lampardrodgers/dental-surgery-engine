@@ -25,8 +25,8 @@ export function cutField() {
   function restore(cuts) {
     history.length = 0
     pixels.fill(255)
-    for (const [p, r] of cuts) {
-      history.push([p, r])
+    for (const [p, r, continued] of cuts) {
+      history.push(continued ? [p, r, true] : [p, r])
       stamp(p, r)
     }
     upload()
@@ -39,13 +39,18 @@ export function cutField() {
       return revision
     },
     restore,
-    add(p, r) {
-      history.push([p, r])
+    get count() {
+      return history.reduce((n, e) => n + +!e[2], 0)
+    },
+    add(p, r, continued = false) {
+      history.push(continued && history.length ? [p, r, true] : [p, r])
       stamp(p, r)
       upload()
     },
     undo() {
-      restore(history.slice(0, -1))
+      let first = history.length - 1
+      while (first > 0 && history[first][2]) first--
+      restore(history.slice(0, first))
     },
     clear() {
       restore([])

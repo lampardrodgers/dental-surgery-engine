@@ -91,16 +91,45 @@ try {
   await capture('fracture')
   await click('[data-case="2"]')
   await capture('inflammation')
+  for (const [i, name] of [
+    'interproximal',
+    'root-caries',
+    'wear',
+    'periapical',
+    'periodontitis',
+  ].entries()) {
+    await click('[data-case="' + (i + 3) + '"]')
+    await capture(name)
+    await click('#compare')
+    assert.equal(await $('#compare').getAttribute('aria-pressed'), 'true')
+    await click('#compare')
+  }
   await tab('procedure')
-  for (const name of ['remove', 'fill', 'restored']) {
+  for (const name of ['remove', 'bond', 'fill', 'cure', 'restored']) {
     await click('#next')
     await capture(name)
   }
   await click('[data-case="1"]')
-  for (const name of ['access', 'clear', 'seal', 'repaired']) {
+  for (const name of ['access', 'pulp', 'clear', 'irrigate', 'seal', 'closed', 'repaired']) {
     await click('#next')
     await capture(name)
   }
+  await click('#tags')
+  await page.waitForFunction(() =>
+    document.getElementById('labels').textContent.includes('根管充填'),
+  )
+  assert.doesNotMatch(await $('#labels').textContent(), /牙髓/)
+  await capture('result-labels')
+  await click('#compare')
+  await page.waitForFunction(() =>
+    document.getElementById('labels').textContent.includes('受累牙髓'),
+  )
+  await click('#compare')
+  await click('[data-case="3"]')
+  await click('#next')
+  await capture('crown')
+  await click('[data-case="4"]')
+  await capture('scaling')
   await click('[data-case="2"]')
   const canvas = $('#viewport canvas'),
     box = await canvas.boundingBox()
@@ -129,6 +158,18 @@ try {
   await page.waitForFunction(() => document.getElementById('count')?.textContent === '1 次')
   assert.ok(after === (await snapshot()), 'import should reproduce the edited view')
   await capture('drill')
+  await click('#clear')
+  await click('#dragBur')
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x - 56, y + 23)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y - 37, { steps: 8 })
+  await page.mouse.up()
+  await capture('freehand')
+  assert.equal(await $('#count').innerText(), '1 次')
+  await click('#undo')
+  assert.equal(await snapshot(), before, 'Undo should remove one complete stroke')
   await tab('')
   await $('#model').selectOption('scan')
   await ready()

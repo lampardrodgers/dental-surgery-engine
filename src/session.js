@@ -1,4 +1,5 @@
-import { fdiCodes } from './dentition.js'
+import { treatments, targetCount } from './treatment.js'
+import { info, fdiCodes } from './dentition.js'
 import { initial } from './state.js'
 import { lessons } from './cases.js'
 
@@ -18,13 +19,14 @@ const keys = [
   'tooth',
   'selected',
 ]
-export function saveSession(state, caseIndex, step, brushRadius, edits) {
+export function saveSession(state, caseIndex, step, brushRadius, edits, attempt = null) {
   return JSON.stringify(
     {
-      format: 'dental-studio/1',
+      format: 'dental-studio/2',
       module: state.module || '',
       caseIndex,
-      step,
+      step: attempt?.phase ?? step,
+      attempt,
       brushRadius,
       controls: Object.fromEntries(keys.map((k) => [k, state[k]])),
       edits,
@@ -42,7 +44,18 @@ export function readSession(text) {
   const num = (v, min, max) => Number.isFinite(v) && v >= min && v <= max
   const vector = (v, n, min, max) =>
     Array.isArray(v) && v.length === n && v.every((t) => num(t, min, max))
-  check(raw?.format === 'dental-studio/1' && raw.controls)
+  check(['dental-studio/1', 'dental-studio/2'].includes(raw?.format) && raw.controls)
+  if (
+    raw.format === 'dental-studio/1' &&
+    raw.module === 'procedure' &&
+    Number.isInteger(raw.step) &&
+    raw.caseIndex < 2
+  ) {
+    raw.step = [
+      [0, 1, 3, 5],
+      [0, 1, 3, 5, 7],
+    ][raw.caseIndex]?.[raw.step]
+  }
   const { module, caseIndex, step, edits, brushRadius } = raw
   check(['', 'procedure', 'disease'].includes(module))
   const s = raw.controls
@@ -56,11 +69,25 @@ export function readSession(text) {
         lessons[module][caseIndex]?.stages[step],
     )
   }
+  let attempt = null
+  if (raw.attempt != null) {
+    const { index, phase, values } = raw.attempt
+    check(module === 'procedure' && index === caseIndex && !!treatments[index] && phase === step)
+    const count = targetCount(treatments[index].tasks[phase], info(s.tooth).channels)
+    check(vector(values, count, 0, 1) && (!count || values.some((v) => v < 1)))
+    attempt = { index, phase, values }
+  }
   check(num(brushRadius, 0.3, 1.8))
   check(
     Array.isArray(edits) &&
       edits.length <= 2000 &&
-      edits.every((e) => Array.isArray(e) && vector(e[0], 3, -12, 12) && num(e[1], 0.3, 1.8)),
+      edits.every(
+        (e, i) =>
+          Array.isArray(e) &&
+          (e.length === 2 || (e.length === 3 && e[2] === true && i > 0)) &&
+          vector(e[0], 3, -12, 12) &&
+          num(e[1], 0.3, 1.8),
+      ),
   )
   check(['whole', 'anatomy', 'xray', 'section', 'explode'].includes(s.view))
   check(
@@ -76,5 +103,5 @@ export function readSession(text) {
   const state = initial()
   for (const k of keys) state[k] = s[k]
   state.open = s.view === 'anatomy'
-  return { state, module, caseIndex, step, brushRadius, edits }
+  return { state, module, caseIndex, step, brushRadius, edits, attempt }
 }

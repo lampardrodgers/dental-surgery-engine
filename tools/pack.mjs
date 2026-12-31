@@ -12,13 +12,22 @@ cpSync('dist/models/teeth', folder + '/models/teeth', { recursive: true })
 for (const name of ['pearl', 'scan', 'cutaway', 'arches'])
   copyFileSync('dist/models/' + name + '.glb', folder + '/models/' + name + '.glb')
 copyFileSync('ATTRIBUTION.md', folder + '/ATTRIBUTION.md')
-const images=['overview.png','anatomy.png','clinic.png','arches.png','studio.png']
+const images = [
+  'overview.png',
+  'anatomy.png',
+  'clinic.png',
+  'arches.png',
+  'studio.png',
+  'decay.png',
+  'restoration.png',
+  'endo.png',
+  'endo-result.png',
+]
 const localGuide = readFileSync('README.md', 'utf8')
   .split('## 开发与扩展')[0]
   .replaceAll('docs/', '')
 writeFileSync(folder + '/README.md', localGuide)
-for (const image of images)
-  copyFileSync('docs/' + image, folder + '/' + image)
+for (const image of images) copyFileSync('docs/' + image, folder + '/' + image)
 const licenses = ['three', 'lucide']
   .map((lib) => lib + '\n' + readFileSync('node_modules/' + lib + '/LICENSE', 'utf8'))
   .join('\n')

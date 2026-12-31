@@ -5,7 +5,7 @@ out vec4 frag;
 uniform sampler3D model,bundles;
 uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
-uniform vec2 span;
+uniform vec2 span,casePlane;
 uniform vec4 plane,alpha,design,archCut;
 uniform float compact,happy,studio,split,unroof,quick;
 
@@ -25,19 +25,22 @@ float noise(vec3 p){
 vec3 local(vec3 p){return vec3(p.x*design.x,p.yz);}
 float sectionDist(vec3 p){
   if(unroof<.5)return dot(plane.xyz,p)-plane.w;
+  if(casePlane.x>2.5)return p.x-casePlane.y-plane.w;
+  if(casePlane.x>1.5)return p.x-plane.w;
+  float toFlat=casePlane.x>.5?smoothstep(-.4,2.96,p.y):0.;
   p=local(p);
   if(design.w>.5){
     float t=clamp((2.35-p.y)/9.45,0.,1.);
     vec2 z=mix(archCut.xz,archCut.yw,t);
     float h=mix(z.x,z.y,smoothstep(-1.85,1.85,p.x));
     h*=1.-smoothstep(2.3,5.6,p.y);
-    return (p.z-h+.115-.17*max(0.,p.y-5.)-plane.w)*.79;
+    return mix((p.z-h+.115-.17*max(0.,p.y-5.)-plane.w)*.79,p.z-plane.w,toFlat);
   }
   // Follow the curvature of the two near canals while leaving the back root intact.
   if(studio>.5){
     float w=1.-smoothstep(-2.,1.,p.x);
     float d=w*(1.28-.72*pow(clamp((2.35-(p.y<0.?p.y/.86:p.y))/9.9,0.,1.),2.));
-    return (p.z-d+.14-.17*(p.y-5.+sqrt((p.y-5.)*(p.y-5.)+1.55))-plane.w)*.85;
+    return mix((p.z-d+.14-.17*(p.y-5.+sqrt((p.y-5.)*(p.y-5.)+1.55))-plane.w)*.85,p.z-plane.w,toFlat);
   }
   float y=min(p.y,0.);
   float z=1.89-.54*p.y-.046*y*y-.068*p.x+.90*(.5*(p.y-4.3+sqrt((p.y-4.3)*(p.y-4.3)+.68)));
@@ -62,7 +65,7 @@ vec4 anatomy(vec3 p){
               max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
   d=operate(p,d,s);
   d.xyz=max(d.xyz,vec3(clip));
-  d.w=max(d.w,clip-unroof*30.);
+  d.w=max(d.w,clip-(casePlane.x>2.5?0.:unroof*30.));
   return d;
 }
 vec4 scene(vec3 p){
@@ -75,7 +78,8 @@ vec3 bundle(vec3 p){
   vec3 coord=vec3(124.-20.*q.z,125.+20.*q.x,122.-20.*q.y)/vec3(200.,256.,288.);
   vec3 d=(texture(bundles,coord).rgb*255.-128.)/340.;
   if(studio>.5 && p.y< -5.7)d=max(d,vec3(scan(p).x+.015));
-  return max(d,vec3(sectionDist(p)-unroof*30.));
+  if(treatment.z>.5)d=max(d,vec3(vesselCut(p)));
+  return max(d,vec3(sectionDist(p)-(casePlane.x>2.5?0.:unroof*30.)));
 }
 float distanceAt(vec3 p,int id){
   if(id>3)return bundle(p)[id-4];
@@ -215,7 +219,7 @@ vec3 shade(vec3 p,int id){
   if(studio>.5 && id==3)color+=vec3(.08,.082,.105);
   color*=pow(ao,.80);
   if(happy>.5 && id==0 && p.z>1.16*design.y)color=smile(color,p);
-  color=illustrate(color,p,id,key);
+  color=illustrate(color,p,id,key,s,section);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
 void main(){
@@ -254,9 +258,18 @@ void main(){
       if(tubes.z==stepDist)id=6;
       if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
-      if(picking>.5){frag=vec4(pos/24.+.5,1.);return;}
+      if(picking>.5){frag=vec4(pos/24.+.5,id<3?1.:0.);return;}
       vec3 c=shade(pos,id);
       float opacity=id<4?visible[id]:vessels[id-4];
+      if(id<3&&treatment.z>.5&&opacity<.45){
+        float edge=1.-abs(dot(normalAt(pos,id),eye));
+        c=mix(vec3(.415,.686,.919),vec3(.14,.372,.699),edge*edge);
+      }
+      if(id==3 && emptyLumen(pos)){
+        float edge=1.-abs(dot(normalAt(pos,id),eye));
+        opacity=.18+.72*edge;
+        c=mix(vec3(.51,.765,.86),vec3(.1,.31,.54),edge);
+      }
       if(id==3 && opacity>.5 && treatment.z<.5 && disease.z<.1) {
         // Keep the pulp saturated while letting the smaller vessels read through it.
         c=mix(c,vec3(1.,.19,.21),.28);
