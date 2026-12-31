@@ -9,6 +9,8 @@
     <link rel="stylesheet" href="./src/arch.css" />
     <link rel="stylesheet" href="./src/practice.css" />
     <link rel="stylesheet" href="./src/player.css" />
+    <link rel="stylesheet" href="./src/callouts.css" />
+    <link rel="stylesheet" href="./src/mobile.css" />
   </head>
   <body>
     <header>
@@ -16,10 +18,21 @@
         <img src="./logo.svg" alt="" /><span>牙齿实验室<small>DENTAL STUDIO</small></span>
       </div>
       <nav id="modules"></nav>
-      <div class="actions">
+      <button
+        id="moreActions"
+        data-icon="Ellipsis"
+        title="更多操作"
+        aria-expanded="false"
+        aria-controls="actionMenu"
+      ></button>
+      <div class="actions" id="actionMenu">
         <button id="tour" data-icon="Hospital" title="浏览三维诊所"><span>诊所</span></button>
-        <button id="about" data-icon="Info" title="操作与模型说明"></button>
-        <button id="shot" data-icon="Camera" title="保存模型图片"></button>
+        <button id="about" data-icon="Info" title="操作与模型说明">
+          <span class="mobileText">操作说明</span>
+        </button>
+        <button id="shot" data-icon="Camera" title="保存模型图片">
+          <span class="mobileText">保存图片</span>
+        </button>
         <button id="download" class="primary" data-icon="Download"><span>导出模型</span></button>
       </div>
     </header>
@@ -33,7 +46,23 @@
           <div class="spinner"></div>
           <span>正在载入三维模型…</span>
         </div>
-        <svg id="trace" aria-hidden="true"></svg>
+        <svg id="trace" aria-hidden="true" hidden>
+          <polyline id="activeRoute" />
+          <path id="leader" />
+          <g id="targetMark">
+            <circle class="glint" r="8" />
+            <circle r="8" />
+          </g>
+        </svg>
+        <aside id="callout" aria-label="模型实时说明" hidden>
+          <div class="eyebrow"><span id="noteContext"></span><span id="noteCount"></span></div>
+          <strong id="noteTitle"></strong>
+          <p id="noteCopy"></p>
+          <div id="noteKit">
+            <span id="noteKind"></span><b id="noteTool"></b><span id="noteSupply"></span
+            ><b id="noteMaterial"></b>
+          </div>
+        </aside>
         <div id="mini"></div>
         <svg id="guide" aria-hidden="true" hidden></svg>
         <div id="spots" hidden></div>
@@ -71,6 +100,14 @@
       <section id="coach" class="panel" aria-label="动手练习"></section>
       <div class="right">
         <button class="panel" id="face" data-icon="Smile" title="切换笑脸装饰"></button>
+        <button
+          class="panel"
+          id="calloutToggle"
+          data-icon="MessageSquareText"
+          title="切换模型实时说明"
+          aria-pressed="true"
+          hidden
+        ></button>
         <button class="panel" id="tags" data-icon="Tags" title="切换结构标注"></button>
         <div class="panel stack">
           <button data-icon="Plus" id="zoomIn" title="放大"></button>
@@ -85,7 +122,10 @@
         <div id="setting" class="panel" hidden></div>
         <div class="panel" id="views"></div>
       </div>
-      <button id="drawer" class="panel" data-icon="Layers" aria-label="显示图层"></button>
+      <button id="drawer" aria-label="组织图层" aria-expanded="false">
+        <span data-icon="Layers">组织图层</span><span id="sheetHint"></span
+        ><span data-icon="ChevronDown"></span>
+      </button>
       <div id="status">
         <span data-icon="MousePointer2">拖动旋转</span><span data-icon="Mouse">滚轮缩放</span
         ><span data-icon="Move">右键平移</span>

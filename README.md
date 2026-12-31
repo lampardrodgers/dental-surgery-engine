@@ -6,7 +6,7 @@
 
 ## 直接使用
 
-[下载离线工作台](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio.zip) · [下载 32 颗分层模型](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Models.zip) · [观看实操录像](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio-demo.mp4)
+[下载离线工作台](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio.zip) · [下载手机与桌面网页包](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Web.zip) · [下载 32 颗分层模型](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Models.zip) · [观看实操录像](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio-demo.mp4)
 
 解压 **Dental-Studio.zip**，双击 **Dental-Studio.html**。保留旁边的 models 文件夹以便导出 GLB。工作台使用 WebGL 2 和浏览器原生解压功能，推荐在近期版本的 Edge 中使用。打开后无需联网。
 
@@ -21,13 +21,30 @@
 | 手术演示 | 龋齿修复与根管治疗可动手练习，另有牙冠修复、牙周洁治的连续演示和自由去除 |
 | 导出模型 | 下载预制 GLB，或用 JSON 保存和恢复当前演示 |
 
+### 在手机浏览器中操作
+
+把 **Dental-Web.zip** 解压到静态网站目录，保留 `index.html`、`assets/`、`models/` 和 `logo.svg` 的相对位置。手机用浏览器打开网站地址即可。网页按当前牙位加载，首次打开 37 号牙只需下载约 2.8 MB 的模型数据。教学操作在浏览器本地完成，模型导出时才会下载完整 GLB。
+
+- 竖屏时在顶部选牙或切换模式。单指转动，双指捏合缩放或平移。点一下组织即可固定高亮。
+- 从底部上滑或点「展开查看」打开组织图层。病变和手术模式下点「步骤」，可选病例、跳转步骤，或与健康牙和术前状态对比。
+- 时间轴可以来回拖动。点准星按钮恢复自动跟随。根管练习中按住编号操作，松手暂停。横屏时控制区移到侧面，保留演示位置。
+- 右上角「…」可进入诊所、查看说明、截图或导出。图中比例和颜色经过简化，仅供教学。
+
+<p>
+  <img src="docs/mobile-home.png" width="29%" alt="手机竖屏的牙齿外观">
+  <img src="docs/mobile-layers.png" width="29%" alt="牙髓高亮和组织面板">
+  <img src="docs/mobile.png" width="29%" alt="冲洗根管时的器械、用液和实时标注">
+</p>
+
+![横屏根管治疗时间轴](docs/mobile-wide.png)
+
 ### 在全口牙弓中选牙
 
 点左上「全口牙弓」，点击三维模型或 FDI 编号，选择「查看这颗牙」或「看解剖」。双击三维牙齿也可以直接打开。患者右侧位于正视图左边。进入单牙时统一将牙冠朝上。也可在顶部下拉菜单按牙号切换。
 
 ![三维全口选牙](docs/arches.png)
 
-拖动旋转，滚轮缩放，右键或 Shift 拖动平移。触屏支持双指缩放和平移。左侧可选图层调整透明度、独显或隐藏。解剖视图按根管弯曲开窗，刻意保留牙髓。剖切视图沿正、侧、横三个平面逐层查看。透视为透明叠加效果，不是影像学 X 光模拟。拆解将硬组织与牙髓分开，血管、神经跟随牙髓。
+拖动旋转，滚轮缩放，右键或 Shift 拖动平移。触屏支持双指缩放和平移。左侧可选图层调整透明度、独显或隐藏。解剖视图按根管弯曲开窗，刻意保留牙髓。剖切视图沿正、侧、横三个平面逐层查看。透视通过透明叠加展示内部结构，和临床 X 光影像的成像方式不同。拆解将硬组织与牙髓分开，血管、神经跟随牙髓。
 
 ![牙齿实验室的解剖工作台](docs/anatomy.png)
 
@@ -35,7 +52,7 @@
 
 ![鼠标指向牙本质时的联动说明](docs/hover.png)
 
-**从组织找位置**。指向左侧图层或图上的文字，查看它在三维模型中的范围。选中血管或神经时，表层临时变淡。再点一次、点击空白处或按 Esc 解除高亮，原透明度保持不变。
+**从组织找位置**。指向左侧图层或图上的文字，查看它在三维模型中的范围。当前组织用暖金色细边和柔和的亮面标出，周围组织保持原有颜色与亮度。外观模式下从图层点选牙髓、血管或神经，可在完整牙体上查看它的位置。再点一次、点击空白处或按 Esc 解除。
 
 ![从左栏选中神经](docs/highlight.png)
 
@@ -53,11 +70,15 @@
 - 选择 0.5、1、1.5 或 2 倍速。时间只表示演示进度。点击「对比健康牙」保留视角，再点一次返回当前画面。
 - 指向病变、修复体或器械可查看说明。点右侧标注按钮后，也可用文字反查它在模型上的位置。
 
-![病变时间轴与龋损高亮说明](docs/decay.png)
+橙色圆环和引线指向当前病变，旁边显示阶段、进度和观察要点。以牙周病为例，标记会从红肿的牙龈移向骨边缘，再指向退缩后露出的根面。旋转牙齿时标记跟随对应的三维位置。点右侧对话框按钮可收起或恢复实时说明，标签按钮单独切换组织与材料名称。
+
+![连续变化的龋损与对应说明](docs/decay.png)
+
+![牙周病的根面暴露标注](docs/periodontitis.png)
 
 ### 跟随器械看治疗过程
 
-进入「手术演示」选择示例，点击「播放」。左栏说明当前动作、器械、材料或处理对象。器械靠近牙体、接触、移动和收回时，可以暂停、倒放到上一步或拖动进度条。手动旋转、平移或缩放会关闭自动取景，点「跟随」重新开启。剖切和拆解时隐藏器械，方便单独检查组织。
+进入「手术演示」选择示例，点击「播放」。青绿色引线跟随当前操作点。实时说明列出动作、器械、材料或处理对象。逐管操作时，卡片会标出当前根管的名称和序号，虚线指示路径。器械靠近牙体、接触、移动和收回时，可以暂停、倒放到上一步或拖动进度条。手动旋转、平移或缩放会关闭自动取景，点「跟随」重新开启。剖切和拆解时隐藏器械，方便单独检查组织。
 
 | 演示 | 观察重点 |
 | --- | --- |
@@ -68,7 +89,7 @@
 
 **两种冲洗有不同的用途。** 龋齿修复用牙科用水带走窝洞里的碎屑，旁边的吸唾器带走积液。根管治疗示例用次氯酸钠冲洗液帮助清理管内残留。蓝色用于显示流向和范围。器械和液体的运动经过简化，清理与冲洗分开展示以便观察。[教学资料与限制](ATTRIBUTION.md)
 
-![正在冲洗第二条根管，指向冲洗器查看器械和本例用液](docs/irrigation.png)
+![冲洗第二条根管时的器械、用液和流动前沿](docs/irrigation.png)
 
 ### 亲手修复一颗牙
 
@@ -103,10 +124,27 @@ npm ci
 npm run dev
 ```
 
-- `npm test` 检查七层模型、根管连续性、病灶定位、32 个牙位的治疗状态、冠壳闭合和存档兼容性。
-- `npm run build` 生成静态网页。`npm run offline` 构建离线工作台和分层模型包，输出到 dist 目录。
+- `npm test` 检查七层模型、根管连续性、病灶定位、手机体数据、32 个牙位的提示落点和治疗状态、冠壳闭合和存档兼容性。
+- `npm run build` 生成静态网页。`npm run offline` 构建离线工作台、静态网页和分层模型包，输出到 dist 目录。
+- 本机预览手机布局可先运行 `npm run build`，再在可信局域网运行 `npm run preview:phone`。手机连同一 Wi-Fi，打开终端显示的 Network 地址。预览完成后用 Ctrl+C 停止服务。
 - 构建离线版后，`npm run test:offline`、`npm run test:inspect`、`npm run test:practice`、`npm run test:playback` 和 `npm run test:materials` 使用本机 Edge 断网检查三维场景、牙位选择、缩放平移清晰度、七层联动、病变中间帧、材料拾取、器械提示、进度恢复、播放转练习和不同根管数量的操作。
+- `npm run test:mobile` 在 Edge 触屏模拟环境验证双指缩放和平移、单指旋转、抽屉、选牙、长按、材料提示和横竖屏切换。设置 `TEST_URL` 可以对已部署的静态网页执行同样的测试。
+- `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--phone` 可用手机视窗和触摸输入重复此项检查。
+- `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。输出包含设备信息、分段结果、全程分位数和暂停后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
 - `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出龋齿与根管治疗片段。
+
+### 根管治疗的性能测量
+
+在同一台 Apple M5 Max 的 Edge 中使用 37 号牙，窗口为 1920 × 1080，设备像素比为 2，牙齿画布为 3163 × 1739 像素。下表取各步骤第一条根管操作中的固定视角片段。每帧重绘面积指体渲染着色器的屏幕区域，另有器械和界面合成开销。
+
+| 步骤 | V0.9.0 每帧重绘 | V0.10.0 每帧重绘 | V0.9.0 GPU 时间中位数 | V0.10.0 GPU 时间中位数 |
+| --- | ---: | ---: | ---: | ---: |
+| 清理成形 | 537 万像素 | 132 万像素 | 75.68 ms | 11.74 ms |
+| 冲洗 | 537 万像素 | 48 万像素 | 68.40 ms | 6.99 ms |
+| 吸干 | 537 万像素 | 48 万像素 | 71.23 ms | 10.85 ms |
+| 充填 | 538 万像素 | 48 万像素 | 73.56 ms | 9.44 ms |
+
+重绘面积取自 `npm run bench`。GPU 时间另用 `npm run bench -- --gpu` 每三帧进行一次异步采样，浏览器需支持 `EXT_disjoint_timer_query_webgl2`。表中为本机单次对照结果，计时本身和后台程序也会影响读数。这些数值只描述所选片段，无法换算成整机 GPU 占用率。可设置 `TEST_URL` 指向另一个版本的离线 HTML 文件进行对照。
 
 ### 场景
 
@@ -114,13 +152,15 @@ npm run dev
 
 [src/inspector.js](src/inspector.js) 联动模型、组织行、说明和标注。体渲染一次同时输出颜色、深度、表面坐标及可见组织编号。鼠标从同一缓冲读取命中，不依赖近似包围盒。[src/inspect.glsl](src/inspect.glsl) 以屏幕像素为单位勾勒轮廓，悬停无需重复体渲染。
 
+[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。拖动和缩放不会改变画布像素密度。
+
 ### 新增演示
 
 - 在 [src/cases.js](src/cases.js) 的 disease 数组末尾增加病变。每个节点提供中文标题、描述和效果参数。[src/pathology.js](src/pathology.js) 定义时长、观察提示和分段单调插值。手术项目从 [src/treatment.js](src/treatment.js) 生成。存档使用数组下标，保留现有顺序。
 - [src/timeline.js](src/timeline.js) 按实际根管数安排器械进退、材料量、镜头和步骤时长。[src/player.js](src/player.js) 负责播放、定位、对比和练习交接。
 - [src/features.js](src/features.js) 向着色器和提示框提供统一的病变与材料编号，供命中检测和标注使用。
 - [src/effects.glsl](src/effects.glsl) 中的 operate 修改组织边界，illustrate 调整显示颜色。所有效果在牙体局部坐标中计算。新增参数需在 [src/engine.js](src/engine.js) 中绑定。
-- [src/sites.js](src/sites.js) 从牙体数据采样入口、釉质及髓腔边界。[src/annotations.js](src/annotations.js) 根据当前病变和修复材料更新标注。
+- [src/sites.js](src/sites.js) 从牙体数据采样入口、釉质及髓腔边界。[src/annotations.js](src/annotations.js) 根据当前病变和修复材料更新标注。[src/anchors.js](src/anchors.js) 确定病变前沿、器械接触点或材料位置，[src/callouts.js](src/callouts.js) 将它投影到当前视图并显示这一步的说明。
 - [src/treatment.js](src/treatment.js) 定义演示和手动练习共用的步骤与进度。[src/practice.js](src/practice.js) 处理投影、拖动、长按和撤销。每个牙位的根管数由 [src/dentition.js](src/dentition.js) 提供。
 - [src/instruments.js](src/instruments.js) 在牙体相机中绘制三维器械。[src/crown.js](src/crown.js) 从对应牙冠外表面构造带内壁的修复冠。
 - [src/edit.js](src/edit.js) 保存可逆的三维去除区域。[src/session.js](src/session.js) 验证存档格式及坐标范围，恢复时使用原始模型和操作记录重放。格式 dental-studio/3 使用带小数的节点位置保存播放进度，并兼容前两版。
@@ -155,8 +195,12 @@ python3.12 -m venv .venv
 .venv/bin/python tools/reconstruct.py
 .venv/bin/python tools/dentition.py --jobs 3
 node tools/export-arch.mjs
+npm run models:compact
 ```
 
 体数据按切片、行、列排列，每点四个 uint8 值。前三项分别是外表面、釉质和髓腔的有符号距离（内负外正），第四项是估算的牙骨质厚度。解码方式为 (值 − 128) × 0.05 / 8 mm，远场在约 ±0.8 mm 截断。scan.bin.gz 为 332 × 300 × 260，pearl.bin.gz 为 384 × 300 × 260。血管神经另以 288 × 256 × 200 的三通道距离场保存。
 
 其余牙型使用 tools/dentition.py 的参数、髓角和根管路径构建，按 0.10 间距保存，文件 tooth-XX.bin.gz 解压后前 192 × 150 × 130 × 4 字节为组织，后 144 × 128 × 100 × 3 字节为血管神经。表面网格与单牙材质对应体数据。镜像牙位在工作台由局部坐标翻转，独立 GLB 直接保存镜像后的几何和绕序。全口低面数模型复用 src/arch.js 的排布算法。
+
+
+触屏小屏设备和三维纹理尺寸受限的设备使用 compact-pearl.bin.gz、compact-scan.bin.gz。两者与其他牙型使用相同的 0.10 采样间距和文件布局。由 `npm run models:compact` 从原始距离场生成。每次启动时选择一次，旋转屏幕、拖动和播放时保持不变。薄层和细分支为教学示意，原始 GLB 下载不受影响。

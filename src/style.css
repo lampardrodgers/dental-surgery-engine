@@ -333,9 +333,6 @@ canvas:active {
   border-radius: 12px;
   margin: 3px 0;
 }
-.row.selected {
-  background: #edf5ff;
-}
 .row > button {
   min-height: 39px;
   padding: 0 7px;
@@ -346,9 +343,6 @@ canvas:active {
   justify-content: flex-start;
   gap: 11px;
   color: var(--ink);
-}
-.row .tissue:hover {
-  color: var(--blue);
 }
 .row.off .tissue {
   opacity: 0.42;
@@ -609,219 +603,6 @@ dialog a {
     padding: 14px;
   }
 }
-@media (max-width: 940px) {
-  .left {
-    width: 220px;
-    pointer-events: none;
-    z-index: 2;
-  }
-  .left > * {
-    pointer-events: auto;
-  }
-  .left:not(.expanded) section {
-    display: none;
-  }
-  #drawer {
-    position: absolute;
-    display: flex;
-    top: 97px;
-    left: 17px;
-  }
-  #viewport {
-    left: 0;
-    bottom: 76px;
-  }
-  .dock,
-  #toast {
-    left: 50%;
-  }
-  #disclaimer,
-  #status {
-    display: none;
-  }
-  .brand {
-    font-size: 16px;
-  }
-  .brand small {
-    font-size: 8px;
-  }
-  .brand img {
-    width: 35px;
-    height: 35px;
-  }
-  .actions {
-    gap: 0;
-  }
-  .actions .primary {
-    margin: 0;
-    padding: 0 10px;
-  }
-  .actions span {
-    display: none;
-  }
-  .left {
-    top: 16px;
-    max-height: calc(100% - 120px);
-  }
-  .model {
-    height: 45px;
-    width: 180px;
-  }
-  .right {
-    top: 16px;
-  }
-  .right button,
-  #drawer {
-    width: 40px;
-    height: 40px;
-  }
-  .stack button {
-    width: 30px;
-    height: 34px;
-  }
-}
-@media (max-width: 720px) {
-  header {
-    height: 60px;
-    padding: 0 12px;
-  }
-  .brand {
-    font-size: 15px;
-    gap: 7px;
-  }
-  .brand img {
-    width: 34px;
-    height: 34px;
-  }
-  .actions button {
-    padding: 0 10px;
-    min-height: 34px;
-  }
-  .actions .primary {
-    height: 34px;
-  }
-  main {
-    height: calc(100dvh - 60px);
-    background: radial-gradient(ellipse 67% 52% at 50% 47%, #dceeff, #f4faff 70%, white);
-  }
-  nav {
-    top: 61px;
-    height: 49px;
-    background: white;
-    width: 100%;
-    justify-content: center;
-    gap: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  nav:empty {
-    display: none;
-  }
-  nav button {
-    font-size: 13px;
-    padding: 0 12px;
-    gap: 6px;
-    min-height: 33px;
-    height: 33px;
-  }
-  .dock {
-    bottom: max(15px, env(safe-area-inset-bottom));
-    width: 96%;
-  }
-  #views {
-    width: 100%;
-    max-width: 440px;
-    justify-content: space-around;
-    gap: 0;
-    padding: 5px;
-  }
-  #views button {
-    height: 55px;
-    flex-direction: column;
-    gap: 2px;
-    flex: 1;
-    padding: 0 5px;
-    font-size: 12px;
-  }
-  #viewport {
-    top: 55px;
-    bottom: 82px;
-  }
-  .left {
-    left: 12px;
-    top: 12px;
-    max-height: calc(100% - 106px);
-  }
-  .right {
-    right: 12px;
-    top: 12px;
-    grid-template-columns: auto auto;
-    gap: 6px;
-  }
-  body:has(nav:not(:empty)) :is(.left, .right) {
-    top: 60px;
-  }
-  body:has(nav:not(:empty)) #viewport {
-    top: 103px;
-  }
-  body:has(nav:not(:empty)) .left {
-    max-height: calc(100% - 150px);
-  }
-  .stack {
-    position: absolute;
-    top: 48px;
-    right: 0;
-  }
-  .stack button:nth-child(-n + 2),
-  .stack hr {
-    display: none;
-  }
-  .model {
-    width: 157px;
-    height: 39px;
-  }
-  .model select {
-    font-size: 14px;
-    padding-left: 32px;
-  }
-  .model .dot {
-    margin-left: 15px;
-  }
-  .right button,
-  #drawer {
-    width: 37px;
-    height: 37px;
-    border-radius: 12px;
-  }
-  .stack button {
-    width: 27px;
-    height: 32px;
-  }
-  #drawer {
-    top: 60px;
-    left: 12px;
-  }
-  body:has(nav:not(:empty)) #drawer {
-    top: 108px;
-  }
-  #setting {
-    width: min(90%, 360px);
-  }
-  #sparkles i {
-    scale: 0.62;
-  }
-  #sparkles i:nth-child(3) {
-    left: 88%;
-  }
-  #sparkles i:nth-child(4) {
-    left: 90%;
-  }
-  #sparkles i:first-child {
-    left: 4%;
-  }
-  #sparkles i:nth-child(2) {
-    left: 8%;
-  }
-}
 #viewport.section {
   bottom: 146px;
 }
@@ -834,18 +615,6 @@ dialog a {
   #viewport.explode {
     left: 228px;
     right: 68px;
-  }
-}
-@media (max-width: 940px) {
-  #viewport.explode {
-    left: 0;
-    right: 0;
-  }
-}
-@media (max-width: 720px) {
-  #viewport.section,
-  #viewport.explode {
-    bottom: 175px;
   }
 }
 #lesson .cases {
@@ -902,126 +671,6 @@ dialog a {
 }
 #mini:empty {
   display: none;
-}
-@media (max-width: 720px) {
-  #mini {
-    top: 10px;
-    font-size: 12px;
-  }
-  #lesson .cases {
-    gap: 0;
-  }
-  #lesson p {
-    min-height: 0;
-  }
-  #lesson {
-    padding: 13px;
-  }
-}
-@media (max-width: 720px) {
-  .right {
-    grid-template-columns: repeat(3, auto);
-  }
-  .stack {
-    position: static;
-    grid-auto-flow: column;
-    padding: 0 4px;
-  }
-  #orbit,
-  #full {
-    display: none;
-  }
-  #mini {
-    top: 22px;
-  }
-  #viewport.explode {
-    top: 121px;
-  }
-  .left:has(#lesson:not([hidden])) {
-    display: contents;
-  }
-  .left:has(#lesson:not([hidden])) .model {
-    position: absolute;
-    top: 60px;
-    left: 12px;
-  }
-  .left:has(#lesson:not([hidden])) #lesson {
-    position: absolute;
-    bottom: 90px;
-    left: 10px;
-    right: 10px;
-    max-height: 35dvh;
-    padding: 9px 13px;
-    z-index: 2;
-  }
-  #lesson .cases {
-    display: flex;
-    gap: 4px;
-    justify-content: space-between;
-    margin-bottom: 6px;
-    padding-bottom: 5px;
-  }
-  #lesson .cases button {
-    font-size: 12px;
-    padding: 0 7px;
-    min-height: 29px;
-  }
-  #lesson .head,
-  #lesson small {
-    display: none;
-  }
-  #lesson p {
-    font-size: 12px;
-    line-height: 1.48;
-    margin: 4px 0;
-  }
-  #lesson input {
-    margin: 7px 0;
-  }
-  #lesson .steps {
-    margin-top: 4px;
-  }
-  #lesson .steps button {
-    min-height: 30px;
-  }
-  main:has(.expanded #lesson:not([hidden])) #viewport {
-    bottom: 280px;
-  }
-  main:has(.expanded #lesson:not([hidden])) #mini {
-    display: none;
-  }
-  main:has(.expanded #lesson:not([hidden])) #setting {
-    display: none;
-  }
-  .expanded #layers {
-    z-index: 4;
-  }
-}
-@media (max-width: 720px) and (max-height: 600px) {
-  #lesson {
-    max-height: 54dvh !important;
-  }
-  main:has(.expanded #lesson:not([hidden])) #viewport {
-    bottom: 80px;
-  }
-}
-@media (max-width: 940px) {
-  .left.expanded:not(:has(#lesson:not([hidden]))) ~ #drawer {
-    left: 193px;
-    top: 109px;
-    z-index: 5;
-    width: 30px;
-    height: 30px;
-  }
-  .left.expanded:not(:has(#lesson:not([hidden]))) #layers .head {
-    padding-right: 34px;
-  }
-}
-@media (min-width: 721px) and (max-width: 940px) {
-  .left.expanded:not(:has(#lesson:not([hidden]))) ~ #drawer {
-    top: 90px;
-    left: 193px;
-  }
 }
 #room {
   z-index: -2;
@@ -1090,15 +739,6 @@ main.tour #roomMenu {
     padding: 0 8px;
   }
 }
-@media (max-width: 720px) {
-  #roomMenu button {
-    padding: 0 8px;
-    font-size: 13px;
-  }
-  main:not(.tour)::before {
-    background: radial-gradient(ellipse 55% 46% at 50% 50%, #eff9fffc 6%, #eff9ffce 60%, #f9fcff8f);
-  }
-}
 #lesson .condition {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1135,23 +775,6 @@ main.tour #roomMenu {
 #compare svg {
   width: 16px;
 }
-@media (max-width: 720px) {
-  #lesson .condition {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 3px;
-  }
-  #lesson .condition button {
-    font-size: 12px;
-    min-height: 27px;
-  }
-  #compare {
-    margin-top: 6px;
-    min-height: 30px;
-  }
-  main:has(.expanded #lesson:not([hidden])) #viewport {
-    bottom: min(380px, calc(35dvh + 98px));
-  }
-}
 #lesson .operation {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1169,18 +792,6 @@ main.tour #roomMenu {
 #lesson .operation button.active {
   background: #e3efff;
   box-shadow: inset 0 0 0 1px #b9d6fc;
-}
-@media (max-width: 720px) {
-  #lesson .operation {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: start;
-  }
-  #lesson .operation button {
-    font-size: 12px;
-    min-height: 27px;
-    flex: auto;
-  }
 }
 #dragBur {
   width: 100%;
@@ -1219,27 +830,27 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   padding-right: 10px;
 }
 #list .row.inspecting {
-  background: #e3f0ff;
-  box-shadow: inset 0 0 0 1px #bddaff;
+  background: #fff4df;
+  box-shadow: inset 0 0 0 1px #f5cc8b;
 }
 #list .row.inspecting .tissue,
 #list .row.inspecting > button {
-  color: #2364dc;
+  color: #9e5014;
 }
 #list .row.inspecting .tissue {
   font-weight: 690;
 }
 #list .row.inspecting > button:not(.tissue):hover {
-  color: #1046ac;
+  color: #7d3306;
 }
 #list .row.inspecting > button:not(.tissue):hover svg {
   stroke-width: 2.6;
 }
 #list .row [data-solo][aria-pressed='true'] {
-  color: #1762ed;
+  color: #9e5014;
 }
 #list .row .tissue[aria-pressed='true'] i {
-  outline: 1.5px solid #5f9cff;
+  outline: 1.5px solid #e98a37;
   outline-offset: 2px;
 }
 #labels g[data-layer] text {
@@ -1247,23 +858,23 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   cursor: pointer;
 }
 #labels g.inspecting text {
-  fill: #095de8;
-  stroke: #f5faff;
+  fill: #a85017;
+  stroke: #fffbf2;
   stroke-width: 6px;
   paint-order: stroke;
   font-weight: 750;
 }
 #labels g.inspecting path {
-  stroke: #297cff;
+  stroke: #ef913f;
   stroke-width: 2px;
 }
 #labels g.inspecting circle {
-  stroke: #2377ff;
+  stroke: #e57b2c;
   stroke-width: 2px;
 }
 #details.inspecting p,
 #details.inspecting .line span {
-  color: #205fbc;
+  color: #924711;
 }
 #details.inspecting .line span {
   font-weight: 650;
@@ -1280,7 +891,7 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   width: min(208px, calc(100vw - 20px));
   padding: 12px 14px;
   background: rgb(255 255 255/0.97);
-  border: 1px solid #ccdef9;
+  border: 1px solid #f0d9b5;
   border-radius: 15px;
   box-shadow: 0 6px 26px #143b7524;
   color: #426087;
@@ -1291,7 +902,7 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   display: flex;
   align-items: center;
   gap: 7px;
-  color: #195ac3;
+  color: #943d0c;
   font-size: 14px;
   margin-bottom: 3px;
 }

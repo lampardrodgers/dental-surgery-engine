@@ -1,3 +1,5 @@
+import { envelope } from './envelope.js'
+import { changedRegion, projectRegion, insideEnvelope } from './regions.js'
 import { instruments } from './instruments.js'
 import { focus, measureSites } from './sites.js'
 import { info } from './dentition.js'
@@ -36,7 +38,7 @@ void main(){
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
 const vec = (...a) => new Vector3(...a)
-export function camera({ yaw, pitch, zoom, pan, explode, worn }, width, height) {
+export function camera({ yaw, pitch, zoom, pan, explode, worn, framePadding }, width, height) {
   const forward = vec(
     Math.sin(yaw) * Math.cos(pitch),
     Math.sin(pitch),
@@ -44,15 +46,18 @@ export function camera({ yaw, pitch, zoom, pan, explode, worn }, width, height) 
   )
   const right = vec(Math.cos(yaw), 0, -Math.sin(yaw))
   const up = vec().crossVectors(forward, right)
-  const compact = explode > 0 && width / height < 1.25
+  const [l, r, t, b] = framePadding || [0, 0, 0, 0]
+  const availableWidth = Math.max(1, width - l - r),
+    availableHeight = Math.max(1, height - t - b)
+  const compact = explode > 0 && availableWidth / availableHeight < 1.25
   const unit =
     Math.min(
-      height / ((worn ? 22.8 : 21.35) + explode * (compact ? 22 : 3)),
-      width / (17 + explode * (compact ? 17 : 51)),
+      availableHeight / ((worn ? 22.8 : 21.35) + explode * (compact ? 22 : 3)),
+      availableWidth / (17 + explode * (compact ? 17 : 51)),
     ) * zoom
   const center = vec(0, worn ? 0.77 : 1.46, 0)
-    .addScaledVector(right, -pan[0])
-    .addScaledVector(up, pan[1])
+    .addScaledVector(right, -pan[0] + (r - l) / 2 / unit)
+    .addScaledVector(up, pan[1] + (t - b) / 2 / unit)
   const project = (p) => {
     const v = vec(...p).sub(center)
     return [width / 2 + v.dot(right) * unit, height / 2 - v.dot(up) * unit]
@@ -86,9 +91,16 @@ export async function engine(canvas, invalidate = () => {}) {
   })
   let kit, activeInstrument
   const gl = renderer.getContext()
-  if (gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth) throw Error('设备需支持 384 层三维纹理')
+  // Choose the source once. Rotating the phone, dragging and zooming must
+  // never trigger a texture swap or a temporary resolution change.
+  const compact =
+    gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth ||
+    matchMedia('(pointer:coarse) and (max-width: 940px), (pointer:coarse) and (max-height:585px)')
+      .matches
   renderer.autoClear = false
-  let volumes = await loadVolumes()
+  const grid = envelope()
+  let volumes = await loadVolumes(false, 37, compact)
+  grid.build(volumes)
   let sites = measureSites(volumes.full, 37)
   const cuts = cutField()
   let revision = cuts.revision
@@ -97,18 +109,23 @@ export async function engine(canvas, invalidate = () => {}) {
     const slot = (uniforms[key] ??= { value: null })
     slot.value = values.length === 1 ? values[0] : values
   }
-  uniform('model', field(volumes.full, [260, 300, depth], RGBAFormat))
-  uniform('bundles', field(volumes.bundles, [200, 256, 288], RGBFormat))
+  const dimensions = (source, size) => (source.half ? size.map((n) => n / 2) : size)
+  uniform('model', field(volumes.full, dimensions(volumes, [260, 300, depth]), RGBAFormat))
+  uniform('bundles', field(volumes.bundles, dimensions(volumes, [200, 256, 288]), RGBFormat))
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
   const scene = new Scene()
   const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
-  const mat = new RawShaderMaterial({
-    vertexShader: vertex,
-    fragmentShader: fragment,
-    glslVersion: GLSL3,
-    uniforms,
-    blending: NoBlending,
-  })
+  const material = (defines = {}) =>
+    new RawShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: fragment,
+      glslVersion: GLSL3,
+      uniforms,
+      defines,
+      blending: NoBlending,
+    })
+  const mat = material()
+  const endodontics = material({ ENDODONTICS: 1 })
   const tooth = new Mesh(new PlaneGeometry(2, 2), mat)
   tooth.frustumCulled = false
   tooth.name = 'Tooth · signed tissue volumes'
@@ -125,6 +142,8 @@ export async function engine(canvas, invalidate = () => {}) {
   const screen = new Scene()
   const display = {
     paint: { value: target.textures[0] },
+    windowOpen: { value: false },
+    windowPaint: { value: target.textures[0] },
     surface: { value: target.textures[1] },
     depthMap: { value: target.depthTexture },
     selected: { value: -1 },
@@ -142,9 +161,17 @@ export async function engine(canvas, invalidate = () => {}) {
   )
   quad.frustumCulled = false
   screen.add(quad)
-  let cached = null
+  let cached = null,
+    priorView = null,
+    priorEffect = null,
+    windowTarget,
+    windowStamp,
+    lastPresent = null
+  canvas.addEventListener('webglcontextlost', () => {
+    cached = windowStamp = lastPresent = null
+  })
   canvas.addEventListener('webglcontextrestored', () => {
-    cached = null
+    cached = windowStamp = lastPresent = null
     invalidate()
   })
   let current = 37
@@ -154,7 +181,7 @@ export async function engine(canvas, invalidate = () => {}) {
       if (!worn && sites.profile.code !== code) sites = measureSites(volumes.full, code)
       return
     }
-    const next = await loadVolumes(worn, key)
+    const next = await loadVolumes(worn, key, compact)
     for (const [name, bytes, size, format] of [
       ['model', next.full, [260, 300, depth], RGBAFormat],
       ['bundles', next.bundles, [200, 256, 288], RGBFormat],
@@ -164,11 +191,12 @@ export async function engine(canvas, invalidate = () => {}) {
         old.image.data = bytes
         old.needsUpdate = true
       } else {
-        uniform(name, field(bytes, next.half ? size.map((x) => x / 2) : size, format))
+        uniform(name, field(bytes, dimensions(next, size), format))
         old.dispose()
       }
     }
-    if (!worn) sites = measureSites(next.full, code)
+    sites = measureSites(next.full, code)
+    grid.build(next)
     volumes = next
     current = key
   }
@@ -184,7 +212,8 @@ export async function engine(canvas, invalidate = () => {}) {
     if (canvas.width !== width || canvas.height !== height) {
       renderer.setSize(width, height, false)
       target.setSize(width, height)
-      cached = null
+      cached = windowStamp = lastPresent = null
+      windowTarget?.setSize(width, height)
     }
     const c = camera(state, w, h)
     lens.left = -w / (2 * c.unit)
@@ -219,6 +248,8 @@ export async function engine(canvas, invalidate = () => {}) {
     uniform('plane', ...state.normal, state.cut)
     const fx = state.effect || {}
     const site = focus(sites, fx)
+    tooth.material = fx.endo && !state.explode ? endodontics : mat
+    uniform('endoState', fx.decay || 0, fx.reduction || 0, fx.access || 0, fx.resin || 0)
     uniform(
       'casePlane',
       state.module
@@ -262,24 +293,7 @@ export async function engine(canvas, invalidate = () => {}) {
     ]) {
       uniform(name, ...[0, 1, 2, 3].map((i) => sites.paths[i]?.[k][d] ?? 0))
     }
-    // A deliberate layer choice can expose an interior structure without
-    // altering the user's visibility or transparency settings.
-    const reveal = state.module ? -1 : (state.reveal ?? -1)
-    const levels = state.opacity.slice()
-    const dim = (id, limit) => {
-      levels[id] = Math.min(levels[id], limit)
-    }
-    if (levels[reveal] > 0 && state.explode < 0.42) {
-      if (reveal === 1) {
-        dim(0, 0.27)
-        dim(2, 0.27)
-      }
-      if (reveal >= 3) for (const i of [0, 1, 2]) dim(i, reveal === 3 ? 0.24 : 0.13)
-    }
-    if (levels[reveal] > 0 && reveal >= 4) {
-      dim(3, 0.23)
-      for (let i = 4; i <= 6; i++) if (i !== reveal) dim(i, 0.22)
-    }
+    const levels = state.opacity
     const opacity = levels.slice(0, 4)
     if (fx.endo && fx.chamber === 1) opacity[3] = 1
     uniform('alpha', ...opacity)
@@ -300,13 +314,14 @@ export async function engine(canvas, invalidate = () => {}) {
         levels[0] > 0.5
       ),
     )
-    const stamp = JSON.stringify([
+    const viewKey = JSON.stringify([
       current,
       state.tooth,
       state.yaw,
       state.pitch,
       state.pan,
       state.zoom,
+      state.framePadding,
       levels,
       state.face,
       state.solo,
@@ -316,33 +331,125 @@ export async function engine(canvas, invalidate = () => {}) {
       state.open,
       state.explode,
       state.module,
-      fx,
+      hideVessels,
       revision,
     ])
-    if (cached !== stamp) {
-      renderer.setRenderTarget(target)
+    const gridKey = JSON.stringify([
+      state.tooth,
+      w,
+      h,
+      width,
+      height,
+      ratio,
+      state.framePadding,
+      state.yaw,
+      state.pitch,
+      state.pan,
+      state.zoom,
+      state.explode,
+    ])
+    uniform(
+      'envelope',
+      grid.project(c, state.worn ? 1 : profile.sign, state.explode, gridKey, width, height, ratio),
+    )
+    const bounded = insideEnvelope(fx)
+    uniform('bounded', +bounded)
+    const area = bounded ? grid.rect : null
+    function drawVolume(destination, clip) {
+      destination.scissorTest = !!clip
+      if (clip) destination.scissor.set(...clip)
+      renderer.setRenderTarget(destination)
       renderer.clear()
+      if (!clip && area) {
+        renderer.setScissor(...area)
+        renderer.setScissorTest(true)
+      }
       renderer.render(scene, lens)
       renderer.setRenderTarget(null)
+      renderer.setScissorTest(false)
+    }
+    const stamp = viewKey + JSON.stringify(fx)
+    if (cached !== stamp) {
+      const box =
+        cached && viewKey === priorView && !state.explode && changedRegion(priorEffect, fx, sites)
+      const clip = box ? projectRegion(box, c, width, height, ratio) : null
+      if (!clip || (clip[2] && clip[3])) {
+        drawVolume(target, clip)
+      }
       cached = stamp
+      priorView = viewKey
+      priorEffect = fx
     }
     display.selected.value = state.highlight === instrumentID ? -1 : (state.highlight ?? -1)
     display.ratio.value = ratio
+    // With the shell closed, an explicit selection can reveal an internal
+    // structure. Render just that structure, without making the surrounding
+    // enamel, roots, or neighbouring tissues translucent.
+    const id = state.reveal
+    const reveal =
+      !state.module &&
+      state.view === 'whole' &&
+      state.solo < 0 &&
+      display.selected.value === id &&
+      levels[id] > 0 &&
+      (id === 1 || id >= 3)
+    display.windowOpen.value = reveal
+    const nextWindow = id + '|' + stamp
+    if (reveal && windowStamp !== nextWindow) {
+      if (!windowTarget) {
+        windowTarget = new WebGLRenderTarget(width, height, {
+          count: 2,
+          minFilter: NearestFilter,
+          magFilter: NearestFilter,
+          depthBuffer: false,
+          generateMipmaps: false,
+        })
+        windowTarget.textures[1].format = RedFormat
+        display.windowPaint.value = windowTarget.textures[0]
+      }
+      uniform('alpha', ...[0, 1, 2, 3].map((n) => +(n === id)))
+      uniform('fibers', ...[4, 5, 6].map((n) => +(n === id)))
+      drawVolume(windowTarget, null)
+      windowStamp = nextWindow
+    }
+    const present = stamp + '|' + display.selected.value + '|' + reveal
+    if (!state.action && lastPresent === present) return c
+    lastPresent = state.action ? null : present
     renderer.clear()
+    if (area) {
+      renderer.setScissor(...area)
+      renderer.setScissorTest(true)
+    }
     renderer.render(screen, lens)
+    if (area) renderer.setScissorTest(false)
     activeInstrument = state.action?.automatic ? state.action : null
     if (state.action) {
       kit ??= instruments(invalidate)
-      kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
+      c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
     }
     return c
   }
   const sample = new Uint8Array(4)
-  function identify(x, y) {
+  function identify(x, y, defer = false) {
     const px = Math.floor((x * target.width) / canvas.clientWidth)
     const py = target.height - 1 - Math.floor((y * target.height) / canvas.clientHeight)
     if (!cached || px < 0 || py < 0 || px >= target.width || py >= target.height) return -1
+    if (display.windowOpen.value) {
+      renderer.readRenderTargetPixels(windowTarget, px, py, 1, 1, sample)
+      if (sample[3] > 127) return display.selected.value
+    }
+    if (defer) {
+      // Do not wait on the GPU while playing. The inspector discards any
+      // result overtaken by a pointer change, a drag or a new lesson.
+      const bytes = new Uint8Array(4)
+      return renderer
+        .readRenderTargetPixelsAsync(target, px, py, 1, 1, bytes, undefined, 1)
+        .then(() => materialAt(x, y, bytes))
+    }
     renderer.readRenderTargetPixels(target, px, py, 1, 1, sample, undefined, 1)
+    return materialAt(x, y, sample)
+  }
+  function materialAt(x, y, sample) {
     if (activeInstrument) {
       const obstruction =
         sample[3] && !activeInstrument.overlay

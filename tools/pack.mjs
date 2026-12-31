@@ -25,6 +25,11 @@ const images = [
   'endo.png',
   'irrigation.png',
   'endo-result.png',
+  'periodontitis.png',
+  'mobile-home.png',
+  'mobile-layers.png',
+  'mobile.png',
+  'mobile-wide.png',
 ]
 const localGuide = readFileSync('README.md', 'utf8')
   .split('## 开发与扩展')[0]
@@ -75,3 +80,24 @@ copyFileSync('dist/models/pearl.glb', pack + '/37.glb')
 copyFileSync('dist/models/arches.glb', pack + '/arches.glb')
 copyFileSync('ATTRIBUTION.md', pack + '/ATTRIBUTION.md')
 execFileSync('zip', ['-q', '../Dental-Models.zip', ...readdirSync(pack)], { cwd: pack })
+
+// Serve the site directly from the archive root. The phone fetches only
+// the volume for the current tooth. Exportable GLBs stay on the server
+// until a user requests a download.
+for (const file of ['ATTRIBUTION.md', 'THIRD_PARTY.txt'])
+  copyFileSync(folder + '/' + file, 'dist/' + file)
+execFileSync(
+  'zip',
+  [
+    '-q',
+    '-r',
+    'Dental-Web.zip',
+    'index.html',
+    'assets',
+    'logo.svg',
+    'models',
+    'ATTRIBUTION.md',
+    'THIRD_PARTY.txt',
+  ],
+  { cwd: 'dist' },
+)

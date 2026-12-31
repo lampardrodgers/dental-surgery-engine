@@ -35,6 +35,26 @@ try {
       el.dispatchEvent(new Event('input', { bubbles: true }))
       await new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)))
     }, ms)
+  const cue = async (task) => {
+    const [active, title, content, mark, device, material] = await p.evaluate(() => {
+      const $ = (s) => document.querySelector(s)
+      return [
+        !$('#callout').hidden && getComputedStyle($('#trace')).display !== 'none',
+        $('#topic').textContent === $('#noteTitle').textContent,
+        $('#description').textContent === $('#noteCopy').textContent,
+        $('#leader').getAttribute('d') && $('#targetMark').getAttribute('transform'),
+        $('#noteTool').textContent,
+        $('#noteMaterial').textContent,
+      ]
+    })
+    assert.ok(active && title && content, 'Live caption must match the current teaching cue')
+    assert.match(mark || '', /^translate\([-\d.]+ [-\d.]+\)$/, 'A leader must connect to the model')
+    if (task) {
+      assert.equal(device, task.device)
+      assert.equal(material, task.material)
+    }
+    return mark
+  }
   const snapshot = () =>
     $('#viewport canvas').evaluate((c) => {
       const target = document.createElement('canvas')
@@ -90,6 +110,7 @@ try {
         await seek(line.timeAt(k + f))
         assert.equal(await playing(), false)
         const { opaque, delta } = await snapshot()
+        await cue()
         assert.ok(opaque > 22000, 'Model visible')
         if (!k && f === 0.25) continue
         assert.ok(delta > 5, 'No visible change for ' + i + ' at ' + (k + f) + ' (' + delta + ')')
@@ -118,6 +139,7 @@ try {
         const { delta, opaque } = await snapshot()
         assert.ok(opaque > 3000)
         assert.ok(delta > 12, task.tool + ' movement ' + fraction)
+        await cue(task)
         assert.equal(await $('#topic').textContent(), task.title)
         assert.equal(await $('#device').textContent(), task.device)
         assert.equal(await $('#material').textContent(), task.material)
@@ -136,7 +158,10 @@ try {
   await seek(pos)
   assert.match(await $('#channels').innerText(), /近舌/)
   assert.equal(await $('#follow').getAttribute('aria-pressed'), 'true')
+  const originalMark = await cue()
   await click('#zoomIn')
+  await p.waitForTimeout(90)
+  assert.notEqual(await cue(), originalMark, 'Anchor follows user zoom')
   assert.equal(await $('#follow').getAttribute('aria-pressed'), 'false')
   await click('#follow')
   assert.equal(await $('#follow').getAttribute('aria-pressed'), 'true')

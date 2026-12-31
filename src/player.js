@@ -1,8 +1,9 @@
+import { frameClock } from './pacing.js'
 import { clamp } from './state.js'
 import { lessons } from './cases.js'
 import { treatments, newAttempt } from './treatment.js'
 import { lessonCamera, sampleLesson, track } from './timeline.js'
-import { along, canalPoint, focus } from './sites.js'
+import { callouts } from './callouts.js'
 
 const $ = (name) => document.querySelector(name)
 const set = (el, text) => {
@@ -38,7 +39,9 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     sample = null
   const clinic = () => module === 'procedure'
   const enabled = () => !!line && s.module === module && !$('main.working')
-  const spots = $('#trace')
+  const note = callouts(s, render)
+  const due = frameClock()
+  let cueKey = ''
   function pause() {
     playing = false
     cancelAnimationFrame(frame)
@@ -51,7 +54,8 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     cursor = 0
     s.action = null
     sample = null
-    spots.replaceChildren()
+    note.close()
+    cueKey = ''
   }
   function follow(v) {
     if (!enabled() || !clinic()) return
@@ -71,6 +75,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     Object.assign(s, location)
     s.open = location.cut < 9.9
     s.view = s.open ? 'anatomy' : location.opacity[0] < 0.55 ? 'xray' : 'whole'
+    if ($('#viewport').className === s.view) return
     $('#viewport').className = s.view
     for (const b of document.querySelectorAll('[data-view]'))
       b.classList.toggle('active', s.view === b.dataset.view)
@@ -87,23 +92,58 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     const { task, title, description, section, spot, slot, n, values } = sample
     const isOp = clinic()
     const phase = isOp ? section + ' / ' + line.last : Math.round((cursor / line.last) * 100) + '%'
-    set($('#topic'), title)
-    set($('#description'), description)
-    set($('#count'), before ? '对照' : phase)
-    const crumb = before ? (isOp ? '治疗前' : '健康对照') : title
-    const segment = spot ? ' · ' + spot + ' ' + (slot + 1) + '/' + n : ''
-    set($('#mini'), name + '　' + crumb + segment)
-    if (isOp) {
-      const intro = treatments[index].tasks[0]
-      const object = ['crown', 'trial', 'cement'].includes(task?.tool)
+    // Only progress and the active meter change on every frame.
+    const key = [
+      phase,
+      title,
+      slot,
+      spot,
+      before,
+      playing,
+      Math.floor(cursor),
+      cursor === 0,
+      cursor === line.last,
+    ].join('|')
+    if (cueKey !== key) {
+      cueKey = key
+      note.cue(module, name, sample, phase, before, task ? materialTitle(task.tool) : null)
+      set($('#topic'), title)
+      set($('#description'), description)
+      set($('#count'), before ? '对照' : phase)
+      const crumb = before ? (isOp ? '治疗前' : '健康对照') : title
+      const segment = spot ? ' · ' + spot + ' ' + (slot + 1) + '/' + n : ''
+      set($('#mini'), name + '　' + crumb + segment)
+      if (isOp) {
+        const intro = treatments[index].tasks[0]
+        const object = ['crown', 'trial', 'cement'].includes(task?.tool)
+        set(
+          $('#deviceTitle'),
+          object ? '修复体' : task?.tool === 'review' ? '观察对象' : task ? '使用器械' : '首个器械',
+        )
+        set($('#device'), task?.device || intro.device)
+        set($('#material'), task?.material || intro.material)
+        set($('#supplyTitle'), task ? materialTitle(task.tool) : '首先观察')
+        $('#supplies').classList.toggle('intro', !task)
+      }
+      $('#back').disabled = cursor <= 0
+      $('#next').disabled = cursor >= line.last
+      const compare = $('#compare')
+      compare.disabled = cursor <= 0
+      compare.setAttribute('aria-pressed', String(before))
       set(
-        $('#deviceTitle'),
-        object ? '修复体' : task?.tool === 'review' ? '观察对象' : task ? '使用器械' : '首个器械',
+        compare.querySelector('span'),
+        before ? '返回当前画面' : isOp ? '对比治疗前' : '对比健康牙',
       )
-      set($('#device'), task?.device || intro.device)
-      set($('#material'), task?.material || intro.material)
-      set($('#supplyTitle'), task ? materialTitle(task.tool) : '首先观察')
-      $('#supplies').classList.toggle('intro', !task)
+      for (const button of document.querySelectorAll('[data-point]')) {
+        const k = +button.dataset.point
+        button.classList.toggle('passed', k <= cursor)
+        button.classList.toggle('current', k === section)
+        if (k === section) button.setAttribute('aria-current', 'step')
+        else button.removeAttribute('aria-current')
+      }
+      syncPlay()
+    }
+    if (isOp) {
       const channels = $('#channels')
       const parts = values || [task ? 1 : 0]
       const introText = before ? '治疗前' : task ? '本步完成' : '准备开始'
@@ -127,28 +167,17 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
       set(channels.firstChild, lbl)
       parts.forEach((v, i) => {
         const meter = channels.children[i + 1]
-        meter.className = v === 1 ? 'done' : i === slot ? 'now' : ''
+        const state = v === 1 ? 'done' : i === slot ? 'now' : ''
+        if (meter.className !== state) meter.className = state
         meter.style.setProperty('--part', 100 * v + '%')
       })
     }
     const time = line.timeAt(cursor)
     slider($('#timeline'), time)
-    $('#timeline').setAttribute('aria-valuetext', readable(time) + ' ' + title)
+    const label = readable(time) + ' ' + title
+    if ($('#timeline').getAttribute('aria-valuetext') !== label)
+      $('#timeline').setAttribute('aria-valuetext', label)
     set($('#elapsed'), readable(time) + ' / ' + readable(line.total))
-    $('#back').disabled = cursor <= 0
-    $('#next').disabled = cursor >= line.last
-    const compare = $('#compare')
-    compare.disabled = cursor <= 0
-    compare.setAttribute('aria-pressed', String(before))
-    set(compare.querySelector('span'), before ? '返回当前画面' : isOp ? '对比治疗前' : '对比健康牙')
-    for (const button of document.querySelectorAll('[data-point]')) {
-      const k = +button.dataset.point
-      button.classList.toggle('passed', k <= cursor)
-      button.classList.toggle('current', k === section)
-      if (k === section) button.setAttribute('aria-current', 'step')
-      else button.removeAttribute('aria-current')
-    }
-    syncPlay()
   }
   function materialTitle(tool) {
     if (['bur', 'spoon', 'file'].includes(tool)) return '处理对象'
@@ -174,6 +203,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
   }
   function animate(now) {
     if (!enabled() || !playing) return
+    if (!due(now)) {
+      frame = requestAnimationFrame(animate)
+      return
+    }
     const t = line.timeAt(cursor),
       end = line.timeAt(goal ?? line.last)
     const elapsed = clamp(now - last, 0, 145)
@@ -302,74 +335,43 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     seek(0)
     if (autoplay && !clinic() && !reduce()) play()
   }
-  function prepare() {
-    if (enabled() && sample)
+  let displayed = null
+  function prepare(exercise, lastCut) {
+    if (exercise) {
+      displayed = exercise
+      const phase = exercise.section + ' / ' + treatments[exercise.index].tasks.length
+      note.cue(
+        'procedure',
+        treatments[exercise.index].name,
+        exercise,
+        phase,
+        false,
+        materialTitle(exercise.task.tool),
+      )
+    } else if (s.module && s.effect?.manual) {
+      displayed = {
+        title: $('#dragBur').getAttribute('aria-pressed') === 'true' ? '连续牙钻' : '自由去除',
+        description: $('#description').textContent,
+        action: s.action,
+        effect: s.effect,
+        point: lastCut,
+        index: 2,
+      }
+      note.cue(
+        'procedure',
+        '半径 ' + $('#size').textContent,
+        displayed,
+        $('#count').textContent,
+        false,
+      )
+    } else if (enabled() && sample) {
+      displayed = sample
       s.action = s.view === 'explode' || s.view === 'section' ? null : sample.action
+    } else displayed = null
+    note.prepare(!!displayed)
   }
   function position(cam) {
-    if (!enabled() || !sample || before || s.tags || s.view === 'explode' || s.view === 'section') {
-      if (spots.hasChildNodes()) spots.replaceChildren()
-      return
-    }
-    const data = sites()
-    const { task, slot, effect: fx, value, spot } = sample
-    let point,
-      color = '#337afa',
-      trail = ''
-    if (task?.kind === 'canals' && spot) {
-      const path = data.paths[slot]
-      const u = value
-      point = canalPoint(path, 0.14 + 0.84 * u)
-      color = task.tool === 'cone' ? '#eb7b18' : '#187fe6'
-      const trace = path
-        .slice(2)
-        .map((pt) => cam.project(pt).join(','))
-        .join(' ')
-      trail =
-        '<polyline points="' +
-        trace +
-        '" fill="none" stroke="' +
-        color +
-        '" stroke-width="2" stroke-dasharray="4 4"/>'
-    } else if (!clinic() && cursor > 0.018) {
-      color = '#e78534'
-      if (index === 6 && fx.apical > 0) point = data.apex
-      else if ([0, 2, 3, 4, 6].includes(index)) {
-        const site = focus(data, fx)
-        const lesion = fx.decay || 0
-        const reach =
-          site.enamel * Math.min(1, lesion / 0.48) +
-          Math.max(0, (lesion - 0.48) / 0.52) * (site.wall - site.enamel)
-        point = along(site.point, site.normal, s.view === 'whole' ? 0 : -Math.max(0, reach - 0.12))
-        if (index === 2 && cursor > 1 && s.view !== 'whole') {
-          const path = data.paths[0]
-          const reach = clamp(
-            (path[0][1] - (5.7 - 13 * fx.flare)) / (path[0][1] - path.at(-1)[1]),
-            0,
-            0.94,
-          )
-          point = canalPoint(path, reach)
-        }
-      }
-    }
-    if (!point) {
-      if (spots.hasChildNodes()) spots.replaceChildren()
-      return
-    }
-    const [x, y] = cam.project(point)
-    spots.innerHTML =
-      trail +
-      '<circle cx="' +
-      x +
-      '" cy="' +
-      y +
-      '" r="9" stroke="white" stroke-width="3.5" opacity=".72" fill="none"/><circle cx="' +
-      x +
-      '" cy="' +
-      y +
-      '" r="9" stroke="' +
-      color +
-      '" stroke-width="1.8" fill="none"/>'
+    if (displayed) note.position(cam, sites(), s.module, displayed.index ?? index, displayed)
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) pause()
@@ -393,6 +395,9 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     seek,
     prepare,
     position,
+    get noteFrame() {
+      return note.frame
+    },
     manualCamera: () => follow(false),
     get cursor() {
       return cursor

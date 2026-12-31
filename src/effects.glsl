@@ -1,7 +1,23 @@
 int pick; // Visual material ID for the current ray intersection.
+// Eliminate unrelated pathology and manual editing branches from the
+// repeated distance, gradient and occlusion samples in the endodontic view.
+// The visible fill levels and the paths remain per-frame inputs.
+#ifdef ENDODONTICS
+uniform vec4 endoState;
+#define disease vec4(endoState.x,0.,1.,0.)
+#define treatment vec3(endoState.z,endoState.w,1.)
+const vec4 pathology=vec4(0.);
+const vec4 details=vec4(0.);
+#define extras vec3(endoState.y,0.,0.)
+const float luting=0.;
+#else
 uniform vec4 disease; // decay, fracture, inflammation, free edit field
 uniform vec4 pathology; // wear, apical lesion, necrosis, periodontium
 uniform vec3 treatment; // access type, resin, endodontic stage
+uniform float luting;
+uniform vec4 details; // cavity rinse, adhesive cure, core build-up, surface polish
+uniform vec3 extras; // reduction, trial crown, calculus
+#endif
 uniform vec4 entry,axis; // current surface point and radius, outward unit vector and length
 uniform vec4 depthInfo; // enamel (or cementum), remaining wall, cavity floor, site type
 uniform vec3 apex;
@@ -32,9 +48,6 @@ float access(vec3 p){
 }
 uniform vec4 work; // independent bur zones, adhesive
 uniform vec4 finishing; // cure, polish, chamber, crown
-uniform float luting;
-uniform vec4 details; // cavity rinse, adhesive cure, core build-up, surface polish
-uniform vec3 extras; // reduction, trial crown, calculus
 uniform vec4 pathX,pathZ,midX,midZ,endX,endZ,endY;
 uniform vec4 cleaned,rinsed,dried,packedCanals;
 uniform float numPaths;
@@ -78,7 +91,7 @@ float removal(vec3 p){
 float chamberFloor(){return numPaths<1.5?1.76:.58;}
 // During inspection, retain a faint outline of the instrumented lumen.
 // It is visible only through translucent tissues and never enters the solid section.
-bool canalGuide(){return treatment.z>.5&&alpha.x<.45&&finishing.z>=1.;}
+bool canalGuide(){return treatment.z>.5&&alpha.x<.8&&finishing.z>=1.;}
 bool hasPacking(){return max(max(packedCanals.x,packedCanals.y),max(packedCanals.z,packedCanals.w))>0.;}
 float softCut(vec3 p){
   if(treatment.z<.5)return -10.;
@@ -111,28 +124,35 @@ float vesselCut(vec3 p){
   return treatment.z>.5?softCut(p):-10.;
 }
 vec4 shapeTreatment(vec3 p,vec4 d,vec4 s){
-  if(treatment.x>.5)d.xyz=max(d.xyz,vec3(-removal(p)));
+  float carved=treatment.x>.5?-removal(p):-10.;
+  d.xyz=max(d.xyz,vec3(carved));
   if(treatment.z>.5){
-    d.w=max(d.w,softCut(p));
-    if(p.y<chamberFloor()){
+    float floorY=chamberFloor();
+    if(p.y<floorY){
       int k=channelAt(p);
       float shaped=deeper(p,k,cleaned[k]);
-      // A thin enlarged band at cleaned walls lets the lumen remain visible.
       float lumen=s.z-.093*smoothstep(0.,.45,shaped);
       d.y=max(d.y,-lumen);
-      float liquid=fluid(p,k);
-      float fillLevel=deeper(p,k,packedCanals[k]);
-      if(canalGuide()&&cleaned[k]>0.)d.w=min(d.w,max(lumen,s.x));
-      if(rinsed[k]>0.&&dried[k]<1.)
-        d.w=min(d.w,max(max(lumen,s.x),-liquid));
-      if(packedCanals[k]>0.)
-        d.w=min(d.w,max(max(lumen,s.x),-fillLevel));
+      if(canalGuide()&&cleaned[k]>0.){
+        // In the transparent overview the lumen, the solution and the
+        // filling share one outer boundary. Only its material changes.
+        d.w=max(lumen,s.x);
+      }else{
+        float tip=finishing.z<1.?p.y-mix(7.4,floorY,finishing.z):shaped;
+        d.w=max(d.w,max(carved,tip));
+        if(rinsed[k]>0.&&dried[k]<1.)
+          d.w=min(d.w,max(max(lumen,s.x),-fluid(p,k)));
+        if(packedCanals[k]>0.)
+          d.w=min(d.w,max(max(lumen,s.x),-deeper(p,k,packedCanals[k])));
+      }
     }else if(canalGuide()&&treatment.y<=0.){
-      // A translucent, open chamber connects each canal to the access.
-      d.w=min(d.w,max(s.x,min(s.z,access(p))));
-    }else if(treatment.y>0.){
-      float level=mix(chamberFloor(),7.,min(1.,treatment.y*2.));
-      d.w=min(d.w,max(max(s.z,s.x),p.y-level));
+      d.w=max(s.x,min(s.z,access(p)));
+    }else{
+      d.w=max(d.w,max(carved,p.y-mix(7.4,floorY,finishing.z)));
+      if(treatment.y>0.){
+        float level=mix(floorY,7.,min(1.,treatment.y*2.));
+        d.w=min(d.w,max(max(s.z,s.x),p.y-level));
+      }
     }
   }
   if(extras.x>0.&&finishing.w<1.)d.xyz=max(d.xyz,vec3(min(p.y-2.18,reduction(p)+s.x)));

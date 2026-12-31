@@ -1,0 +1,1382 @@
+#moreActions,
+.mobileText {
+  display: none;
+}
+.handheld {
+  --safe: env(safe-area-inset-bottom, 0px);
+  --top: env(safe-area-inset-top, 0px);
+  --head: calc(100px + var(--top));
+  --pad: max(10px, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --rail: 0px;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  -webkit-user-select: none;
+  overscroll-behavior: none;
+}
+.handheld body {
+  overscroll-behavior: none;
+}
+.handheld button {
+  touch-action: manipulation;
+  user-select: none;
+}
+.handheld header {
+  height: var(--head);
+  padding: var(--top) var(--pad) 46px;
+  gap: 8px;
+}
+.handheld .brand img {
+  width: 34px;
+  height: 34px;
+  display: block;
+}
+.handheld .brand span {
+  display: none;
+}
+.handheld header .model {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  height: 44px;
+  min-width: 0;
+  gap: 6px;
+}
+.handheld header .currentTooth {
+  height: 44px;
+  flex: 1;
+  max-width: 250px;
+}
+.handheld header .currentTooth .dot {
+  display: none;
+}
+.handheld header .currentTooth select {
+  padding-left: 2px;
+  padding-right: 23px;
+  font-size: 16px;
+}
+.handheld header .currentTooth span:last-child {
+  margin-right: 4px;
+}
+.handheld header #archOpen {
+  margin: 0 0 0 auto;
+  padding: 0 10px;
+  font-size: 13px;
+  gap: 5px;
+  min-height: 38px;
+  width: auto;
+}
+.handheld header #archOpen span {
+  display: none;
+}
+.handheld #moreActions {
+  display: flex;
+  color: #355677;
+  background: #f0f5fb;
+  border-radius: 50%;
+  padding: 0;
+  height: 38px;
+  width: 38px;
+}
+.handheld #moreActions[aria-expanded='true'] {
+  color: #fff;
+  background: #3876f4;
+}
+.handheld #moreActions:not([aria-expanded='true']) + .actions {
+  display: none;
+}
+.handheld header .actions {
+  z-index: 8;
+  position: absolute;
+  top: calc(var(--top) + 49px);
+  right: var(--pad);
+  padding: 8px;
+  gap: 1px;
+  display: grid;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: 0 14px 48px #17365c33;
+}
+.handheld header .actions span,
+.handheld header #tour span {
+  display: inline;
+}
+.handheld header .actions button {
+  margin: 0;
+  justify-content: flex-start;
+  padding: 0 20px;
+  gap: 12px;
+  height: 44px;
+}
+.handheld #modules {
+  position: absolute;
+  box-sizing: border-box;
+  inset: auto var(--pad) 5px;
+  background: #f1f6fc;
+  border-radius: 15px;
+  padding: 3px;
+  transform: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+}
+.handheld #modules button {
+  height: 36px;
+  min-height: 36px;
+  gap: 6px;
+  padding: 0;
+  font-size: 14px;
+}
+.handheld #modules button.active {
+  background: white;
+  box-shadow: 0 2px 6px #164c9721;
+  font-weight: 680;
+}
+.handheld #modules svg {
+  width: 17px;
+  height: 17px;
+}
+.handheld main {
+  height: calc(100dvh - var(--head));
+  --controls: 57px;
+  --tray: 54px;
+  background: radial-gradient(ellipse 75% 62% at 50% 36%, #d9eeff, #f1f9ff 68%, #fff);
+}
+.handheld main:not(.tour)::before {
+  background:
+    linear-gradient(to bottom, #f8fcfff0, transparent 27%),
+    radial-gradient(ellipse 56% 50% at 50% 42%, #eff9fffa 8%, #eff9ffd4 55%, #f9fcff9c);
+}
+.handheld main:not(.tour) #viewport {
+  inset: 0 0 calc(var(--controls) + var(--tray) + var(--safe)) var(--rail);
+}
+.handheld #status,
+.handheld #disclaimer {
+  display: none;
+}
+.handheld #toast {
+  left: 50%;
+  bottom: auto;
+  top: 15px;
+  max-width: 95vw;
+  text-align: center;
+}
+.handheld #mini {
+  font-size: 12px;
+  top: 6px;
+  max-width: 84%;
+  white-space: normal;
+}
+.handheld main:has(#dragBur) #mini {
+  display: none;
+}
+.handheld main.tour #roomMenu {
+  bottom: calc(14px + var(--safe));
+  gap: 0;
+}
+.handheld #roomMenu button {
+  font-size: 13px;
+  padding: 0 8px;
+}
+.handheld .right {
+  top: 10px;
+  right: var(--pad);
+  display: grid;
+  gap: 7px;
+  z-index: 2;
+}
+.handheld .right button,
+.handheld .right .stack button {
+  min-height: 39px;
+  height: 39px;
+  width: 39px;
+  border-radius: 14px;
+}
+.handheld .right svg {
+  width: 18px;
+  height: 18px;
+}
+.handheld .right button:disabled,
+.handheld .stack :is(hr, #full, #zoomIn, #zoomOut) {
+  display: none;
+}
+.handheld .right .stack {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 0;
+  gap: 7px;
+}
+.handheld .right .stack button {
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.handheld .right .stack button[aria-pressed='true'] {
+  background: var(--mist);
+}
+.handheld .dock {
+  inset: auto 0 var(--safe) var(--rail);
+  gap: 0;
+  transform: none;
+  z-index: 3;
+  background: #fff;
+  box-shadow: 0 60px #fff;
+}
+.handheld #views {
+  width: 100%;
+  padding: 5px var(--pad) 6px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  border: 0;
+  border-top: 1px solid #e7eef7;
+  box-shadow: none;
+  border-radius: 0;
+}
+.handheld #views button {
+  font-size: 13px;
+  height: 44px;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 13px;
+  padding: 2px;
+  line-height: 1.25;
+}
+.handheld #views svg {
+  width: 18px;
+  height: 18px;
+}
+.handheld #setting {
+  display: flex;
+  gap: 13px;
+  align-items: center;
+  width: 100%;
+  max-width: 600px;
+  padding: 4px var(--pad);
+  border: 0;
+  box-shadow: none;
+}
+.handheld #setting .line {
+  flex: none;
+  gap: 7px;
+  min-height: 32px;
+}
+.handheld #setting button {
+  padding: 0 6px;
+  min-height: 32px;
+}
+.handheld #setting output {
+  font-size: 12px;
+}
+.handheld #setting input {
+  min-width: 45px;
+  max-width: 280px;
+  margin: 0;
+  flex: 1;
+}
+.handheld input[type='range'] {
+  touch-action: pan-y;
+}
+.handheld #setting input,
+.handheld #details input,
+.handheld #radius {
+  border-block: 10px solid transparent;
+  background-clip: padding-box;
+  box-sizing: content-box;
+}
+
+/* Bottom sheet: the handle always stays outside the scrolling controls. */
+.handheld main:not(.working) .left,
+.handheld main.working #coach {
+  position: absolute;
+  inset: auto 0 calc(var(--controls) + var(--safe));
+  padding: 0 var(--pad);
+  display: block;
+  width: 100%;
+  background: #fff;
+  border-radius: 23px 23px 0 0;
+  box-shadow: 0 -4px 23px #20476d0d;
+  border: 1px solid #deebf6;
+  border-bottom: 0;
+  max-height: none;
+  z-index: 3;
+}
+.handheld #drawer {
+  display: flex;
+  width: 100%;
+  height: 51px;
+  align-items: center;
+  padding: 5px 5px 0;
+  gap: 8px;
+  color: var(--ink);
+  touch-action: none;
+}
+.handheld #drawer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.handheld #drawer span:first-child svg {
+  color: var(--blue);
+}
+.handheld #drawer span:last-child {
+  color: #7992b7;
+}
+.handheld #drawer #sheetHint {
+  font-size: 13px;
+  color: #5f789b;
+  font-weight: 550;
+  margin-left: auto;
+}
+.handheld #drawer[aria-expanded='false'] span:last-child {
+  transform: rotate(180deg);
+}
+.handheld #drawer::before,
+.handheld .left:has(#lesson:not([hidden]))::before {
+  content: '';
+  width: 32px;
+  height: 4px;
+  position: absolute;
+  top: 6px;
+  left: calc(50% - 16px);
+  background: #d4e1ef;
+  border-radius: 12px;
+}
+.handheld .left:has(#lesson:not([hidden])) #drawer::before {
+  display: none;
+}
+.handheld #layers,
+.handheld #lesson {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: none;
+  border-radius: 0;
+  max-height: calc(53dvh - 47px);
+  overscroll-behavior: contain;
+}
+.handheld .left:not(.expanded) #layers {
+  display: none;
+}
+.handheld #layers .head {
+  position: absolute;
+  top: 10px;
+  left: 130px;
+  padding: 0;
+}
+.handheld #layers .head span {
+  display: none;
+}
+.handheld #layers .head button {
+  font-size: 13px;
+  min-height: 36px;
+}
+.handheld #list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+}
+.handheld #list .row {
+  margin: 0;
+  height: 42px;
+  gap: 0;
+}
+.handheld #list .row .tissue {
+  font-size: 14px;
+  gap: 6px;
+  padding-left: 6px;
+  min-width: 0;
+}
+.handheld #list .row .tissue i {
+  width: 14px;
+  height: 14px;
+}
+.handheld #list .row button:not(.tissue) {
+  width: 38px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+}
+.handheld #list .row svg {
+  width: 17px;
+  height: 17px;
+}
+.handheld #details {
+  margin: 8px 4px 6px;
+  padding: 6px 0 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 13px;
+  align-items: center;
+}
+.handheld #details .line {
+  gap: 9px;
+}
+.handheld #details p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  grid-column: 1/-1;
+  min-height: 40px;
+}
+.handheld #details input {
+  margin: 0;
+  width: 100%;
+}
+.handheld .left:has(#lesson:not([hidden])) #drawer {
+  position: absolute;
+  top: 11px;
+  right: var(--pad);
+  width: 64px;
+  padding: 0 3px;
+  gap: 2px;
+  height: 40px;
+  color: var(--blue);
+  border-radius: 10px;
+}
+.handheld .left:has(#lesson:not([hidden])) #drawer span:first-child {
+  display: none;
+}
+.handheld .left:has(#lesson:not([hidden])) #drawer :is(#sheetHint, span:last-child) {
+  color: #3370c8;
+}
+.handheld #lesson {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 12px 0 8px;
+  max-height: min(44dvh, 335px);
+}
+.handheld #lesson > * {
+  grid-column: 1/-1;
+}
+.handheld #lesson .head,
+.handheld #lesson.timeline .line,
+.handheld #lesson.timeline #supplies,
+.handheld #lesson.timeline #description,
+.handheld #lesson.timeline small,
+.handheld .left:not(.expanded) #lesson.timeline :is(#chapters, #compare, #channels) {
+  display: none;
+}
+.handheld #lesson .cases {
+  grid-row: 1;
+  grid-column: 1/-1;
+  margin: 0 63px 0 0;
+  padding: 0 0 2px;
+  display: flex;
+  gap: 6px;
+  border: 0;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
+}
+.handheld #lesson .cases button {
+  flex: 0 0 calc((100% - 12px) / 3);
+  min-width: 0;
+  height: 38px;
+  font-weight: 590;
+  font-size: 14px;
+  background: #f3f7fb;
+  padding: 0 5px;
+  color: #4d6689;
+  border-radius: 12px;
+  scroll-snap-align: center;
+}
+.handheld #lesson .cases button.active {
+  color: #2663d9;
+  background: #e7f1ff;
+  box-shadow: inset 0 0 0 1px #bbd9ff;
+}
+.handheld #lesson .playerTime {
+  display: contents;
+}
+.handheld #lesson.timeline #elapsed {
+  grid-column: 3/-1;
+  justify-self: end;
+  grid-row: 2;
+  font-size: 12px;
+  padding-right: 2px;
+}
+.handheld #lesson.timeline #seekLine {
+  grid-column: 1/-1;
+  grid-row: 2;
+  margin-right: 91px;
+  padding: 0 5px;
+  height: 36px;
+}
+.handheld #lesson #timeline {
+  width: 100%;
+  height: 5px;
+  box-sizing: content-box;
+  border-block: 14px solid transparent;
+  background-clip: padding-box;
+  border-radius: 15px;
+  appearance: none;
+  touch-action: pan-y;
+}
+.handheld #timeline::-webkit-slider-thumb {
+  width: 18px;
+  height: 18px;
+}
+.handheld #lesson #rate {
+  grid-column: 1;
+  grid-row: 3;
+  height: 40px;
+  width: 54px;
+  font-size: 14px;
+  padding: 0 3px;
+}
+.handheld #lesson .steps {
+  grid-column: 2/-1;
+  grid-row: 3;
+  height: 42px;
+  align-items: stretch;
+  margin: 0;
+  gap: 5px;
+}
+.handheld #lesson.timeline:has(#follow) .steps {
+  grid-column: 2/3;
+}
+.handheld #lesson :is(#follow, #startPractice) {
+  margin: 0;
+  grid-row: 3;
+  grid-column: 3;
+  height: 41px;
+  min-height: 40px;
+  padding: 0 10px;
+  font-size: 13px;
+  border-radius: 12px;
+  gap: 4px;
+  width: auto;
+}
+.handheld #lesson #startPractice {
+  grid-column: 4;
+  font-size: 0;
+  gap: 3px;
+  padding: 0 8px;
+}
+.handheld #lesson #startPractice::after {
+  content: '练习';
+  font-size: 14px;
+}
+.handheld #lesson #startPractice svg,
+.handheld #lesson #follow svg {
+  width: 17px;
+  height: 17px;
+}
+.handheld #lesson .steps button {
+  margin: 0;
+  min-height: 41px;
+  font-size: 14px;
+  padding: 0 8px;
+  gap: 4px;
+}
+.handheld #lesson.timeline .steps button:is(#next, #back) {
+  font-size: 0;
+  flex: 0.8;
+  padding: 0;
+  min-width: 36px;
+  gap: 0;
+}
+.handheld #lesson.timeline .steps button:is(#next, #back)::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(135deg);
+}
+.handheld #lesson.timeline .steps button#next::before {
+  transform: rotate(-45deg);
+}
+.handheld #lesson .steps #play {
+  flex: 1.7;
+  min-width: 55px;
+}
+.handheld #lesson #chapters {
+  grid-row: 4;
+  overflow: auto hidden;
+  gap: 4px;
+  margin: 9px 0 0;
+  padding: 0 0 2px;
+}
+.handheld #lesson #chapters button {
+  min-height: 35px;
+  min-width: 30px;
+  font-size: 13px;
+  flex: 1 0 auto;
+  padding: 0 6px;
+}
+.handheld #lesson #channels {
+  grid-row: 5;
+  margin: 6px 5px 0;
+}
+.handheld #lesson.timeline #compare {
+  width: 100%;
+  height: 38px;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.handheld #lesson:not(.timeline) {
+  display: block;
+  max-height: 37dvh;
+}
+.handheld #lesson:not(.timeline) .line {
+  font-size: 13px;
+  margin-top: 6px;
+}
+.handheld #lesson:not(.timeline) #description {
+  font-size: 13px;
+  margin: 6px 0;
+  line-height: 1.55;
+  min-height: 0;
+}
+.handheld
+  .left:not(.expanded)
+  #lesson:not(.timeline)
+  :is(#radius, .line:has(label), .line:has(#topic)) {
+  display: none;
+}
+.handheld #lesson:not(.timeline) #dragBur {
+  margin-bottom: 6px;
+}
+.handheld #callout {
+  --below: 1;
+  --note-band: 119px;
+  width: min(calc(100% - 20px), 560px);
+  padding: 10px 13px;
+  border-radius: 17px;
+  display: grid;
+  gap: 4px 6px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.handheld #callout[data-mode='disease'] {
+  --note-band: 101px;
+}
+.handheld #callout .eyebrow {
+  grid-column: 2;
+  gap: 5px;
+  justify-self: end;
+}
+.handheld #noteContext {
+  font-size: 12px;
+  gap: 6px;
+}
+.handheld #noteCount {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.handheld #noteTitle {
+  grid-column: 1;
+  grid-row: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 670;
+}
+.handheld #noteCopy {
+  grid-column: 1/-1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.53;
+}
+.handheld #noteKit {
+  grid-column: 1/-1;
+  margin: 0;
+  padding-top: 5px;
+  gap: 2px 6px;
+  grid-template-columns: auto 1fr auto 1fr;
+  line-height: 1.36;
+  align-items: baseline;
+}
+.handheld #noteKit span {
+  font-size: 11px;
+}
+.handheld #noteKit b {
+  font-size: 12px;
+}
+.handheld #targetMark circle {
+  r: 6px;
+}
+.handheld #tissueTip {
+  max-width: 180px;
+  font-size: 13px;
+}
+.handheld .target {
+  width: 42px;
+  height: 42px;
+}
+.handheld main.working #coach {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 10px;
+  padding: 9px var(--pad);
+  max-height: min(36dvh, 265px);
+}
+.handheld #coach .workHead {
+  display: contents;
+}
+.handheld #coach .workHead span,
+.handheld #coach #taskList,
+.handheld #coach small,
+.handheld #coach:has(.workKit) #leaveAction {
+  display: none;
+}
+.handheld #coach #leaveWork {
+  grid-row: 1;
+  grid-column: 2;
+  margin: -5px -4px -5px 0;
+  min-height: 38px;
+}
+.handheld #coach .workTitle {
+  grid-row: 1;
+  grid-column: 1;
+  gap: 9px;
+  justify-content: flex-start;
+  margin: 0;
+  font-size: 16px;
+}
+.handheld #coach :is(.meterLine, #workHint, .workKit, .workWhy, .steps, #leaveAction) {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.handheld #coach .meterLine {
+  grid-row: 2;
+  font-size: 12px;
+}
+.handheld #coach #workHint {
+  font-size: 14px;
+  line-height: 1.5;
+}
+.handheld #coach .workKit {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+.handheld #coach .workKit span + span {
+  color: #067868;
+}
+.handheld #coach .workWhy {
+  font-size: 13px;
+  color: #597499;
+  line-height: 1.45;
+}
+.handheld #coach .workActions {
+  margin-top: 4px;
+  gap: 6px;
+}
+.handheld #coach button {
+  min-height: 40px;
+}
+.handheld:has(.working, .tour) .model {
+  pointer-events: none;
+}
+.handheld:has(.working, .tour) #archOpen {
+  visibility: hidden;
+}
+@media (max-width: 390px) {
+  .handheld header #archOpen {
+    font-size: 0;
+    gap: 0;
+  }
+  .handheld #lesson #follow {
+    font-size: 0;
+    gap: 0;
+    padding: 0 11px;
+  }
+  .handheld #noteTitle {
+    font-size: 15px;
+  }
+  .handheld #noteContext {
+    font-size: 11px;
+  }
+  .handheld #noteCopy {
+    font-size: 13px;
+  }
+  .handheld #list .row button:not(.tissue) {
+    width: 34px;
+  }
+}
+@media (max-width: 360px) {
+  .handheld {
+    --head: calc(92px + var(--top));
+    --pad: 8px;
+  }
+  .handheld header .currentTooth select {
+    font-size: 14px;
+  }
+  .handheld #modules button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .handheld #lesson .cases button {
+    font-size: 13px;
+  }
+  .handheld #list .row .tissue {
+    font-size: 13px;
+    gap: 4px;
+    padding: 0 0 0 4px;
+  }
+  .handheld #list .row button:not(.tissue) {
+    width: 31px;
+  }
+  .handheld #lesson {
+    grid-template-columns: 46px minmax(0, 1fr) auto auto;
+    column-gap: 4px;
+  }
+  .handheld #lesson #rate {
+    font-size: 13px;
+    width: 46px;
+  }
+  .handheld #lesson #startPractice {
+    padding: 0 6px;
+  }
+  .handheld #lesson #startPractice svg {
+    display: none;
+  }
+  .handheld #noteContext::before {
+    display: none;
+  }
+  .handheld #noteTitle {
+    font-size: 14px;
+  }
+  .handheld #noteKit {
+    grid-template-columns: 1fr 1fr;
+  }
+  .handheld #noteKit span {
+    display: none;
+  }
+  .handheld #callout {
+    padding: 8px 10px;
+  }
+}
+@media (max-height: 710px) {
+  .handheld #coach .workWhy {
+    display: none;
+  }
+  .handheld #list .row {
+    height: 38px;
+  }
+  .handheld #lesson .cases button {
+    height: 34px;
+    min-height: 34px;
+  }
+  .handheld #views button {
+    flex-direction: row;
+    gap: 4px;
+    height: 38px;
+    font-size: 12px;
+  }
+  .handheld #views svg {
+    width: 15px;
+    height: 15px;
+  }
+  .handheld #lesson.timeline #seekLine {
+    height: 32px;
+  }
+  .handheld #noteCopy {
+    font-size: 13px;
+  }
+  .handheld #callout {
+    --note-band: 112px;
+  }
+  .handheld #callout[data-mode='disease'] {
+    --note-band: 89px;
+  }
+  .handheld #orbit {
+    display: none;
+  }
+}
+@media (min-width: 620px) {
+  .handheld:not(.sideways) .brand span {
+    display: block;
+    font-size: 16px;
+  }
+  .handheld header .currentTooth {
+    margin: auto;
+  }
+  .handheld #views button {
+    flex-direction: row;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .handheld #list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .handheld #lesson .cases button {
+    flex-basis: calc((100% - 24px) / 5);
+  }
+  .handheld #lesson.timeline .steps button:is(#next, #back) {
+    font-size: 14px;
+  }
+  .handheld #lesson.timeline .steps button:is(#next, #back)::before {
+    display: none;
+  }
+  .handheld #lesson #startPractice {
+    font-size: 14px;
+    gap: 5px;
+    padding: 0 10px;
+  }
+  .handheld #lesson #startPractice::after {
+    display: none;
+  }
+  .handheld #noteCopy {
+    font-size: 15px;
+  }
+  .handheld #noteKit b {
+    font-size: 13px;
+  }
+  .handheld:not(.sideways) .stack :is(#zoomIn, #zoomOut, #full) {
+    display: flex;
+  }
+}
+/* In landscape the timeline uses the shorter left edge, leaving the
+   full height of the display for the tooth and its attached description. */
+.sideways {
+  --head: calc(50px + var(--top));
+  --rail: clamp(192px, 29vw, 270px);
+}
+.sideways header {
+  padding-bottom: 0;
+  gap: 6px;
+}
+.sideways header .brand img {
+  width: 30px;
+  height: 30px;
+}
+.sideways header .model {
+  flex: 0 1 245px;
+}
+.sideways header #archOpen {
+  font-size: 0;
+  gap: 0;
+}
+.sideways header .currentTooth select {
+  font-size: 14px;
+}
+.sideways #modules {
+  position: static;
+  flex: 1;
+  max-width: 420px;
+}
+.sideways #modules button {
+  font-size: 13px;
+  gap: 4px;
+  height: 34px;
+  min-height: 34px;
+}
+.sideways main:not(.tour) #viewport {
+  bottom: calc(var(--controls) + var(--safe));
+}
+.sideways main:not(.working) .left,
+.sideways main.working #coach {
+  display: block;
+  width: var(--rail);
+  inset: 6px auto calc(5px + var(--safe)) 5px;
+  padding: 3px 8px 4px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border-radius: 17px;
+  max-height: none;
+  border: 1px solid var(--border);
+}
+.sideways main #drawer,
+.sideways .left:has(#lesson:not([hidden]))::before {
+  display: none;
+}
+.sideways #layers,
+.sideways .left:not(.expanded) #layers {
+  display: block;
+  max-height: none;
+}
+.sideways #layers .head {
+  position: static;
+  padding: 0;
+  font-size: 14px;
+}
+.sideways #layers .head span {
+  display: flex;
+}
+.sideways #list {
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.sideways #list .row {
+  height: 37px;
+}
+.sideways #details {
+  display: block;
+}
+.sideways .left #lesson {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  max-height: none;
+  padding: 4px 0;
+  overflow: visible;
+}
+.sideways #lesson .cases {
+  margin: 0 0 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  overflow: visible;
+}
+.sideways #lesson .cases button {
+  padding: 0 3px;
+  min-height: 32px;
+  height: 32px;
+  font-size: 13px;
+}
+.sideways #lesson.timeline .playerTime {
+  display: flex;
+  gap: 3px;
+  margin: 3px 0 0;
+}
+.sideways #lesson.timeline #elapsed {
+  font-size: 11px;
+  flex: 1;
+}
+.sideways #lesson.timeline :is(#follow, #rate) {
+  font-size: 12px;
+  height: 31px;
+  min-height: 31px;
+  padding: 0 4px;
+  width: auto;
+}
+.sideways #lesson.timeline #follow {
+  font-size: 0;
+  gap: 0;
+  padding: 0 7px;
+}
+.sideways #lesson.timeline #seekLine {
+  margin: 0;
+}
+.sideways #lesson.timeline #chapters {
+  display: flex;
+  order: 3;
+}
+.sideways #lesson.timeline .steps {
+  height: 36px;
+}
+.sideways #lesson.timeline .steps button {
+  min-height: 36px;
+  font-size: 13px;
+}
+.sideways #lesson.timeline #startPractice,
+.sideways #lesson.timeline #compare {
+  display: flex;
+  width: 100%;
+  font-size: 13px;
+  min-height: 34px;
+  height: 34px;
+  margin-top: 6px;
+}
+.sideways #lesson #startPractice::after {
+  display: none;
+}
+.sideways #lesson.timeline #compare {
+  order: 4;
+}
+.sideways .left:not(.expanded) #lesson:not(.timeline) :is(#radius, .line:has(label)) {
+  display: flex;
+}
+.sideways #views {
+  padding: 3px 6px;
+}
+.sideways #views button {
+  font-size: 13px;
+  height: 36px;
+}
+.sideways #coach .workHead {
+  display: flex;
+}
+.sideways #coach .workHead span {
+  display: flex;
+}
+.sideways #coach #workHint,
+.sideways #coach .workKit {
+  margin: 6px 0;
+}
+.sideways #coach .workActions button {
+  font-size: 12px;
+  padding: 0 4px;
+}
+.sideways #coach .workWhy,
+.sideways #coach #taskList {
+  display: block;
+  margin-top: 8px;
+}
+.sideways #callout {
+  --below: 0;
+  display: block;
+  width: clamp(155px, 22vw, 226px);
+  padding: 10px;
+}
+.sideways #noteTitle {
+  font-size: 14px;
+  margin-top: 5px;
+}
+.sideways #noteCopy {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.48;
+}
+.sideways #noteCount,
+.sideways #noteContext {
+  font-size: 11px;
+}
+.sideways #noteKit {
+  margin-top: 6px;
+  grid-template-columns: 1fr;
+}
+.sideways #noteKit span {
+  display: none;
+}
+.sideways .right {
+  right: 7px;
+  top: 7px;
+  gap: 4px;
+}
+.sideways #orbit {
+  display: none;
+}
+@media (max-width: 720px) {
+  .sideways header .brand,
+  .sideways #modules svg {
+    display: none;
+  }
+  .sideways header .model {
+    flex: 0 1 196px;
+  }
+  .sideways #modules button,
+  .sideways #views button {
+    font-size: 12px;
+  }
+  .sideways #views svg {
+    display: none;
+  }
+  .sideways #callout {
+    width: 149px;
+  }
+  .sideways #noteContext::before {
+    display: none;
+  }
+  .sideways #noteCount {
+    padding: 2px;
+  }
+  .sideways #noteContext {
+    font-size: 10.5px;
+  }
+  .sideways #noteKit b {
+    font-size: 11.5px;
+  }
+}
+.handheld #leader {
+  stroke-width: 1.35;
+  opacity: 0.85;
+}
+.handheld #archOpen::after {
+  content: '牙弓';
+  font-size: 13px;
+}
+.handheld header #archOpen {
+  font-size: 0;
+  gap: 5px;
+}
+.handheld .model #archOpen svg {
+  width: 17px;
+  height: 17px;
+}
+.handheld .left:not(.expanded) #lesson.timeline #chapters,
+.handheld .left:not(.expanded) #lesson.timeline #compare {
+  display: none;
+}
+.sideways .left:not(.expanded) #lesson.timeline #chapters,
+.sideways .left:not(.expanded) #lesson.timeline #compare {
+  display: flex;
+}
+.sideways .left #lesson.timeline:has(#follow) #chapters {
+  order: 2;
+}
+.sideways .left #lesson.timeline #chapters button {
+  min-width: 30px;
+}
+.sideways #archOpen::after {
+  display: none;
+}
+@media (max-width: 360px) {
+  .handheld #archOpen::after {
+    display: none;
+  }
+}
+.handheld:not(.sideways) #lesson .cases.condition button {
+  flex-basis: calc((100% - 18px) / 4);
+}
+.handheld:not(.sideways) .expanded #lesson .cases {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.handheld:not(.sideways) .expanded #lesson .cases button {
+  height: 34px;
+}
+.handheld #lesson #timeline {
+  border-inline: 0;
+}
+.handheld #sparkles i {
+  width: 26px;
+  height: 32px;
+}
+.handheld #sparkles i:first-child {
+  left: 3%;
+}
+.handheld #sparkles i:nth-child(2) {
+  left: 9%;
+}
+.handheld #sparkles i:nth-child(3) {
+  left: 90%;
+}
+.handheld #sparkles i:nth-child(4) {
+  left: 84%;
+}
+@media (max-width: 369px) {
+  .handheld:not(.sideways) #lesson .cases.condition button {
+    flex-basis: calc((100% - 12px) / 3);
+  }
+}
+@media (min-width: 734px) {
+  .handheld:not(.sideways) #lesson .cases.condition button {
+    flex-basis: calc((100% - 42px) / 8);
+  }
+}
+@media (max-height: 620px) {
+  .handheld:not(.sideways) header {
+    padding-bottom: 40px;
+  }
+  .handheld:not(.sideways) {
+    --head: calc(86px + var(--top));
+  }
+  .handheld:not(.sideways) #modules {
+    bottom: 3px;
+  }
+  .handheld:not(.sideways) #modules button {
+    height: 32px;
+    min-height: 32px;
+  }
+  .handheld:not(.sideways) .right {
+    gap: 4px;
+    top: 4px;
+  }
+  .handheld:not(.sideways) .right button {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  .handheld:not(.sideways) #callout {
+    --note-band: 100px;
+    padding: 6px 10px;
+    gap: 2px;
+  }
+  .handheld:not(.sideways) #callout[data-mode='disease'] {
+    --note-band: 79px;
+  }
+  .handheld:not(.sideways) #noteCopy {
+    font-size: 12.5px;
+    line-height: 1.42;
+  }
+  .handheld:not(.sideways) #views {
+    padding-block: 3px;
+  }
+  .handheld:not(.sideways) #noteKit {
+    padding-top: 3px;
+  }
+  .handheld:not(.sideways) #lesson {
+    padding-bottom: 4px;
+  }
+}
+.sideways .left #lesson.timeline #compare {
+  flex: none;
+}
+.sideways #lesson.timeline #chapters,
+.sideways #lesson.timeline .steps {
+  flex: none;
+}
+.sideways .left:not(.expanded) #lesson.timeline #chapters {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 3px;
+}
+.sideways .left:not(.expanded) #lesson.timeline #chapters button {
+  font-size: 11px;
+  padding: 0 3px;
+  min-width: 0;
+  min-height: 31px;
+}
+.sideways #lesson .cases button {
+  flex: none;
+}
+@media (min-width: 790px) {
+  .sideways #lesson .cases.operation {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 610px) {
+  .sideways header {
+    gap: 3px;
+    padding-inline: 5px;
+  }
+  .sideways #modules {
+    padding: 2px;
+    gap: 2px;
+  }
+  .sideways #modules button {
+    font-size: 11px;
+  }
+  .sideways #modules button svg {
+    display: none;
+  }
+  .sideways #noteKit {
+    gap: 1px;
+    line-height: 1.3;
+  }
+  .sideways #noteCopy {
+    font-size: 12px;
+    line-height: 1.36;
+  }
+  .sideways #callout {
+    padding: 8px;
+    max-height: calc(100% - 8px);
+    overflow: auto;
+    pointer-events: auto;
+    touch-action: pan-y;
+  }
+}
+.sheetGrab {
+  display: none;
+}
+.handheld:not(.sideways) .left:has(#lesson:not([hidden])) .sheetGrab {
+  display: block;
+  position: absolute;
+  left: 20%;
+  top: -4px;
+  height: 17px;
+  width: 60%;
+  touch-action: none;
+}
+.handheld .left::before {
+  pointer-events: none;
+}
+.sideways .left #lesson.timeline:has(#startPractice) #compare {
+  width: 100%;
+}

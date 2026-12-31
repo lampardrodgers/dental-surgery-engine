@@ -1,0 +1,138 @@
+import { DataTexture, RGBAFormat } from 'three'
+
+// Build a conservative occupancy grid once from the original distance field.
+// One byte per 0.8-unit block, with a guard wider than the sampling stride.
+// This is never used to shade or pick: the full resolution volume still does that.
+const voxel = 0.8
+export function occupiedCells({ full, half }) {
+  const pitch = half ? 0.1 : 0.05
+  const stride = half ? 1 : 2
+  const nx = 15 / pitch,
+    ny = Math.round(19.2 / pitch),
+    nz = 13 / pitch
+  const bins = new Uint8Array(19 * 24 * 17)
+  for (let k = 0; k < ny; k += stride) {
+    const slab = Math.floor((k * pitch) / voxel) * 19
+    for (let i = 0; i < nx; i += stride) {
+      const row = (slab + Math.floor((i * pitch) / voxel)) * 17
+      let q = (k * nx + i) * nz * 4
+      for (let j = 0; j < nz; j += stride, q += 4 * stride) {
+        if (full[q] >= 160) continue
+        const at = row + Math.floor((j * pitch) / voxel)
+        bins[at] |= 1 | (full[q + 2] < 176 ? 2 : 0)
+      }
+    }
+  }
+  const cells = []
+  for (let k = 0; k < 24; k++)
+    for (let i = 0; i < 19; i++)
+      for (let j = 0; j < 17; j++) {
+        const bits = bins[(k * 19 + i) * 17 + j]
+        if (bits)
+          cells.push(
+            (i + 0.5) * voxel - 7.5,
+            10.9 - (k + 0.5) * voxel,
+            6.5 - (j + 0.5) * voxel,
+            bits,
+          )
+      }
+  return new Float32Array(cells)
+}
+
+// Project occupied blocks onto a very small screen grid. Each tile holds a
+// conservative near and far bound. Empty tiles skip the ray completely, and
+// occupied tiles bypass empty space in front of and behind the real geometry.
+export function envelope() {
+  const tile = 24
+  let map, sw, sh, stamp, cloud, rect
+  function build(volumes) {
+    cloud = occupiedCells(volumes)
+    stamp = null
+  }
+  function project(cam, sign, split, key, width, height, ratio) {
+    const w = Math.ceil(width / tile),
+      h = Math.ceil(height / tile)
+    if (!map || sw !== w || sh !== h) {
+      map?.dispose()
+      map = new DataTexture(new Uint8Array(w * h * 4), w, h, RGBAFormat)
+      sw = w
+      sh = h
+      stamp = null
+    }
+    if (stamp === key) return map
+    const bytes = map.image.data
+    bytes.fill(0)
+    const { center, right, up, forward, compact } = cam
+    const unit = (cam.unit * ratio) / tile
+    const radius = voxel * 0.5 + 0.17
+    const size = (a) => (Math.abs(a.x) + Math.abs(a.y) + Math.abs(a.z)) * radius
+    const rx = unit * size(right) + 0.14,
+      ry = unit * size(up) + 0.14,
+      rz = size(forward) + 0.24
+    let l = w,
+      bottom = h,
+      r = -1,
+      top = -1
+    function draw(ox, oy, soft) {
+      for (let i = 0; i < cloud.length; i += 4) {
+        if (soft && cloud[i + 3] < 2) continue
+        const x = cloud[i] * sign + ox - center.x,
+          y = cloud[i + 1] + oy - center.y,
+          z = cloud[i + 2] - center.z
+        const u = (0.5 * width) / tile + (right.x * x + right.z * z) * unit
+        const v = (0.5 * height) / tile + (up.x * x + up.y * y + up.z * z) * unit
+        if (u + rx < 0 || u - rx >= w || v + ry < 0 || v - ry >= h) continue
+        const x0 = Math.max(0, Math.floor(u - rx)),
+          x1 = Math.min(w - 1, Math.floor(u + rx))
+        const y0 = Math.max(0, Math.floor(v - ry)),
+          y1 = Math.min(h - 1, Math.floor(v + ry))
+        l = Math.min(l, x0)
+        bottom = Math.min(bottom, y0)
+        r = Math.max(r, x1)
+        top = Math.max(top, y1)
+        const depth = forward.x * x + forward.y * y + forward.z * z
+        const a = Math.max(0, Math.min(255, Math.ceil(128 + 4 * (rz + depth))))
+        const b = Math.max(0, Math.min(255, Math.ceil(128 + 4 * (rz - depth))))
+        for (let j = y0; j <= y1; j++) {
+          const last = 4 * (j * w + x1)
+          for (let p = 4 * (j * w + x0); p <= last; p += 4) {
+            if (bytes[p] < a) bytes[p] = a
+            if (bytes[p + 1] < b) bytes[p + 1] = b
+            if (cloud[i + 3] > 1) {
+              if (bytes[p + 2] < a) bytes[p + 2] = a
+              if (bytes[p + 3] < b) bytes[p + 3] = b
+            }
+          }
+        }
+      }
+    }
+    if (!split) draw(0, 0, false)
+    else if (compact) {
+      draw(-8 * split, 6 * split, false)
+      draw(8 * split, 10 * split, false)
+      draw(8 * split, -10 * split, false)
+      draw(-8 * split, -10 * split, true)
+    } else {
+      draw(-23.4 * split, -5 * split, false)
+      draw(-7.8 * split, 0, false)
+      draw(23.4 * split, 0, false)
+      draw(7.8 * split, 0, true)
+    }
+    rect = [
+      l * tile,
+      bottom * tile,
+      Math.max(0, Math.min(width, (r + 1) * tile) - l * tile),
+      Math.max(0, Math.min(height, (top + 1) * tile) - bottom * tile),
+    ]
+    map.needsUpdate = true
+    stamp = key
+    return map
+  }
+  return {
+    build,
+    project,
+    get rect() {
+      return rect
+    },
+  }
+}

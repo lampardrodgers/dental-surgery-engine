@@ -56,6 +56,30 @@ try {
   const initial = await size()
   assert.equal(await $('#labels g').count(), 7)
   await remember()
+  await canvas.evaluate((c) => {
+    window.initialImage = window.referencePixels
+    const paper = document.createElement('canvas')
+    paper.width = c.width
+    paper.height = c.height
+    const ctx = paper.getContext('2d', { willReadFrequently: true })
+    ctx.globalCompositeOperation = 'copy'
+    const pixels = () => {
+      ctx.drawImage(c, 0, 0)
+      return new Uint32Array(ctx.getImageData(0, 0, c.width, c.height).data.buffer)
+    }
+    const original = pixels(),
+      touched = new Uint8Array(original.length)
+    window.outsideChanges = () => {
+      let overlap = 0
+      const selected = pixels()
+      for (let i = 0; i < selected.length; i++) {
+        if (original[i] === selected[i]) continue
+        if (touched[i]) overlap++
+        touched[i] = 1
+      }
+      return overlap
+    }
+  })
   for (const [i, [name]] of layers.entries()) {
     const tag = '#labels g[data-layer="' + i + '"]',
       row = '#list .row[data-layer="' + i + '"]'
@@ -68,7 +92,13 @@ try {
     assert.equal(await $(row + '.inspecting').count(), 1)
     assert.equal(await $(tag + '.inspecting').count(), 1)
     assert.equal(await same(), false, name + ' highlights geometry')
+    assert.equal(
+      await p.evaluate(() => window.outsideChanges()),
+      0,
+      name + ' must leave all other tissues unchanged',
+    )
     if (i === 1) await shot('hover')
+    await remember()
     await $(tag + ' text').hover()
     await frames()
     assert.equal(await $(row + '.inspecting').count(), 1)
@@ -80,6 +110,11 @@ try {
         'rgba(0, 0, 0, 0)',
       )
     }
+    await frames()
+    assert.ok(await same(), name + ' should look the same under pointer and row hover')
+    await canvas.evaluate((c) => {
+      window.referencePixels = window.initialImage
+    })
     await $(row + ' .tissue').click()
     await idle()
     assert.equal(await $(row + ' .tissue').getAttribute('aria-pressed'), 'true')

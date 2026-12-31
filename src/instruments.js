@@ -406,7 +406,8 @@ export function instruments(invalidate) {
     if (tool === 'prepare') capFor(sites)
     if (cap) cap.visible = false
     shaft.visible = model !== 'crown'
-    let pos = v(...site.point)
+    let pos = v(...site.point),
+      contact
     const normal = v(...site.normal)
     let direction = normal.clone(),
       scale = sites.front ? 0.78 : 1
@@ -444,6 +445,8 @@ export function instruments(invalidate) {
           ease(0, 0.09, t) * (1 - ease(0.91, 1, t)),
         )
       }
+      // The irrigation callout follows the fluid front, not the cannula.
+      contact = route.getPointAt(tool === 'wash' ? curve + (1 - curve) * t : length)
       pos = route.getPointAt(0)
       if (tool === 'wash') {
         props.wash.position.y = 5 - t * 1.17 * close
@@ -463,6 +466,7 @@ export function instruments(invalidate) {
           cap.position.y = 5.29 * (1 - ease(0, 0.94, t)) + 0.008 + 0.9 * (1 - entry)
         }
         cap.scale.set(sites.profile.sign * 1.012, 1.004, 1.012)
+        contact = v(...sites.highest).add(cap.position)
       }
     } else if (isSweep(tool)) {
       const edge = edgeSite(sites, tool, t)
@@ -549,6 +553,7 @@ export function instruments(invalidate) {
         pos.addScaledVector(cam.right, 0.62 * wave)
       }
     }
+    contact ??= pos.clone()
     // All rigid tools enter and retract smoothly. Keep flexible shafts
     // attached to the orifice while their tips follow the curved root path.
     if (action.automatic) {
@@ -573,10 +578,11 @@ export function instruments(invalidate) {
         const color = o.material?.emissive
         if (!color || saved.has(color)) return
         saved.set(color, color.clone())
-        color.setHex(0x247ee5)
+        color.setHex(0x855017)
       })
     renderer.render(scene, lens)
     for (const [color, value] of saved) color.copy(value)
+    return contact.toArray()
   }
   const ray = new T.Raycaster()
   function hits(x, y, lens, obstruction) {

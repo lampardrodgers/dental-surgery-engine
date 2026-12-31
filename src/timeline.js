@@ -10,8 +10,8 @@ export const smooth = (t, min = 0, max = 1) => {
 }
 const lerp = (a, b, t) => a + (b - a) * t
 
-// Hold the tooth still briefly when changing tools. A canal receives its own
-// approach, motion and withdrawal, independent of the other canals.
+// Reserved time for camera movement and bringing instruments in and out.
+// Contact times stay fixed so older saved sessions keep their material amounts.
 export const lead = 940
 export const tail = 660
 export const passTime = (task) => task.ms + 1250
@@ -55,9 +55,16 @@ export function demoFrame(index, phase, channels, time) {
   const attempt = values.every((x) => x >= 1)
     ? newAttempt(index, channels, phase + 1)
     : { index, phase, values }
-  const approach = smooth(local, 0, 0.155)
-  const withdraw = smooth(local, 0.845, 1)
-  const visible = clock > 0 && clock < n && task.tool !== 'review'
+  // When the next task shares the same view, two empty camera holds used
+  // to freeze the instrument for 1.6 s. Reuse that time for the exchange.
+  const arrival = phase === 0 ? 360 : 95
+  const departure = duration - (phase === treatments[index].tasks.length - 1 ? tail : 95)
+  const approach = slot === 0 ? smooth(time, arrival, lead + 0.155 * span) : smooth(local, 0, 0.155)
+  const withdraw =
+    slot === n - 1
+      ? smooth(time, duration - tail - 0.155 * span, departure)
+      : smooth(local, 0.845, 1)
+  const visible = time > arrival && time < departure && task.tool !== 'review'
   // On adjacent passes, the same tool lifts, travels across the opening and
   // returns to contact. It leaves the shot only when the instrument changes.
   const transfer = (slot > 0 && local < 0.155) || (slot < n - 1 && local > 0.845)
@@ -75,7 +82,8 @@ export function demoFrame(index, phase, channels, time) {
         local,
         transfer,
         lateral,
-        opacity: smooth(clock, 0, 0.062) * (1 - smooth(clock, n - 0.062, n)),
+        opacity:
+          smooth(time, arrival, arrival + 240) * (1 - smooth(time, departure - 240, departure)),
       }
     : null
   const effect = treatmentEffect(index, phase, values, channels)
@@ -156,14 +164,19 @@ export function shot(view, yaw, pitch, zoom = 1, x = 0, y = 0) {
 }
 export function blendShot(a, b, t) {
   const blend = (x, y) => lerp(x, y, t)
+  // Reveal the canals after pulling back, and close the window before
+  // pushing in. The section and the lighting both change continuously.
+  const opening = b.opacity[0] < a.opacity[0]
+  const dissolve =
+    a.opacity[0] === b.opacity[0] ? t : opening ? smooth(t, 0.32, 0.98) : smooth(t, 0.02, 0.68)
   const diff = Math.atan2(Math.sin(b.yaw - a.yaw), Math.cos(b.yaw - a.yaw))
   return {
     yaw: a.yaw + t * diff,
     pitch: blend(a.pitch, b.pitch),
     zoom: blend(a.zoom, b.zoom),
     pan: a.pan.map((x, i) => blend(x, b.pan[i])),
-    cut: blend(a.cut, b.cut),
-    opacity: a.opacity.map((x, i) => blend(x, b.opacity[i])),
+    cut: lerp(a.cut, b.cut, dissolve),
+    opacity: a.opacity.map((x, i) => lerp(x, b.opacity[i], dissolve)),
   }
 }
 function primary(index, sites) {

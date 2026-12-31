@@ -16,7 +16,9 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     pointer = 0,
     pending = 0,
     press = null,
-    dragged = false
+    dragged = false,
+    reading = false,
+    generation = 0
   const allowed = () =>
     app() &&
     !(s.module && (s.effect?.manual || $('main.working'))) &&
@@ -105,6 +107,8 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     render()
   }
   function clear(resetPin = false) {
+    generation++
+    pointer = null
     cancelAnimationFrame(pending)
     pending = 0
     if (resetPin) s.pinned = -1
@@ -157,8 +161,38 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     tip.hidden = false
     const w = tip.offsetWidth,
       h = tip.offsetHeight
-    const left = x + w + 32 < innerWidth ? x + 20 : x - w - 20
-    const top = y + h + 28 < innerHeight ? y + 17 : y - h - 17
+    let left = x + w + 32 < innerWidth ? x + 20 : x - w - 20
+    let top = y + h + 28 < innerHeight ? y + 17 : y - h - 17
+    const anchor = labels.querySelector('g[data-layer="' + id + '"] text')
+    if (!s.module && anchor && innerWidth > 1120 && s.explode === 0) {
+      // Attach the explanation to the matching label, leaving the hovered
+      // surface visible and the other labels readable.
+      const box = anchor.getBoundingClientRect()
+      const far = box.left > innerWidth * 0.5
+      const min = $('.left').getBoundingClientRect().right + 10
+      const max = $('.right').getBoundingClientRect().left - w - 10
+      left = clamp(far ? box.left - 9 : box.right - w + 9, min, max)
+      const gaps = [...labels.querySelectorAll('g text')]
+        .filter((el) => el !== anchor)
+        .map((el) => el.getBoundingClientRect())
+      const options = [box.bottom + 8, box.top - h - 8]
+      top =
+        options.find(
+          (t) =>
+            t > 74 &&
+            t + h < innerHeight - 70 &&
+            gaps.every((g) => g.right < left || g.left > left + w || g.bottom < t || g.top > t + h),
+        ) ?? top
+    } else if (s.module) {
+      const card = $('#callout')
+      if (!card.hidden) {
+        const b = card.getBoundingClientRect()
+        if (left < b.right && left + w > b.left && top < b.bottom && top + h > b.top) {
+          if (x > b.left - w - 18 && x > w + 28 && innerWidth > 940) left = x - w - 20
+          else top = Math.min(y - 17, b.top - 9) - h
+        }
+      }
+    }
     tip.style.transform =
       'translate3d(' +
       clamp(left, 9, innerWidth - w - 9) +
@@ -166,9 +200,27 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       clamp(top, 9, innerHeight - h - 9) +
       'px,0)'
   }
-  const hit = (e) => {
+  const hit = (e, defer = false) => {
     const bounds = canvas.getBoundingClientRect()
-    return app().identify(e.clientX - bounds.left, e.clientY - bounds.top)
+    return app().identify(e.clientX - bounds.left, e.clientY - bounds.top, defer)
+  }
+  function useHit(e, id) {
+    preview(id, 'model')
+    if (id >= 0) showTip(e.clientX, e.clientY, id)
+  }
+  async function readPlaying() {
+    if (reading || !pointer || press || !allowed()) return
+    const stamp = generation
+    const point = pointer
+    reading = true
+    try {
+      const id = await hit(point, true)
+      if (stamp !== generation || !pointer || press || !allowed()) return
+      if (pointer === point) useHit(point, id)
+    } finally {
+      reading = false
+      if (stamp === generation && pointer && pointer !== point && !pending) readPlaying()
+    }
   }
   canvas.addEventListener('pointermove', (e) => {
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) dragged = true
@@ -178,15 +230,29 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     pending = requestAnimationFrame(() => {
       pending = 0
       if (!allowed() || press) return
-      const id = hit(pointer)
-      preview(id, 'model')
-      if (id >= 0) showTip(pointer.clientX, pointer.clientY, id)
+      if (!pointer) return
+      if (s.module && $('#lesson').classList.contains('playing')) readPlaying()
+      else useHit(pointer, hit(pointer))
     })
   })
-  canvas.addEventListener('pointerleave', () => {
+  canvas.addEventListener('pointerleave', (e) => {
+    // Touch generates a leave immediately after a tap. Keep the picked
+    // material legible until the next gesture or a change of step.
+    if (e.pointerType === 'touch') return
+    generation++
+    pointer = null
     if (source === 'model') clear()
   })
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'touch' && e.target !== canvas && !tip.hidden) clear()
+    },
+    true,
+  )
   canvas.addEventListener('pointerdown', (e) => {
+    generation++
+    pointer = null
     if (!allowed()) return
     cancelAnimationFrame(pending)
     pending = 0
@@ -232,6 +298,8 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       if (!item || (s.module && !allowed()) || e.pointerType === 'touch') return
       cancelAnimationFrame(pending)
       pending = 0
+      generation++
+      pointer = null
       preview(+item.dataset.layer, from)
       if (s.module && from === 'label') showTip(e.clientX, e.clientY, +item.dataset.layer)
     }
@@ -313,11 +381,11 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     }
     if (source !== 'model' || !pointer || pending || press) return
     const now = performance.now()
-    if (now - lastCheck < 100 && $('#lesson').classList.contains('playing')) return
-    lastCheck = now
-    const id = hit(pointer)
-    if (id !== hovered) preview(id, 'model')
-    if (id >= 0) showTip(pointer.clientX, pointer.clientY, id)
+    if ($('#lesson').classList.contains('playing')) {
+      if (now - lastCheck < 100) return
+      lastCheck = now
+      readPlaying()
+    } else useHit(pointer, hit(pointer))
   }
   return { clear, refresh, mark, afterDraw }
 }

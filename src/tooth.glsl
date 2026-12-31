@@ -4,11 +4,18 @@ in vec2 uv;
 layout(location=0) out vec4 frag;
 layout(location=1) out vec4 surface;
 uniform sampler3D model,bundles;
+uniform highp sampler2D envelope;
+
 uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span,casePlane;
 uniform vec4 plane,alpha,design,archCut;
-uniform float compact,happy,studio,split,unroof;
+uniform float compact,unroof;
+#ifdef ENDODONTICS
+const float happy=0.,studio=1.,split=0.,bounded=1.;
+#else
+uniform float happy,studio,split,bounded;
+#endif
 
 float hash(vec3 p){
   p=fract(p*.1031);
@@ -63,8 +70,7 @@ vec4 tissues(vec4 s){
   return vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
               max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
 }
-vec4 anatomy(vec3 p){
-  vec4 s=scan(p);
+vec4 anatomyFrom(vec3 p,vec4 s){
   float clip=sectionDist(p);
   vec4 d=operate(p,tissues(s),s);
   if(cusp.z>.5 && disease.y>1.){
@@ -76,8 +82,16 @@ vec4 anatomy(vec3 p){
   d.w=max(d.w,clip-(casePlane.x>2.5?0.:unroof*30.));
   return d;
 }
+vec4 anatomy(vec3 p){return anatomyFrom(p,scan(p));}
 vec4 scene(vec3 p){
-  if(split<.0001)return anatomy(p);
+  if(split<.0001){
+    vec4 s=scan(p);
+    if(bounded>.5 && s.x>.032){
+      float shell=max(s.x,sectionDist(p));
+      return vec4(vec3(shell),unroof>.5?s.x:shell);
+    }
+    return anatomyFrom(p,s);
+  }
   return vec4(anatomy(p-offset(0)).x,anatomy(p-offset(1)).y,
               anatomy(p-offset(2)).z,anatomy(p-offset(3)).w);
 }
@@ -147,11 +161,19 @@ vec3 smile(vec3 c,vec3 p){
   c=mix(c,mouth,1.-smoothstep(-.042,.013,bite));
   return c;
 }
-vec3 shade(vec3 p,int id){
-  vec4 s=scan(p);
+vec3 tissueNormal(vec3 p,int id,vec4 s){
+  // On an opaque external surface use the continuous outer field directly.
+  // The illumination does not need a second normal at a material interface.
+  if(id<3 && alpha[id]>=.99 && abs(s.x)<.02 && abs(sectionDist(p))>=.012){
+    vec3 x=vec3(.12,0.,0.), y=x.zxy,z=x.yzx;
+    return normalize(vec3(scan(p+x).x-scan(p-x).x,scan(p+y).x-scan(p-y).x,scan(p+z).x-scan(p-z).x));
+  }
+  return normalAt(p,id);
+}
+vec3 shade(vec3 p,int id,vec3 n,vec4 s){
   bool section=abs(sectionDist(p))<.012&&(id<3||unroof<.5);
-  vec3 n=section&&unroof<.5?plane.xyz:normalAt(p,id);
-  if(!section && id<3 && abs(s.x)<.02) {
+  if(section&&unroof<.5)n=plane.xyz;
+  if(!section && id<3 && alpha[id]<.99 && abs(s.x)<.02) {
     vec3 x=vec3(.12,0.,0.), y=x.zxy,z=x.yzx;
     n=normalize(vec3(scan(p+x).x-scan(p-x).x,scan(p+y).x-scan(p-y).x,scan(p+z).x-scan(p-z).x));
   }
@@ -230,16 +252,31 @@ vec3 shade(vec3 p,int id){
   color=illustrate(color,p,id,key,s,section);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
+// Return the actual interval on the ray. Using the distance to a box as
+// the step size also penalizes rays which run parallel to it and never
+// enter it. That can exhaust the sample budget, leaving long empty lines.
+vec2 interval(vec3 origin,vec3 inv,vec3 extent){
+  vec3 a=(-extent-origin)*inv,b=(extent-origin)*inv;
+  vec3 lo=min(a,b),hi=max(a,b);
+  return vec2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));
+}
 void main(){
   vec3 ro=center+right*((uv.x-.5)*span.x)+up*((uv.y-.5)*span.y)+eye*40.;
   vec3 rd=-eye;
-  vec3 inv=1./(rd+vec3(.0000001));
+  vec3 inv=(2.*step(vec3(0.),rd)-1.)/max(abs(rd),vec3(1e-7));
   vec3 r=vec3(8.25+23.4*split+3.*cusp.z,11.6+(compact>.5?11.:5.)*split,7.15+1.42*cusp.z);
-  vec3 o=ro;
-  vec3 a=(-r-o)*inv,b=(r-o)*inv;
-  vec3 lo=min(a,b),hi=max(a,b);
-  float t=max(max(lo.x,lo.y),lo.z);
-  float end=min(min(hi.x,hi.y),hi.z);
+  vec2 toothRange=interval(ro,inv,r);
+  float t=toothRange.x,end=toothRange.y;
+  vec2 fiberRange=interval(ro-offset(3)+vec3(0.,.96,0.),inv,vec3(6.,7.,5.6));
+  if(bounded>.5){
+    vec4 block=texelFetch(envelope,ivec2(gl_FragCoord.xy)/24,0);
+    vec4 range=40.+(block*255.-128.)*vec4(-.25,.25,-.25,.25);
+    t=max(t,range.x);
+    end=min(end,range.y);
+    fiberRange.x=max(fiberRange.x,range.z);
+    fiberRange.y=min(fiberRange.y,range.w);
+  }
+  bool seeFibers=any(greaterThan(fibers,vec3(.001)))&&fiberRange.x<=fiberRange.y;
   gl_FragDepth=1.;
   vec4 acc=vec4(0.);
   surface=vec4(0.);
@@ -253,13 +290,11 @@ void main(){
     d=mix(vec4(100.),d,greaterThan(visible,vec4(.001)));
     float stepDist=min(min(d.x,d.y),min(d.z,d.w));
     vec3 tubes=vec3(100.);
-    if(any(greaterThan(vessels,vec3(.001)))){
-      vec3 q=local(p-offset(3));
-      float bound=max(abs(q.x)-6.,max(abs(q.z)-5.6,abs(q.y+.96)-7.0));
-      if(bound<.01){
+    if(seeFibers&&t<=fiberRange.y&&any(greaterThan(vessels,vec3(.001)))){
+      if(t>=fiberRange.x-.005){
         tubes=mix(vec3(100.),bundle(p-offset(3)),greaterThan(vessels,vec3(.001)));
         stepDist=min(stepDist,min(tubes.x,min(tubes.y,tubes.z)));
-      }else stepDist=min(stepDist,bound);
+      }else stepDist=min(stepDist,fiberRange.x-t);
     }
     if(stepDist<.004){
       int id=d.x==stepDist?0:d.y==stepDist?1:d.z==stepDist?2:3;
@@ -269,23 +304,30 @@ void main(){
       if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
       pick=id;
-      vec3 c=shade(pos,id);
+      vec4 localField=scan(pos);
+      vec3 n=tissueNormal(pos,id,localField);
+      float edge=clamp(1.-abs(dot(n,eye)),0.,1.);
+      vec3 c;
       float opacity=id<4?visible[id]:vessels[id-4];
-      if(id<3&&treatment.z>.5&&opacity<.45){
-        float edge=1.-abs(dot(normalAt(pos,id),eye));
+      // The translucent endodontic guides use their own two-color lighting.
+      // Never run enamel noise/AO and a second set of normals just to discard them.
+      float ghost=treatment.z>.5?1.-smoothstep(.42,.80,alpha.x):0.;
+      if(id<3&&ghost>0.){
         c=mix(vec3(.415,.686,.919),vec3(.14,.372,.699),edge*edge);
-      }
-      if(id==3 && emptyLumen(pos)){
+        if(ghost<1.)c=mix(shade(pos,id,n,localField),c,ghost);
+      }else if(id==3 && emptyLumen(pos)){
         pick=pos.y>=chamberFloor()?PICK_OPENING:PICK_LUMEN;
-        float edge=1.-abs(dot(normalAt(pos,id),eye));
-        opacity=pos.y>=chamberFloor()?.068+.27*edge:.18+.72*edge;
+        opacity=ghost*(pos.y>=chamberFloor()?.068+.27*edge:.18+.72*edge);
         c=mix(vec3(.51,.765,.86),vec3(.1,.31,.54),edge);
-      }
+      }else c=shade(pos,id,n,localField);
       if(id==3 && opacity>.5 && treatment.z<.5 ) {
         // Keep the pulp saturated while letting the smaller vessels read through it.
         c=mix(c,vec3(1.,.19,.21),.28*(1.-smoothstep(0.,.21,disease.z))*(1.-pathology.z));
       }
-      if(opacity<.99 && id!=3) opacity*=.55+.45*pow(1.-abs(dot(normalAt(pos,id),eye)),2.);
+      if(opacity<1.&&id!=3){
+        float weight=treatment.z>.5?smoothstep(.35,1.,opacity):smoothstep(.94,1.,opacity);
+        opacity*=mix(.55+.45*edge*edge,1.,weight);
+      }
       if(id>3 && alpha.w<1. && alpha.w>.5 && acc.a<.99) {
         float passthrough=mix(1.,.46,smoothstep(.0,.45,opacity));
         acc*=passthrough;

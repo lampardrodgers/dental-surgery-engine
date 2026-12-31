@@ -6,9 +6,12 @@ export const centerY = 1.3
 export async function readVolume(name, slices, size = planeBytes) {
   let data
   if (window.embeddedVolumes?.[name]) {
-    const bytes = atob(window.embeddedVolumes[name])
-    data = new Uint8Array(bytes.length)
-    for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i)
+    if (Uint8Array.fromBase64) data = Uint8Array.fromBase64(window.embeddedVolumes[name])
+    else {
+      const bytes = atob(window.embeddedVolumes[name])
+      data = new Uint8Array(bytes.length)
+      for (let i = 0; i < data.length; i++) data[i] = bytes.charCodeAt(i)
+    }
   } else {
     const res = await fetch(new URL('models/' + name + '.bin.gz', document.baseURI))
     if (!res.ok) throw Error('无法载入 ' + name + ' (' + res.status + ')')
@@ -17,18 +20,37 @@ export async function readVolume(name, slices, size = planeBytes) {
   // Some web servers automatically decompress .gz files.
   if (data[0] === 31 && data[1] === 139) {
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
-    data = new Uint8Array(await new Response(stream).arrayBuffer())
+    if (slices === undefined) data = new Uint8Array(await new Response(stream).arrayBuffer())
+    else {
+      // Fill the final storage directly: a second decompressed copy of the
+      // high-resolution model can exceed 110 MiB on a mobile browser.
+      const reader = stream.getReader()
+      const target = new Uint8Array(slices * size)
+      let cursor = 0
+      while (true) {
+        const { value, done } = await reader.read()
+        if (done) break
+        if (cursor + value.length > target.length) {
+          await reader.cancel()
+          throw Error('模型尺寸不匹配，请刷新重试')
+        }
+        target.set(value, cursor)
+        cursor += value.length
+      }
+      data = target.subarray(0, cursor)
+    }
   }
   if (slices !== undefined && data.length !== slices * size)
     throw Error('模型数据不完整，请刷新重试')
   return data
 }
 
-export async function loadVolumes(worn = false, type = 37) {
-  if (!worn && type !== 37) {
+export async function loadVolumes(worn = false, type = 37, compact = false) {
+  if (compact || (!worn && type !== 37)) {
     const tissueBytes = 192 * 150 * 130 * 4
     const vesselBytes = 144 * 128 * 100 * 3
-    const data = await readVolume('tooth-' + type, 1, tissueBytes + vesselBytes)
+    const name = worn ? 'compact-scan' : type === 37 ? 'compact-pearl' : 'tooth-' + type
+    const data = await readVolume(name, 1, tissueBytes + vesselBytes)
     return { full: data.subarray(0, tissueBytes), bundles: data.subarray(tissueBytes), half: true }
   }
   const [data, bundles] = await Promise.all([

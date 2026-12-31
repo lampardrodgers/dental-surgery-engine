@@ -1,3 +1,4 @@
+import { frameClock } from './pacing.js'
 import { advance, newAttempt, progress, treatmentEffect, treatments } from './treatment.js'
 import { anchorsFor } from './instruments.js'
 import { canalNames, rootAngle, sweepAngle } from './sites.js'
@@ -321,8 +322,13 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     updateExercise()
     render()
   }
+  const due = frameClock()
   function animate(t) {
     if (pointer === null || !current()) return
+    if (!due(t)) {
+      animation = requestAnimationFrame(animate)
+      return
+    }
     const elapsed = last ? Math.min(210, t - last) : 0
     last = t
     if (holding && elapsed > 0 && taskValues()[activeSlot] < 1) apply(elapsed / current().ms)
@@ -365,8 +371,25 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
           overlay: s.view !== 'whole',
         }
       : null
-    if (task)
-      $('#workHint').textContent = guided ? task.hint : '正在检查内部结构。点「定位器械」继续操作。'
+    if (task) {
+      const hint = guided ? task.hint : '正在检查内部结构。点「定位器械」继续操作。'
+      if ($('#workHint').textContent !== hint) $('#workHint').textContent = hint
+      return {
+        index: attempt.index,
+        section: attempt.phase + 1,
+        task,
+        slot: activeSlot,
+        n: marks.length,
+        title: task.title,
+        description: task.result,
+        spot: marks.length > 1 ? marks[activeSlot].name : '',
+        action: s.action,
+        effect: s.effect,
+        value: taskValues()[activeSlot],
+        practice: true,
+        point: marks[activeSlot].point,
+      }
+    }
   }
   function position(cam) {
     if (!attempt) return
@@ -381,7 +404,8 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     const bounds = spots.getBoundingClientRect()
     const leftLimit =
       innerWidth > 940 ? Math.max(36, coach.getBoundingClientRect().right - bounds.left + 50) : 34
-    const rightLimit = w - (innerWidth > 940 ? 104 : 35)
+    const rightLimit = w - Math.max(s.framePadding?.[1] || 0, innerWidth > 940 ? 104 : 35)
+    const bottomLimit = Math.max(70, h - (s.framePadding?.[3] || 0) - 43)
     centers = marks.map(({ el, line, dot, path }, i) => {
       const [x, y] = actual[i]
       let u = x,
@@ -413,7 +437,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
         b = y + 49
       }
       u = clamp(u, leftLimit, rightLimit)
-      b = clamp(b, 38, h - 36)
+      b = clamp(b, 30, bottomLimit)
       el.style.left = u + 'px'
       el.style.top = b + 'px'
       el.hidden = x < 0 || x > w || y < 0 || y > h

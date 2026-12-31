@@ -75,7 +75,8 @@ export function measureSites(data, code) {
   const nx = Math.round(15 / pitch),
     nz = Math.round(13 / pitch)
   let roof = 0,
-    top = 0
+    top = 0,
+    highest = main.point
   for (let k = 0; k < Math.ceil((10.9 - Math.max(6.9, d.roof - 1)) / pitch); k++) {
     const y = 10.9 - (k + 0.5) * pitch
     if (y + 1 < roof) break
@@ -83,7 +84,12 @@ export function measureSites(data, code) {
       const x = ((i + 0.5) * pitch - 7.5) * d.sign
       for (let j = 0, ptr = (k * nx + i) * nz * 4; j < nz; j++, ptr += 4) {
         if (data[ptr] >= 128) continue
-        roof = Math.max(roof, y + 0.082 * x + 0.05 * (6.5 - (j + 0.5) * pitch))
+        const z = 6.5 - (j + 0.5) * pitch
+        const height = y + 0.082 * x + 0.05 * z
+        if (height > roof) {
+          roof = height
+          highest = [x, y, z]
+        }
         top = Math.max(top, y)
       }
     }
@@ -96,8 +102,26 @@ export function measureSites(data, code) {
     while (r > 0 && sample([normal[0] * r, y, normal[2] * r]) < 0) r -= pitch * 0.6
     return { point: [normal[0] * r, y, normal[2] * r], normal }
   }
+  function frontAt(x, y) {
+    for (let z = 6.5; z > 0; z -= pitch) if (sample([x, y, z]) >= 0) return z
+    return 0
+  }
   const apex = near.at(-1)
-  return { main, side, root, front, apex, paths, profile: d, base, roof, top, surfaceAt }
+  return {
+    main,
+    side,
+    root,
+    front,
+    apex,
+    paths,
+    profile: d,
+    base,
+    roof,
+    top,
+    highest,
+    surfaceAt,
+    frontAt,
+  }
 }
 
 // Make the critical geometry available to both the renderer and the guide.

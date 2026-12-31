@@ -110,3 +110,21 @@ test('Sessions round-trip continuous time and migrate active steps separately fr
   data.attempt.phase = 0
   assert.throws(() => readSession(JSON.stringify(data)))
 })
+
+test('Root instruments move through the exchange without advancing treatment during entry or withdrawal', () => {
+  const line = track('procedure', 1, 3)
+  for (let k = 2; k < 6; k++) {
+    const duration = line.intervals[k]
+    const a = demoFrame(1, k, 3, duration - 415),
+      b = demoFrame(1, k, 3, duration - 145)
+    assert.ok(a.action.withdraw < b.action.withdraw && b.action.withdraw < 1)
+    assert.deepEqual(a.effect, b.effect)
+    const c = demoFrame(1, k + 1, 3, 145),
+      d = demoFrame(1, k + 1, 3, 415)
+    assert.ok(c.action.approach > 0 && c.action.approach < d.action.approach)
+    assert.deepEqual(b.effect, c.effect)
+    assert.deepEqual(c.effect, d.effect)
+    assert.equal(a.action.down, false)
+    assert.equal(d.action.down, false)
+  }
+})

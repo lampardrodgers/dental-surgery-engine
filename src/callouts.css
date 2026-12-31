@@ -1,0 +1,179 @@
+/* A colour and shape change is confined to the selected tissue. */
+#list .row button:focus-visible {
+  outline: 2px solid #eea24b;
+  outline-offset: -2px;
+}
+#list:has(.inspecting) .row:not(.inspecting) button:focus-visible {
+  outline-color: transparent;
+}
+#list .row.selected:not(.inspecting) {
+  background: #fff8ec;
+}
+#viewport {
+  --signal: #e07a33;
+  --signal-text: #a14313;
+  --tint: #fff2df;
+}
+#viewport:has(#callout[data-mode='procedure']) {
+  --signal: #099c89;
+  --signal-text: #047367;
+  --tint: #e2f9f3;
+}
+#trace {
+  color: var(--signal);
+  overflow: visible;
+  z-index: 1;
+}
+#leader {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  fill: none;
+}
+#activeRoute {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-dasharray: 3 5;
+  fill: none;
+  opacity: 0.84;
+}
+#targetMark circle {
+  stroke: currentColor;
+  stroke-width: 2;
+  fill: none;
+}
+#targetMark .glint {
+  stroke: #fffdf3;
+  stroke-width: 5;
+  stroke-opacity: 0.82;
+}
+#callout {
+  --below: 0;
+  --note-band: 114px;
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: clamp(210px, 18.8vw, 290px);
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid #dce7f4;
+  border-radius: 20px;
+  box-shadow:
+    0 8px 32px #254a7312,
+    0 2px 6px #31527208;
+  color: #273e60;
+  padding: 15px 17px 16px;
+  z-index: 2;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+#callout .eyebrow,
+#noteContext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--signal-text);
+  line-height: 1.4;
+  font-size: 12px;
+  font-weight: 650;
+}
+#noteContext::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 0 4px var(--tint);
+  margin-left: 3px;
+}
+#noteCount {
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 12px;
+  padding: 2px 7px;
+}
+#noteTitle {
+  display: block;
+  font-size: clamp(17px, 1.32vw, 21px);
+  line-height: 1.36;
+  margin-top: 9px;
+}
+#noteCopy {
+  font-size: clamp(14px, 1vw, 16px);
+  color: #425a78;
+  line-height: 1.68;
+  margin: 6px 0 0;
+  text-wrap: pretty;
+}
+#noteKit {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  align-items: baseline;
+  margin-top: 11px;
+  border-top: 1px solid #e5eef4;
+  padding-top: 10px;
+  color: var(--signal-text);
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.58;
+}
+#callout.tracking {
+  border-color: #eda854;
+}
+#callout.tracking #noteTitle {
+  color: #994512;
+}
+main:has(#calloutToggle:not([hidden])) #face,
+main:has(#callout:not([hidden]))
+  :is(#mini, #lesson #description, #coach .workKit, #coach .workWhy) {
+  display: none;
+}
+main:has(#callout:not([hidden])) #lesson.timeline .line {
+  margin-bottom: 10px;
+}
+#calloutToggle[aria-pressed='true'] {
+  color: #087b6c;
+  background: #e6fbf6;
+  border-color: #bceadf;
+}
+@media (max-width: 1150px) {
+  #callout {
+    padding: 12px 14px;
+  }
+  #noteTitle {
+    font-size: 16px;
+    margin-top: 6px;
+  }
+  #noteCopy {
+    font-size: 13px;
+    line-height: 1.55;
+    margin-top: 4px;
+  }
+  #noteKit {
+    font-size: 12px;
+    margin-top: 7px;
+    padding-top: 7px;
+  }
+}
+
+#noteKit span {
+  font-size: 12px;
+  color: #627994;
+}
+#noteKit b {
+  font-weight: 600;
+}
+#noteKit b:first-of-type {
+  color: #385372;
+}
+
+main.working #guide,
+main.working #spots {
+  z-index: 2;
+}
+main.working #callout {
+  z-index: 3;
+}
+main.working .right {
+  z-index: 3;
+}

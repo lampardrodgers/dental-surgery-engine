@@ -1,3 +1,5 @@
+import { frameClock } from './pacing.js'
+import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
 import { featureByName } from './features.js'
 import { annotations } from './annotations.js'
@@ -30,6 +32,8 @@ import {
   RotateCcw,
   Orbit,
   Maximize,
+  Ellipsis,
+  MessageSquareText,
   MousePointer2,
   Mouse,
   Move,
@@ -64,6 +68,8 @@ const icons = {
   RotateCcw,
   Orbit,
   Maximize,
+  Ellipsis,
+  MessageSquareText,
   MousePointer2,
   Mouse,
   Move,
@@ -109,6 +115,7 @@ const modes = [
   ['explode', '拆解', 'Boxes'],
 ]
 let app,
+  gestureZoom,
   frame,
   timer,
   cam,
@@ -204,14 +211,18 @@ function updateLabels(refine = false) {
   }
   if (s.tags && s.module && s.view !== 'explode') {
     const items = annotations(s, app.sites)
-    const compact = w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
+    const note = player.noteFrame
+    const compact =
+      note?.bottom || w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
     const anchored = !compact && items.every((item) => item.point)
     if (anchored) {
-      const right = Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
+      const right = note
+        ? note.x + 30
+        : Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
       const points = items
         .map((item) => ({ ...item, xy: cam.project(item.point) }))
         .sort((a, b) => a.xy[1] - b.xy[1])
-      let last = 28
+      let last = note ? note.tagRow - 35 : 28
       for (const [
         i,
         {
@@ -225,15 +236,17 @@ function updateLabels(refine = false) {
         last = row
       }
     } else {
-      const row = h < 390 || w < 620
+      const row = note ? note.bottom : h < 390 || w < 620
       for (const [i, { name, tone }] of items.entries()) {
         const x = row
           ? w * 0.5 +
             (i - (items.length - 1) / 2) * Math.min(96, w / items.length) -
             name.length * 5 -
             6
-          : w - 166
-        const y = row ? h - 17 : 60 + i * 30
+          : note
+            ? note.x + 18
+            : w - 166
+        const y = note ? note.tagRow + (row ? 0 : i * 30) : row ? h - 17 : 60 + i * 30
         text +=
           '<rect x="' +
           (x - 9) +
@@ -413,14 +426,16 @@ function updateLabels(refine = false) {
 function draw() {
   frame = 0
   if (!app) return
-  player.prepare()
-  practice.prepare()
+  const exercise = practice.prepare()
+  player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s)
+  gestureZoom = s.zoom
   inspection.afterDraw()
   practice.position(cam)
   player.position(cam)
-  viewport.style.setProperty('--u', cam.unit + 'px')
+  if (viewport.style.getPropertyValue('--u') !== cam.unit + 'px')
+    viewport.style.setProperty('--u', cam.unit + 'px')
   $('#sparkles').hidden = !(
     !s.module &&
     (s.reveal < 0 || s.reveal === 0 || s.reveal === 2) &&
@@ -432,7 +447,11 @@ function draw() {
     s.opacity[0] > 0.6 &&
     s.solo < 0
   )
-  $('#floor').hidden = s.zoom > 1.3 || s.explode > 0 || Math.abs(s.pan[0]) + Math.abs(s.pan[1]) > 1
+  $('#floor').hidden =
+    !!player.noteFrame ||
+    s.zoom > 1.3 ||
+    s.explode > 0 ||
+    Math.abs(s.pan[0]) + Math.abs(s.pan[1]) > 1
   updateLabels()
 }
 function render() {
@@ -627,11 +646,13 @@ model.onchange = async () => {
 click('#atlasClose', () => $('#atlas').close())
 click('#archOpen', async () => {
   if (busy || !app) return
+  stop()
   $('#archOpen').disabled = true
   try {
     atlas ??= await createAtlas((code, mode) => {
       $('#atlas').close()
       $('.left').classList.remove('expanded')
+      if (s.module) enterModule('')
       loadTooth(modelKey({ tooth: code }), mode)
     })
     atlas(s.tooth)
@@ -663,7 +684,7 @@ click('#reset', () => {
   on('#orbit', false)
   render()
 })
-click('#drawer', () => $('.left').classList.toggle('expanded'))
+const mobile = mobileControls(render)
 click('#full', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
@@ -672,9 +693,14 @@ click('#full', async () => {
     toast('请使用浏览器的全屏模式')
   }
 })
+const spinDue = frameClock()
 let last = 0
 function spin(t) {
   if (!s.rotate) return
+  if (!spinDue(t)) {
+    requestAnimationFrame(spin)
+    return
+  }
   s.yaw += Math.min(50, t - last) * 0.00041
   last = t
   render()
@@ -685,7 +711,10 @@ click('#orbit', () => {
   inspection.clear()
   s.rotate = !s.rotate
   on('#orbit', s.rotate)
-  if (s.rotate) requestAnimationFrame(spin)
+  if (s.rotate) {
+    last = performance.now()
+    requestAnimationFrame(spin)
+  }
 })
 function zoom(k) {
   player.manualCamera()
@@ -706,8 +735,6 @@ const gap = () => {
   return Math.hypot(a.x - b.x, a.y - b.y)
 }
 canvas.onpointerdown = (e) => {
-  player.manualCamera()
-  $('.left').classList.remove('expanded')
   s.rotate = false
   on('#orbit', false)
   canvas.setPointerCapture(e.pointerId)
@@ -727,15 +754,31 @@ canvas.onpointermove = (e) => {
   }
   const prev = pointers.get(e.pointerId)
   if (!prev || !cam) return
+  if (e.x === prev.x && e.y === prev.y) return
+  player.manualCamera()
   const pinch = pointers.size === 2
   const dist = pinch ? gap() : 0
   pointers.set(e.pointerId, e)
   const dx = e.x - prev.x,
     dy = e.y - prev.y
-  if (pinch && dist > 0) zoom(gap() / dist)
-  if (pinch || e.buttons !== 1 || e.shiftKey) {
-    s.pan[0] += dx / cam.unit / (pinch ? 2 : 1)
-    s.pan[1] += dy / cam.unit / (pinch ? 2 : 1)
+  if (pinch && dist > 0) {
+    // Preserve the point between both fingers when zooming off centre.
+    const [a, b] = pointers.values()
+    const rect = canvas.getBoundingClientRect()
+    const oldX = (a.x + b.x - dx) * 0.5 - rect.left,
+      oldY = (a.y + b.y - dy) * 0.5 - rect.top
+    const [left, right, top, bottom] = s.framePadding || [0, 0, 0, 0]
+    const lastZoom = s.zoom
+    zoom(gap() / dist)
+    const scale = s.zoom / lastZoom
+    const unit = (cam.unit * lastZoom) / (gestureZoom || lastZoom)
+    s.pan[0] -= ((oldX - (rect.width + left - right) * 0.5) * (1 - 1 / scale)) / unit
+    s.pan[1] -= ((oldY - (rect.height + top - bottom) * 0.5) * (1 - 1 / scale)) / unit
+    s.pan[0] += dx / (2 * unit * scale)
+    s.pan[1] += dy / (2 * unit * scale)
+  } else if (e.buttons !== 1 || e.shiftKey) {
+    s.pan[0] += dx / cam.unit
+    s.pan[1] += dy / cam.unit
   } else {
     s.yaw -= dx * 0.008
     s.pitch = clamp(s.pitch + dy * 0.008, -1.57, 1.57)
@@ -779,7 +822,7 @@ const practice = createPractice({
   exit: (index, n) => {
     changeCase(index)
     stage(n)
-    if (innerWidth <= 940) $('.left').classList.add('expanded')
+    mobile.refresh()
   },
 })
 const dialog = $('dialog')
@@ -793,11 +836,26 @@ click('#close', () => dialog.close())
 dialog.onclick = (e) => {
   if (e.target === dialog) dialog.close()
 }
-click('#about', () =>
+click('#about', () => {
+  const touch = document.documentElement.classList.contains('handheld')
+  const controls = touch
+    ? '<p>在顶部选牙号或打开牙弓。单指拖动旋转，双指可同时缩放和平移。轻点组织固定高亮，再点一次或点空白处解除。</p>' +
+      '<p>竖屏从底部上滑展开图层，或轻点「步骤」查看全部病例、操作进度和对比。横屏在侧栏选择。点右上角「…」可进入诊所、保存图片或导出模型。</p>'
+    : '<p>在左上角打开全口牙弓或直接选牙。拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏支持双指缩放和平移。</p>' +
+      '<p>指向牙齿、标注或组织行查看位置。单击固定高亮，再点一次、点空白处或按 Esc 解除。点「诊所」可环视房间、开关检查灯或切换白底。</p>'
   modal(
-    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。将鼠标移到牙齿、标注或图层上查看组织，单击或轻触可固定高亮。再点一次、点空白处或按 Esc 解除。</p><p>进入「病变演示」可连续观察病变。拖动进度条查看任意时刻，点数字跳至关键位置。空格控制播放和暂停，进度条聚焦时用方向键微调，按住 Shift 可加大步长。</p><p>「手术演示」列出器械、材料和处理对象。播放时镜头自动跟随，转动或移动模型会接管镜头，点「跟随」可恢复。演示的速度、色彩和流程经过简化，不用于诊疗。</p><p>龋齿修复和根管治疗可随时点「动手练习」接着操作。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
-  ),
-)
+    '<h2>探索全口恒牙</h2>' +
+      controls +
+      '<p>选择图层名称调节透明度，点瞄准图标单独查看。解剖视图沿根管开窗，剖切视图可查看平面截面。</p>' +
+      '<p>拖动演示进度条查看任意时刻，点节点跳至对应步骤。橙色圆环指向病变，青绿色圆环跟随治疗位置。点对话框按钮可收起说明，标签按钮可切换组织和材料标注。</p>' +
+      '<p>手动旋转、平移或缩放可接管镜头。点进度条旁的准星恢复跟随。龋齿修复和根管治疗可中途进入练习，按住编号或光点操作，松手暂停。点「定位器械」回到操作视角。「导出模型」可保存进度。</p>' +
+      (touch
+        ? ''
+        : '<p>键盘可用空格控制播放，聚焦进度条后用方向键微调，按住 Shift 加大步长。练习中按 Tab 选点，按 Enter 分次推进。</p>') +
+      '<p>16 种原创牙型与镜像覆盖 32 个恒牙牙位，单牙统一牙冠朝上。比例和颜色经过艺术处理，智齿等存在多种变异。为便于观察，演示简化了速度与流程，仅供教学，不用于诊疗。</p>' +
+      '<p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+  )
+})
 click('#download', () => {
   modal(
     '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录牙位、视角、图层、时间轴位置、练习进度和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
@@ -947,6 +1005,7 @@ function changeCase(n) {
   $('#lesson')
     .querySelectorAll('[data-case]')
     .forEach((b) => (b.onclick = () => changeCase(Number(b.dataset.case))))
+  mobile.refresh(true)
   if (manual) {
     click('#dragBur', () => {
       dragBur = !dragBur
@@ -956,6 +1015,7 @@ function changeCase(n) {
         ? '按住牙体拖动牙钻，抬起后可整笔撤销。关闭工具后可旋转观察。'
         : course.stages[0][1]
       $('#mini').textContent = dragBur ? '按住牙体拖动牙钻' : '点击牙体去除 · 拖动旋转'
+      render()
     })
     const radius = $('#radius')
     const update = () => {
@@ -965,6 +1025,7 @@ function changeCase(n) {
     radius.oninput = () => {
       brushRadius = radius.value / 10
       update()
+      render()
     }
     click('#undo', () => {
       app.cuts.undo()
@@ -1030,10 +1091,9 @@ async function enterModule(mod) {
   $('#modules')
     .querySelectorAll('button')
     .forEach((b) => b.classList.toggle('active', b.dataset.module === mod))
-  if (mod) {
-    changeCase(0)
-    if (innerWidth <= 940) $('.left').classList.add('expanded')
-  } else switchView(s.worn ? 'anatomy' : 'whole')
+  if (mod) changeCase(0)
+  else switchView(s.worn ? 'anatomy' : 'whole')
+  mobile.refresh()
 }
 click('#modules', (e) => {
   const b = e.target.closest('button')
@@ -1084,6 +1144,7 @@ function applyBur(e) {
   strokeStatus()
 }
 canvas.addEventListener('lostpointercapture', (e) => {
+  pointers.delete(e.pointerId)
   if (stroke?.id === e.pointerId) endBrush()
 })
 canvas.addEventListener('pointerdown', (e) => {
