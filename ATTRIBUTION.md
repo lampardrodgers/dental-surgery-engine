@@ -23,3 +23,9 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 - [美国牙髓病协会 · 根管治疗](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/) 提供牙髓、根管清理与充填的基础说明。
 
 教学场景不含个体影像或病历。病变、去除和充填由几何函数生成，步骤为概念摘要。材料配色、病损深度和组织边界均为视觉示意。
+
+## 原创恒牙系列与全口模型
+
+32 个牙位来自 16 个独立的示意设计及其左右镜像，编号遵循 [FDI 双位数牙位图](https://adpa.com.au/common/Uploaded%20files/ADPA%20Files/CPD%40Home/Webinars/CPD%40HOME%20-%20Record%20Keeping%202022.pdf#page=23)。每一对共用基础形态，左右方向按牙位调整。全口展示按弧线近似排布，牙龈为示意。未模拟真实牙槽窝、牙周膜、咬合接触或颞下颌关节运动。牙根、牙尖、根管与髓角数量均描述画面中的具体例子，非所有成年人的固定解剖。上颌第三磨牙示例为融合根，下颌第三磨牙示例为弯曲双根，均按萌出状态展示。
+
+主要参考 [NCBI Bookshelf 的恒牙解剖概述](https://www.ncbi.nlm.nih.gov/books/NBK570590/)、[前磨牙根和根管变异研究](https://pubmed.ncbi.nlm.nih.gov/38835024/) 和[恒牙根管形态研究](https://pubmed.ncbi.nlm.nih.gov/27883205/)。未从这些资料提取图片或网格。单牙的造型、颜色和尺寸经过简化，牙冠统一朝上。内部组织均为教学表达，未依据患者影像逐个重建。

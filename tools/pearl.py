@@ -105,14 +105,14 @@ if __name__ == "__main__":
     )
 
 
-def decoration(scene, surface):
+def decoration(scene, surface, scale=1.0, eye_height=4.61, detail=20):
     """Separate curved decals on the enamel. The anatomical solids are untouched."""
     import trimesh
     from scipy.ndimage import map_coordinates
 
     def patch(name, cx, cy, rx, ry, color, depth, kind="ellipse"):
         theta = np.linspace(0, 2 * np.pi, 64, endpoint=False)
-        rings = np.linspace(0.05, 1, 20)[:, None]
+        rings = np.linspace(0.05, 1, detail)[:, None]
         x = rx * rings * np.cos(theta)
         y = ry * rings * np.sin(theta)
         if kind == "smile":
@@ -125,14 +125,22 @@ def decoration(scene, surface):
             )
         x = x.ravel() + cx
         y = y.ravel() + cy
-        lo = np.full_like(x, 2.0)
-        hi = np.full_like(x, 6.1)
+        x *= scale
+        y = (y - 4.61) * scale + eye_height
+        lo = np.full_like(x, 0.3)
+        hi = np.full_like(x, 6.45)
+        resolution = surface.shape[0] / 19.2
         for _ in range(15):
             z = (lo + hi) / 2
-            index = [217.5 - 20 * y, 149.5 + 20 * x, 129.5 - 20 * z]
+            index = [
+                (10.9 - y) * resolution - 0.5,
+                (7.5 + x) * resolution - 0.5,
+                (6.5 - z) * resolution - 0.5,
+            ]
             mask = map_coordinates(surface, index, order=1) < 0
             lo = np.where(mask, z, lo)
             hi = np.where(mask, hi, z)
+        assert lo.min() > 0.31, name
         verts = np.column_stack((x, y, lo + depth))
         faces = []
         for i in range(len(x) - 64):

@@ -6,6 +6,7 @@
     <title>牙齿实验室 · Dental Studio</title>
     <link rel="icon" href="./logo.svg" />
     <link rel="stylesheet" href="./src/style.css" />
+    <link rel="stylesheet" href="./src/arch.css" />
   </head>
   <body>
     <header>
@@ -23,7 +24,7 @@
     <main>
       <div id="viewport">
         <div id="floor"></div>
-        <canvas aria-label="交互式磨牙模型，拖动旋转，滚轮缩放" tabindex="0"></canvas>
+        <canvas aria-label="交互式恒牙模型，拖动旋转，滚轮缩放" tabindex="0"></canvas>
         <svg id="labels" aria-hidden="true"></svg>
         <div id="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div id="loading">
@@ -46,11 +47,12 @@
       </div>
       <div class="left">
         <div class="model panel">
-          <span class="dot"></span
-          ><select aria-label="选择牙齿模型" id="model">
-            <option value="pearl">双根恒磨牙</option>
-            <option value="scan">三根磨牙标本</option></select
-          ><span data-icon="ChevronDown"></span>
+          <div class="currentTooth">
+            <span class="dot"></span>
+            <select aria-label="选择牙齿模型" id="model"></select>
+            <span data-icon="ChevronDown"></span>
+          </div>
+          <button id="archOpen" data-icon="Scan" disabled>全口牙弓<span>32 牙位</span></button>
         </div>
         <section id="layers" class="panel">
           <div class="head">
@@ -88,6 +90,55 @@
     <dialog>
       <button id="close" data-icon="X" title="关闭"></button>
       <article></article>
+    </dialog>
+    <dialog id="atlas" aria-labelledby="archTitle">
+      <div class="atlasHead">
+        <h2 id="archTitle">全口恒牙 <small>32 牙位</small></h2>
+        <button id="atlasClose" data-icon="X" title="关闭牙弓"></button>
+      </div>
+      <div class="atlasBody">
+        <section id="mouth">
+          <div id="archToolbar">
+            <div>
+              <button data-arch="both">双颌</button><button data-arch="upper">上颌</button
+              ><button data-arch="lower">下颌</button>
+            </div>
+            <div>
+              <button id="gum" aria-pressed="true">牙龈</button
+              ><button id="ids" aria-pressed="true">编号</button
+              ><button id="archReset" title="复位牙弓" data-icon="RotateCcw"></button>
+            </div>
+          </div>
+          <div id="archView">
+            <canvas id="dentition" aria-label="选择恒牙，拖动牙弓可旋转"></canvas>
+            <div id="numbers"></div>
+          </div>
+          <div id="archBottom">
+            <label id="jawRange"
+              >开合<input type="range" id="jawAngle" min="0" max="90" value="40"
+            /></label>
+            <span>点选牙齿 · 拖动旋转 · 缩放查看</span>
+          </div>
+        </section>
+        <section id="archInfo">
+          <div id="chart">
+            <div class="chartTitle">
+              <strong>患者右侧</strong><span>FDI 牙位</span><strong>患者左侧</strong>
+            </div>
+            <div id="dentalChart"></div>
+          </div>
+          <div id="selectedTooth">
+            <h3><span id="toothID"></span><span id="toothName"></span></h3>
+            <div id="toothSpec"></div>
+            <p id="toothDetail"></p>
+            <small id="toothNote"></small>
+          </div>
+          <div class="confirmTooth">
+            <button id="goAnatomy" data-icon="Slice">看解剖</button>
+            <button id="goTooth" class="primary" data-icon="Box">查看这颗牙</button>
+          </div>
+        </section>
+      </div>
     </dialog>
     <script type="module" src="./src/main.js"></script>
   </body>

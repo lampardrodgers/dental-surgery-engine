@@ -1,3 +1,4 @@
+import { fdiCodes } from './dentition.js'
 import { initial } from './state.js'
 import { lessons } from './cases.js'
 
@@ -14,6 +15,7 @@ const keys = [
   'tags',
   'face',
   'worn',
+  'tooth',
   'selected',
 ]
 export function saveSession(state, caseIndex, step, brushRadius, edits) {
@@ -44,6 +46,8 @@ export function readSession(text) {
   const { module, caseIndex, step, edits, brushRadius } = raw
   check(['', 'procedure', 'disease'].includes(module))
   const s = raw.controls
+  if (s.tooth === undefined) s.tooth = 37
+  check(fdiCodes.includes(s.tooth))
   if (module) {
     check(
       !s.worn &&

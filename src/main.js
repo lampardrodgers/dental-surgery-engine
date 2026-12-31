@@ -1,3 +1,5 @@
+import { createAtlas } from './arch.js'
+import { fdiCodes, info, glbUrl, modelKey, quadrants, landmarks } from './dentition.js'
 import { clinic } from './clinic.js'
 import { saveSession, readSession } from './session.js'
 import { lessons, effectAt } from './cases.js'
@@ -6,6 +8,7 @@ import { layers, orientation, view, initial, clamp, setSolo } from './state.js'
 import {
   createElement,
   Info,
+  Scan,
   Hospital,
   Lightbulb,
   ImageOff,
@@ -38,6 +41,7 @@ import {
 } from 'lucide'
 const icons = {
   Info,
+  Scan,
   Hospital,
   Lightbulb,
   ImageOff,
@@ -75,6 +79,20 @@ const on = (selector, v) => $(selector).setAttribute('aria-pressed', String(v))
 const canvas = $('#viewport canvas'),
   viewport = $('#viewport'),
   s = initial()
+const model = $('#model')
+for (const [zone, label] of quadrants.entries()) {
+  if (!zone) continue
+  const heading = document.createElement('optgroup')
+  heading.label = label + '颌'
+  for (const code of fdiCodes.filter((n) => Math.floor(n / 10) === zone)) {
+    const tooth = info(code)
+    const option = new Option(code + '  ' + tooth.name, modelKey({ tooth: code }))
+    heading.append(option)
+  }
+  model.append(heading)
+}
+model.append(new Option('三根磨牙标本', 'scan'))
+model.value = 'pearl'
 const modes = [
   ['whole', '外观', 'Box'],
   ['anatomy', '解剖', 'Slice'],
@@ -132,6 +150,7 @@ function toast(text) {
   clearTimeout(timer)
   timer = setTimeout(() => $('#toast').classList.remove('show'), 2100)
 }
+let tagCache = {}
 function updateLabels() {
   let text = ''
   const w = canvas.clientWidth,
@@ -235,10 +254,21 @@ function updateLabels() {
       (s.open || s.cut > 12) &&
       s.normal[2] === 1
     ) {
-      for (const [i, pos, y] of pts) {
+      const key = s.tooth + '-' + outer
+      const endpoints =
+        s.tooth === 37 ? pts : (tagCache[key] ??= landmarks(app.data, s.tooth, outer))
+      for (const [i, pos, y] of endpoints) {
         const [x0, y0] = cam.project(pos)
         if (s.opacity[i] > 0.01)
-          label(x0, y0, layers[i][0], layers[i][1], 1, w * 0.5 + cam.unit * 7.45 + 37 - x0, y)
+          label(
+            x0,
+            y0,
+            layers[i][0],
+            layers[i][1],
+            1,
+            Math.min(w - 95, w * 0.5 + cam.unit * (info(s.tooth).radii[0] + 0.5) + 32) - x0,
+            y,
+          )
       }
     } else if (s.view !== 'explode') {
       const names = layers.filter((_, i) => s.opacity[i] > 0)
@@ -461,6 +491,8 @@ function switchView(name) {
     s.yaw = -0.31
     s.pitch = 0.24
   }
+  if (!s.worn && info(s.tooth).type === 14 && name === 'whole') s.yaw = -0.52 * info(s.tooth).sign
+  if (!s.worn && info(s.tooth).type === 16 && name === 'whole') s.yaw = -0.36 * info(s.tooth).sign
   s.tags = !s.module && (name === 'explode' || name === 'anatomy')
   s.rotate = false
   sync()
@@ -475,25 +507,51 @@ click('#views', (e) => {
     switchView(mode)
   }
 })
-$('#model').onchange = async (e) => {
-  const worn = e.target.value === 'scan'
-  if (!app || busy) return
+let atlas
+async function loadTooth(key, mode) {
+  const worn = key === 'scan'
+  const code = worn || key === 'pearl' ? 37 : Number(key)
+  if (!app || busy) return false
   busy = true
-  e.target.disabled = true
+  model.disabled = $('#archOpen').disabled = true
   $('#loading').hidden = false
   try {
-    await app.swap(worn)
+    await app.swap(worn, code)
     s.worn = worn
-    switchView(worn ? 'anatomy' : 'whole')
-  } catch (err) {
-    toast(err.message)
-    e.target.value = s.worn ? 'scan' : 'pearl'
+    s.tooth = code
+    model.value = modelKey(s)
+    switchView(mode || (worn ? 'anatomy' : 'whole'))
+    return true
+  } catch (error) {
+    toast(error.message)
+    model.value = modelKey(s)
+    return false
   } finally {
     busy = false
-    e.target.disabled = false
+    model.disabled = !!s.module
+    $('#archOpen').disabled = false
     $('#loading').hidden = true
   }
 }
+model.onchange = () => loadTooth(model.value)
+click('#atlasClose', () => $('#atlas').close())
+click('#archOpen', async () => {
+  if (busy || !app) return
+  $('#archOpen').disabled = true
+  try {
+    atlas ??= await createAtlas((code, mode) => {
+      $('#atlas').close()
+      $('.left').classList.remove('expanded')
+      loadTooth(modelKey({ tooth: code }), mode)
+    })
+    atlas(s.tooth)
+  } catch (err) {
+    toast(err.message)
+    console.error(err)
+  } finally {
+    $('#archOpen').disabled = false
+  }
+})
 click('#face', () => {
   s.face = !s.face
   on('#face', s.face)
@@ -599,14 +657,25 @@ dialog.onclick = (e) => {
 }
 click('#about', () =>
   modal(
-    '<h2>探索一颗磨牙</h2><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>双根恒磨牙是原创的三根管教学模型，比例和颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>双根恒磨牙是原创的三根管教学模型，比例和颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   ),
 )
 click('#download', () => {
   modal(
     '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录当前视角、图层、步骤和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
+      (!s.worn && s.tooth !== 37
+        ? '<a download href="' +
+          glbUrl(s.tooth) +
+          '">' +
+          svg('Download') +
+          s.tooth +
+          ' ' +
+          info(s.tooth).name +
+          ' · 当前牙位</a>'
+        : '') +
       [
-        ['pearl', '双根恒磨牙 · 含独立笑脸'],
+        ['arches', '全口牙弓 · 32 颗外形与牙龈'],
+        ['pearl', '37 左下第二磨牙 · 含独立笑脸'],
         ['cutaway', '彩色解剖剖面'],
         ['scan', '三根磨牙标本'],
       ]
@@ -637,10 +706,8 @@ click('#download', () => {
       const session = readSession(await file.text())
       const { state, module, edits } = session
       stop()
-      if (state.worn !== s.worn) {
-        $('#model').value = state.worn ? 'scan' : 'pearl'
-        await $('#model').onchange({ target: $('#model') })
-        if (s.worn !== state.worn) throw Error('模型载入失败')
+      if (modelKey(state) !== modelKey(s)) {
+        if (!(await loadTooth(modelKey(state)))) throw Error('模型载入失败')
       }
       app.cuts.restore(edits)
       brushRadius = session.brushRadius
@@ -815,11 +882,11 @@ $('#modules').innerHTML = modules
   .join('')
 async function enterModule(mod) {
   if (!app || busy) return
-  if (s.worn && mod) {
+  if ((s.worn || s.tooth !== 37) && mod) {
     $('#model').value = 'pearl'
     await $('#model').onchange({ target: $('#model') })
-    if (s.worn) return
-    toast('演示使用双根恒磨牙')
+    if (s.worn || s.tooth !== 37) return
+    toast('本演示使用 37 左下第二磨牙')
   }
   if (main.classList.contains('tour')) showRoom(false)
   stop()
@@ -881,6 +948,7 @@ sync()
 engine(canvas)
   .then((instance) => {
     app = instance
+    $('#archOpen').disabled = false
     try {
       room = clinic($('#room'))
     } catch (error) {

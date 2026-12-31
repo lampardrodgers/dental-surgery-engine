@@ -39,6 +39,7 @@ export const initial = () => ({
   ...view('whole'),
   ...orientation(),
   worn: false,
+  tooth: 37,
   face: true,
   tags: false,
   selected: 0,

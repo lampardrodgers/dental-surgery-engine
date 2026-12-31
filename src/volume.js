@@ -3,7 +3,7 @@ export const depth = 384
 export const pitch = 0.05
 export const extent = [15, 19.2, 13]
 export const centerY = 1.3
-async function readVolume(name, slices, size = planeBytes) {
+export async function readVolume(name, slices, size = planeBytes) {
   let data
   if (window.embeddedVolumes?.[name]) {
     const bytes = atob(window.embeddedVolumes[name])
@@ -19,11 +19,18 @@ async function readVolume(name, slices, size = planeBytes) {
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))
     data = new Uint8Array(await new Response(stream).arrayBuffer())
   }
-  if (data.length !== slices * size) throw Error('模型数据不完整，请刷新重试')
+  if (slices !== undefined && data.length !== slices * size)
+    throw Error('模型数据不完整，请刷新重试')
   return data
 }
 
-export async function loadVolumes(worn = false) {
+export async function loadVolumes(worn = false, type = 37) {
+  if (!worn && type !== 37) {
+    const tissueBytes = 192 * 150 * 130 * 4
+    const vesselBytes = 144 * 128 * 100 * 3
+    const data = await readVolume('tooth-' + type, 1, tissueBytes + vesselBytes)
+    return { full: data.subarray(0, tissueBytes), bundles: data.subarray(tissueBytes), half: true }
+  }
   const [data, bundles] = await Promise.all([
     readVolume(worn ? 'scan' : 'pearl', worn ? 332 : 384),
     readVolume(worn ? 'bundles' : 'pearl-fibers', 288, 256 * 200 * 3),

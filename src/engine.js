@@ -1,3 +1,4 @@
+import { info } from './dentition.js'
 import {
   WebGLRenderer,
   Data3DTexture,
@@ -104,16 +105,26 @@ export async function engine(canvas) {
   tooth.frustumCulled = false
   tooth.name = 'Tooth · signed tissue volumes'
   scene.add(tooth)
-  async function swap(worn) {
-    volumes = await loadVolumes(worn)
-    for (const [name, bytes] of [
-      ['model', volumes.full],
-      ['bundles', volumes.bundles],
+  let current = 37
+  async function swap(worn, code = 37) {
+    const key = worn ? 'scan' : info(code).type
+    if (current === key) return
+    const next = await loadVolumes(worn, key)
+    for (const [name, bytes, size, format] of [
+      ['model', next.full, [260, 300, depth], RGBAFormat],
+      ['bundles', next.bundles, [200, 256, 288], RGBFormat],
     ]) {
-      const texture = uniforms[name].value
-      texture.image.data = bytes
-      texture.needsUpdate = true
+      const old = uniforms[name].value
+      if (!!volumes.half === !!next.half) {
+        old.image.data = bytes
+        old.needsUpdate = true
+      } else {
+        uniform(name, field(bytes, next.half ? size.map((x) => x / 2) : size, format))
+        old.dispose()
+      }
     }
+    volumes = next
+    current = key
   }
   function render(state, fast = false, dprOverride = 0) {
     const w = canvas.clientWidth,
@@ -140,6 +151,15 @@ export async function engine(canvas) {
       uniforms.edits.value.needsUpdate = true
       revision = cuts.revision
     }
+    const profile = info(state.tooth)
+    uniform(
+      'design',
+      state.worn ? 1 : profile.sign,
+      profile.scale,
+      profile.eye,
+      +(profile.type !== 37 && !state.worn),
+    )
+    uniform('archCut', ...profile.section)
     uniform('studio', +!state.worn)
     uniform('eye', ...c.forward.toArray())
     uniform('right', ...c.right.toArray())

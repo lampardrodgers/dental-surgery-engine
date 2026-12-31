@@ -6,7 +6,7 @@ uniform sampler3D model,bundles;
 uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span;
-uniform vec4 plane,alpha;
+uniform vec4 plane,alpha,design,archCut;
 uniform float compact,happy,studio,split,unroof,quick;
 
 float hash(vec3 p){
@@ -22,9 +22,17 @@ float noise(vec3 p){
     mix(mix(hash(i+z),hash(i+x+z),u.x),mix(hash(i+y+z),hash(i+1.),u.x),u.y),u.z);
 }
 // EFFECTS
-vec3 local(vec3 p){return p;}
+vec3 local(vec3 p){return vec3(p.x*design.x,p.yz);}
 float sectionDist(vec3 p){
   if(unroof<.5)return dot(plane.xyz,p)-plane.w;
+  p=local(p);
+  if(design.w>.5){
+    float t=clamp((2.35-p.y)/9.45,0.,1.);
+    vec2 z=mix(archCut.xz,archCut.yw,t);
+    float h=mix(z.x,z.y,smoothstep(-1.85,1.85,p.x));
+    h*=1.-smoothstep(2.3,5.6,p.y);
+    return (p.z-h+.115-.17*max(0.,p.y-5.)-plane.w)*.79;
+  }
   // Follow the curvature of the two near canals while leaving the back root intact.
   if(studio>.5){
     float w=1.-smoothstep(-2.,1.,p.x);
@@ -99,7 +107,7 @@ float disc(vec2 p,vec2 r){
   return 1.-smoothstep(.965,1.035,d);
 }
 vec3 smile(vec3 c,vec3 p){
-  vec2 q=p.xy-vec2(0.,4.61);
+  vec2 q=(p.xy-vec2(0.,design.z))/design.y;
   vec2 mirror=vec2(abs(q.x),q.y);
   vec2 cheek=mirror-vec2(3.66,-.93);
   vec2 blush=cheek/vec2(.93,.525);
@@ -197,9 +205,16 @@ vec3 shade(vec3 p,int id){
     color+=vec3(.13,.14,.155)*glossSpot;
     if(id==1&&s.w<.012)color=vec3(.86,.875,.914);
   }
+  if(studio>.5 && id==0 && !section && p.y>6.3 && quick<.5){
+    // Cooler enamel in concave grooves so relief stays legible from above.
+    vec3 xx=vec3(.54,0.,0.);
+    float rimHeight=-.25*(scan(p+xx).x+scan(p-xx).x+scan(p+xx.zyx).x+scan(p-xx.zyx).x);
+    float valley=smoothstep(.016,.142,rimHeight)*smoothstep(.34,.91,n.y);
+    color=mix(color,vec3(.66,.765,.88),valley*.56);
+  }
   if(studio>.5 && id==3)color+=vec3(.08,.082,.105);
   color*=pow(ao,.80);
-  if(happy>.5 && id==0 && p.z>2.1)color=smile(color,p);
+  if(happy>.5 && id==0 && p.z>1.16*design.y)color=smile(color,p);
   color=illustrate(color,p,id,key);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
