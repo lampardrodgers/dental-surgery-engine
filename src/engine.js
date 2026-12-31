@@ -3,6 +3,9 @@ import { focus, measureSites } from './sites.js'
 import { info } from './dentition.js'
 import {
   WebGLRenderer,
+  WebGLRenderTarget,
+  DepthTexture,
+  NearestFilter,
   Data3DTexture,
   LinearFilter,
   RGBFormat,
@@ -18,6 +21,7 @@ import {
   Vector3,
 } from 'three'
 import source from './tooth.glsl?raw'
+import inspect from './inspect.glsl?raw'
 import effects from './effects.glsl?raw'
 import { cutField } from './edit.js'
 const fragment = source.replace('// EFFECTS', effects)
@@ -95,7 +99,6 @@ export async function engine(canvas, invalidate = () => {}) {
   uniform('model', field(volumes.full, [260, 300, depth], RGBAFormat))
   uniform('bundles', field(volumes.bundles, [200, 256, 288], RGBFormat))
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
-  uniform('picking', 0)
   const scene = new Scene()
   const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
   const mat = new RawShaderMaterial({
@@ -109,6 +112,40 @@ export async function engine(canvas, invalidate = () => {}) {
   tooth.frustumCulled = false
   tooth.name = 'Tooth · signed tissue volumes'
   scene.add(tooth)
+  // The color and the hit map come from the exact same ray. A hover only
+  // redraws the inexpensive outline pass, never the volume or the pick pixel.
+  const target = new WebGLRenderTarget(1, 1, {
+    count: 2,
+    minFilter: NearestFilter,
+    magFilter: NearestFilter,
+    generateMipmaps: false,
+    depthTexture: new DepthTexture(1, 1),
+  })
+  const screen = new Scene()
+  const display = {
+    paint: { value: target.textures[0] },
+    surface: { value: target.textures[1] },
+    depthMap: { value: target.depthTexture },
+    selected: { value: -1 },
+    ratio: { value: 1 },
+  }
+  const quad = new Mesh(
+    tooth.geometry,
+    new RawShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: inspect,
+      uniforms: display,
+      glslVersion: GLSL3,
+      blending: NoBlending,
+    }),
+  )
+  quad.frustumCulled = false
+  screen.add(quad)
+  let cached = null
+  canvas.addEventListener('webglcontextrestored', () => {
+    cached = null
+    invalidate()
+  })
   let current = 37
   async function swap(worn, code = 37) {
     const key = worn ? 'scan' : info(code).type
@@ -134,18 +171,20 @@ export async function engine(canvas, invalidate = () => {}) {
     volumes = next
     current = key
   }
-  function render(state, fast = false, dprOverride = 0) {
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight
+  function render(state, dprOverride = 0) {
+    const w = Math.max(1, canvas.clientWidth),
+      h = Math.max(1, canvas.clientHeight)
+    // Keep a stable pixel density and shading quality throughout a gesture.
     const ratio =
       dprOverride ||
-      Math.min(
-        fast ? 0.8 : Math.min(2, devicePixelRatio * 1.3),
-        Math.sqrt((fast ? 350000 : 2500000) / (w * h)),
-      )
+      Math.min(2, Math.max(1.3, devicePixelRatio), Math.max(1, Math.sqrt(5500000 / (w * h))))
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
-    if (canvas.width !== width || canvas.height !== height) renderer.setSize(width, height, false)
+    if (canvas.width !== width || canvas.height !== height) {
+      renderer.setSize(width, height, false)
+      target.setSize(width, height)
+      cached = null
+    }
     const c = camera(state, w, h)
     lens.left = -w / (2 * c.unit)
     lens.right = -lens.left
@@ -223,7 +262,25 @@ export async function engine(canvas, invalidate = () => {}) {
     ]) {
       uniform(name, ...[0, 1, 2, 3].map((i) => sites.paths[i]?.[k][d] ?? 0))
     }
-    const opacity = state.opacity.slice(0, 4)
+    // A deliberate layer choice can expose an interior structure without
+    // altering the user's visibility or transparency settings.
+    const reveal = state.module ? -1 : (state.reveal ?? -1)
+    const levels = state.opacity.slice()
+    const dim = (id, limit) => {
+      levels[id] = Math.min(levels[id], limit)
+    }
+    if (levels[reveal] > 0 && state.explode < 0.42) {
+      if (reveal === 1) {
+        dim(0, 0.27)
+        dim(2, 0.27)
+      }
+      if (reveal >= 3) for (const i of [0, 1, 2]) dim(i, reveal === 3 ? 0.24 : 0.13)
+    }
+    if (levels[reveal] > 0 && reveal >= 4) {
+      dim(3, 0.23)
+      for (let i = 4; i <= 6; i++) if (i !== reveal) dim(i, 0.22)
+    }
+    const opacity = levels.slice(0, 4)
     if (fx.endo && fx.chamber === 1) opacity[3] = 1
     uniform('alpha', ...opacity)
     uniform(
@@ -231,10 +288,9 @@ export async function engine(canvas, invalidate = () => {}) {
       ...(fx.necrosis ||
       (fx.chamber === 1 && fx.clean?.slice(0, sites.paths.length).every((x) => x === 1))
         ? [0, 0, 0]
-        : state.opacity.slice(4, 7)),
+        : levels.slice(4, 7)),
     )
     uniform('unroof', +state.open)
-    uniform('quick', +fast)
     uniform(
       'happy',
       +(
@@ -242,36 +298,102 @@ export async function engine(canvas, invalidate = () => {}) {
         state.face !== false &&
         !state.worn &&
         state.view === 'whole' &&
-        state.opacity[0] > 0.5
+        levels[0] > 0.5
       ),
     )
+    const stamp = JSON.stringify([
+      current,
+      state.tooth,
+      state.yaw,
+      state.pitch,
+      state.pan,
+      state.zoom,
+      levels,
+      state.face,
+      state.solo,
+      state.view,
+      state.cut,
+      state.normal,
+      state.open,
+      state.explode,
+      state.module,
+      fx,
+      state.action?.task?.tool === 'crown',
+      revision,
+    ])
+    if (cached !== stamp) {
+      renderer.setRenderTarget(target)
+      renderer.clear()
+      renderer.render(scene, lens)
+      renderer.setRenderTarget(null)
+      cached = stamp
+    }
+    display.selected.value = state.module ? -1 : (state.highlight ?? -1)
+    display.ratio.value = ratio
     renderer.clear()
-    renderer.render(scene, lens)
+    renderer.render(screen, lens)
     if (state.action) {
       kit ??= instruments(invalidate)
       kit.draw(renderer, lens, c, sites, state.action)
     }
     return c
   }
+  const sample = new Uint8Array(4)
+  function identify(x, y) {
+    const px = Math.floor((x * target.width) / canvas.clientWidth)
+    const py = target.height - 1 - Math.floor((y * target.height) / canvas.clientHeight)
+    if (!cached || px < 0 || py < 0 || px >= target.width || py >= target.height) return -1
+    renderer.readRenderTargetPixels(target, px, py, 1, 1, sample, undefined, 1)
+    return sample[3] - 1
+  }
+  // Snap projected teaching landmarks to the nearest pixel of the correct
+  // tissue, e.g. the red vessel crossing in front of the pulp chamber.
+  function locate(id, x, y, radius) {
+    const scale = target.width / canvas.clientWidth
+    const px = Math.floor(x * scale),
+      py = target.height - 1 - Math.floor(y * scale)
+    const r = Math.min(110, Math.ceil(radius * scale))
+    const x0 = Math.max(px - r, 0),
+      y0 = Math.max(py - r, 0)
+    const w = Math.min(px + r + 1, target.width) - x0,
+      h = Math.min(py + r + 1, target.height) - y0
+    if (!cached || w < 1 || h < 1) return null
+    const block = new Uint8Array(w * h * 4)
+    renderer.readRenderTargetPixels(target, x0, y0, w, h, block, undefined, 1)
+    let best = Infinity,
+      point = null
+    const code = id + 1
+    for (let j = 1; j < h - 1; j++)
+      for (let i = 1; i < w - 1; i++) {
+        const k = (i + j * w) * 4 + 3
+        if (block[k] !== code) continue
+        const dx = x0 + i - px,
+          dy = y0 + j - py
+        let cost = dx * dx + dy * dy
+        if (cost > best) continue
+        for (const delta of [-4, 4, -4 * w, 4 * w]) {
+          if (block[k + delta] !== code) cost += 36 * scale * scale
+        }
+        if (cost < best) {
+          best = cost
+          point = [(x0 + i + 0.5) / scale, (target.height - y0 - j - 0.5) / scale]
+        }
+      }
+    return point
+  }
   function pick(x, y) {
-    const px = Math.floor((x * canvas.width) / canvas.clientWidth)
-    const py = canvas.height - 1 - Math.floor((y * canvas.height) / canvas.clientHeight)
-    const data = new Uint8Array(4)
-    renderer.setScissorTest(true)
-    renderer.setScissor(px, py, 1, 1)
-    uniform('picking', 1)
-    renderer.clear()
-    renderer.render(scene, lens)
-    gl.readPixels(px, py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, data)
-    renderer.setScissorTest(false)
-    uniform('picking', 0)
-    return data[3] ? Array.from(data.slice(0, 3), (v) => (v / 255 - 0.5) * 24) : null
+    const layer = identify(x, y)
+    return layer >= 0 && layer < 3
+      ? Array.from(sample.subarray(0, 3), (v) => (v / 255 - 0.5) * 24)
+      : null
   }
   return {
     render,
     swap,
     cuts,
     pick,
+    identify,
+    locate,
     get sites() {
       return sites
     },

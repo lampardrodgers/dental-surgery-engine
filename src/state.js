@@ -43,6 +43,9 @@ export const initial = () => ({
   face: true,
   tags: false,
   selected: 0,
+  pinned: -1,
+  highlight: -1,
+  reveal: -1,
   rotate: false,
 })
 export function setSolo(s, index) {

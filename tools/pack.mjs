@@ -15,6 +15,8 @@ copyFileSync('ATTRIBUTION.md', folder + '/ATTRIBUTION.md')
 const images = [
   'overview.png',
   'anatomy.png',
+  'hover.png',
+  'highlight.png',
   'clinic.png',
   'arches.png',
   'studio.png',

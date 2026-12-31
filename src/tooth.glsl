@@ -1,13 +1,14 @@
 precision highp float;
 precision highp sampler3D;
 in vec2 uv;
-out vec4 frag;
+layout(location=0) out vec4 frag;
+layout(location=1) out vec4 surface;
 uniform sampler3D model,bundles;
 uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span,casePlane;
 uniform vec4 plane,alpha,design,archCut;
-uniform float compact,happy,studio,split,unroof,quick;
+uniform float compact,happy,studio,split,unroof;
 
 float hash(vec3 p){
   p=fract(p*.1031);
@@ -92,7 +93,7 @@ vec3 normalAt(vec3 p,int id){
                         distanceAt(p+d.zyx,id)-distanceAt(p-d.zyx,id))+eye*.00001);
 }
 float occlusion(vec3 p,vec3 n,int id){
-  if(quick>.5||id>3)return 1.;
+  if(id>3)return 1.;
   float ao=0.;
   for(int i=1;i<=5;i++){
     float r=float(i)*.14;
@@ -209,7 +210,7 @@ vec3 shade(vec3 p,int id){
     color+=vec3(.13,.14,.155)*glossSpot;
     if(id==1&&s.w<.012)color=vec3(.86,.875,.914);
   }
-  if(studio>.5 && id==0 && !section && p.y>6.3 && quick<.5){
+  if(studio>.5 && id==0 && !section && p.y>6.3){
     // Cooler enamel in concave grooves so relief stays legible from above.
     vec3 xx=vec3(.54,0.,0.);
     float rimHeight=-.25*(scan(p+xx).x+scan(p-xx).x+scan(p+xx.zyx).x+scan(p-xx.zyx).x);
@@ -234,6 +235,8 @@ void main(){
   float end=min(min(hi.x,hi.y),hi.z);
   gl_FragDepth=1.;
   vec4 acc=vec4(0.);
+  surface=vec4(0.);
+  float strongest=0.;
   vec4 visible=alpha;
   vec3 vessels=fibers;
   for(int i=0;i<285;i++){
@@ -258,7 +261,6 @@ void main(){
       if(tubes.z==stepDist)id=6;
       if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
-      if(picking>.5){frag=vec4(pos/24.+.5,id<3?1.:0.);return;}
       vec3 c=shade(pos,id);
       float opacity=id<4?visible[id]:vessels[id-4];
       if(id<3&&treatment.z>.5&&opacity<.45){
@@ -277,8 +279,16 @@ void main(){
       if(opacity<.99 && id!=3) opacity*=.55+.45*pow(1.-abs(dot(normalAt(pos,id),eye)),2.);
       if(id>3 && alpha.w<1. && alpha.w>.5 && acc.a<.99) {
         acc*=.46;
+        strongest*=.46;
       }
-      acc+=(1.-acc.a)*opacity*vec4(c,1.);
+      // Store the dominant visible tissue (including vessels seen through
+      // translucent pulp). The edit tool instead needs the first hard surface.
+      float weight=(1.-acc.a)*opacity;
+      if(weight>strongest && (disease.w<.5||strongest==0.)){
+        strongest=weight;
+        surface=vec4(pos/24.+.5,float(id+1)/255.);
+      }
+      acc+=weight*vec4(c,1.);
       if(acc.a>.994)break;
       if(id<4)visible[id]=0.;else vessels[id-4]=0.;
       t+=.008;

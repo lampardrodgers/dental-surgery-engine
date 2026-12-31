@@ -318,7 +318,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       return
     }
     updateExercise()
-    render(holding)
+    render()
   }
   function animate(t) {
     if (pointer === null || !current()) return
@@ -348,7 +348,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     holding = shortest < 38
     if (holding) activeSlot = distances.indexOf(shortest)
     updateExercise()
-    render(true)
+    render()
   }
   function prepare() {
     if (!attempt) return

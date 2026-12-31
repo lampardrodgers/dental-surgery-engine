@@ -6,7 +6,6 @@ uniform vec4 depthInfo; // enamel (or cementum), remaining wall, cavity floor, s
 uniform vec3 apex;
 uniform vec2 radii;
 uniform sampler3D edits;
-uniform float picking;
 float fissure(vec3 p){
   return p.x-radii.x*.528+.58*(p.y-7.5)+p.z*.19+.068*sin(7.*p.y+3.*p.z);
 }

@@ -6,7 +6,7 @@
 
 ## 直接使用
 
-[下载离线工作台](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio.zip) · [下载 32 颗分层模型](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Models.zip) · [观看 58 秒操作录像](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio-demo.mp4)
+[下载离线工作台](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio.zip) · [下载 32 颗分层模型](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Models.zip) · [观看实操录像](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Studio-demo.mp4)
 
 解压 **Dental-Studio.zip**，双击 **Dental-Studio.html**。保留旁边的 models 文件夹以便导出 GLB。工作台使用 WebGL 2 和浏览器原生解压功能，推荐在近期版本的 Edge 中使用。打开后无需联网。
 
@@ -14,7 +14,7 @@
 | --- | --- |
 | 三维诊所 | 拖动环视、滚轮或双指缩放、检查灯开关、恢复视角、切换白底和诊所背景 |
 | 全口牙弓 | 调整开合、查看单颌、切换牙龈和编号、选择进入单牙 |
-| 结构探索 | 切换笑脸、显隐七个图层、单独查看、透明叠加、三轴剖切、分层拆解 |
+| 结构探索 | 切换笑脸、指向组织双向高亮、显隐七个图层、单独查看、透明叠加、三轴剖切、分层拆解 |
 | 病变演示 | 窝沟龋或舌面龋、邻面龋、根面龋、折裂、牙髓炎、牙体磨损、根尖周炎、牙周病 |
 | 手术演示 | 龋齿修复与根管治疗可动手练习，另有牙冠修复、牙周洁治的分步演示和自由去除 |
 | 导出模型 | 下载预制 GLB，或用 JSON 保存和恢复当前演示 |
@@ -28,6 +28,14 @@
 拖动旋转，滚轮缩放，右键或 Shift 拖动平移。触屏支持双指缩放和平移。左侧可选图层调整透明度、独显或隐藏。解剖视图按根管弯曲开窗，刻意保留牙髓。剖切视图沿正、侧、横三个平面逐层查看。透视为透明叠加效果，不是影像学 X 光模拟。拆解将硬组织与牙髓分开，血管、神经跟随牙髓。
 
 ![牙齿实验室的解剖工作台](docs/anatomy.png)
+
+**从模型找组织**。把鼠标移到剖开的牙齿上，图中轮廓、文字标注、左侧整行和组织说明会一起高亮。单击或轻触可以固定选择。
+
+![鼠标指向牙本质时的联动说明](docs/hover.png)
+
+**从组织找位置**。指向左侧图层或图上的文字，查看它在三维模型中的范围。选中血管或神经时，表层临时变淡。再点一次、点击空白处或按 Esc 解除高亮，原透明度保持不变。
+
+![从左栏选中神经](docs/highlight.png)
 
 如果只需要模型，可下载同一版本的 **Dental-Models.zip**。其中 11.glb 到 48.glb 按 FDI 编号存放 32 颗单牙，每颗独立分层。arches.glb 为排好位置的轻量全口外形，含上下颌分组、可单独选择的 FDI 节点和两块牙龈。导入 Blender 后用材质预览查看颜色，隐藏 Smile_ 开头的节点可关闭表情。
 
@@ -76,12 +84,14 @@ npm run dev
 
 - `npm test` 检查七层模型、根管连续性、病灶定位、32 个牙位的治疗状态、冠壳闭合和存档兼容性。
 - `npm run build` 生成静态网页。`npm run offline` 构建离线工作台和分层模型包，输出到 dist 目录。
-- 构建离线版后，`npm run test:offline` 和 `npm run test:practice` 使用本机 Edge 断网检查三维场景、牙位选择、病变、去除、进度恢复和不同根管数量的操作。
+- 构建离线版后，`npm run test:offline` 、`npm run test:inspect` 和 `npm run test:practice` 使用本机 Edge 断网检查三维场景、牙位选择、缩放平移清晰度、七层联动、病变、去除、进度恢复和不同根管数量的操作。
 - `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成 .work/Dental-Studio-demo.mp4。
 
 ### 场景
 
 [src/engine.js](src/engine.js) 使用 Three.js 的 WebGLRenderer、RawShaderMaterial 和 Data3DTexture 采样牙体组织并写入正交相机空间的深度。[src/clinic.js](src/clinic.js) 使用独立的透视相机和 OrbitControls 渲染模型背景，只有视角、尺寸和灯光发生变化时重绘。
+
+[src/inspector.js](src/inspector.js) 联动模型、组织行、说明和标注。体渲染一次同时输出颜色、深度、表面坐标及可见组织编号。鼠标从同一缓冲读取命中，不依赖近似包围盒。[src/inspect.glsl](src/inspect.glsl) 以屏幕像素为单位勾勒轮廓，悬停无需重复体渲染。
 
 ### 新增演示
 

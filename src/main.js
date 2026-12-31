@@ -1,6 +1,7 @@
+import { inspector } from './inspector.js'
 import { annotations } from './annotations.js'
 import { demoFrame, treatments } from './treatment.js'
-import { mix } from './sites.js'
+import { mix, canalPoint } from './sites.js'
 import { createPractice } from './practice.js'
 import { createAtlas } from './arch.js'
 import { fdiCodes, info, glbUrl, modelKey, quadrants, landmarks } from './dentition.js'
@@ -8,7 +9,7 @@ import { clinic } from './clinic.js'
 import { saveSession, readSession } from './session.js'
 import { lessons, effectAt } from './cases.js'
 import { engine } from './engine.js'
-import { layers, orientation, view, initial, clamp, setSolo } from './state.js'
+import { layers, orientation, view, initial, clamp } from './state.js'
 import {
   createElement,
   Info,
@@ -108,10 +109,8 @@ const modes = [
 ]
 let app,
   frame,
-  settle,
   timer,
   cam,
-  fastMode = false,
   busy = false
 document.querySelectorAll('[data-icon]').forEach((el) => {
   el.prepend(createElement(icons[el.dataset.icon], { 'aria-hidden': 'true' }))
@@ -123,6 +122,7 @@ let room,
 const showRoom = (active) => {
   if (!room) return
   if (active) {
+    inspection.clear()
     practice.halt()
     stop()
     s.rotate = false
@@ -157,8 +157,13 @@ function toast(text) {
   clearTimeout(timer)
   timer = setTimeout(() => $('#toast').classList.remove('show'), 2100)
 }
-let tagCache = {}
-function updateLabels() {
+let tagCache = {},
+  oldLabels,
+  snapTimer,
+  anchorKey,
+  snapped = new Map()
+function updateLabels(refine = false) {
+  clearTimeout(snapTimer)
   let text = ''
   const w = canvas.clientWidth,
     h = canvas.clientHeight
@@ -313,23 +318,49 @@ function updateLabels() {
       Math.abs(s.yaw) < 0.67 &&
       Math.abs(s.pitch) < 0.7 &&
       (s.open || s.cut > 12) &&
+      s.zoom <= 1.4 &&
+      Math.hypot(...s.pan) < 2 &&
       s.normal[2] === 1
     ) {
       const key = s.tooth + '-' + outer
-      const endpoints =
-        s.tooth === 37 ? pts : (tagCache[key] ??= landmarks(app.data, s.tooth, outer))
-      for (const [i, pos, y] of endpoints) {
-        const [x0, y0] = cam.project(pos)
-        if (s.opacity[i] > 0.01)
-          label(
-            x0,
-            y0,
-            layers[i][0],
-            layers[i][1],
-            1,
-            Math.min(w - 95, w * 0.5 + cam.unit * (info(s.tooth).radii[0] + 0.5) + 32) - x0,
-            y,
-          )
+      const endpoints = [
+        ...(s.tooth === 37 ? pts : (tagCache[key] ??= landmarks(app.data, s.tooth, outer))),
+      ]
+      const leftLimit = Math.max(
+        70,
+        $('.left').getBoundingClientRect().right - canvas.getBoundingClientRect().left + 68,
+      )
+      const span = cam.unit * (info(s.tooth).radii[0] + 0.5) + 32
+      const showFibers = !outer && w >= 775 && h > 395 && s.zoom <= 1.29 && s.opacity[3] < 1
+      if (showFibers) {
+        // Pick the frontmost canal on this side of the current tooth.
+        const path = app.sites.paths.slice().sort((a, b) => b[4][2] - a[4][2])[0]
+        for (let i = 0; i < 3; i++) endpoints.push([i + 4, canalPoint(path, 0.32 + i * 0.172), 0])
+      }
+      const layout = JSON.stringify([key, s.view, w, h, s.yaw, s.pitch, s.pan, s.zoom, s.opacity])
+      if (anchorKey !== layout) {
+        snapped.clear()
+        anchorKey = layout
+      }
+      if (!refine && !snapped.size && !s.rotate && !pointers.size && s.reveal < 0) {
+        snapTimer = setTimeout(() => updateLabels(true), 85)
+      }
+      for (const [i, pos, dy] of endpoints) {
+        if (s.opacity[i] <= 0.01) continue
+        const at = cam.project(pos)
+        if (refine && s.reveal < 0) {
+          snapped.set(i, app.locate(i, ...at, i > 3 ? cam.unit * 1.35 : cam.unit * 0.78))
+        }
+        const target = snapped.get(i)
+        if (target === null && i >= 4 && s.highlight !== i) continue
+        const [x0, y0] = target || at
+        const left = i >= 4
+        const targetX = left
+          ? Math.max(leftLimit, w * 0.5 - span)
+          : Math.min(w - 105, w * 0.5 + span)
+        const y = left ? h * 0.5 + (i - 3.45) * Math.max(33, cam.unit * 1.58) : at[1] + dy
+        if (left && x0 < targetX + 30) continue
+        label(x0, y0, layers[i][0], layers[i][1], left ? -1 : 1, Math.abs(x0 - targetX), y - y0)
       }
     } else if (s.view !== 'explode') {
       const names = layers.filter((_, i) => s.opacity[i] > 0)
@@ -353,18 +384,40 @@ function updateLabels() {
         .join('')
     }
   }
-  $('#labels').innerHTML = text
+  if (oldLabels !== text) {
+    oldLabels = text
+    const labels = $('#labels')
+    labels.innerHTML = text
+    if (!s.module) {
+      for (const text of labels.querySelectorAll('text')) {
+        const id = layers.findIndex(([name]) => name === text.textContent)
+        if (id < 0) continue
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+        g.dataset.layer = id
+        g.classList.toggle('inspecting', s.highlight === id)
+        const elements = [text]
+        let prev = text.previousElementSibling
+        while (prev && ['circle', 'path'].includes(prev.tagName)) {
+          elements.unshift(prev)
+          prev = prev.previousElementSibling
+        }
+        labels.insertBefore(g, elements[0])
+        g.append(...elements)
+      }
+    }
+  }
 }
 function draw() {
   frame = 0
   if (!app) return
   practice.prepare()
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
-  cam = app.render(s, fastMode)
+  cam = app.render(s)
   practice.position(cam)
   viewport.style.setProperty('--u', cam.unit + 'px')
   $('#sparkles').hidden = !(
     !s.module &&
+    (s.reveal < 0 || s.reveal === 0 || s.reveal === 2) &&
     s.face &&
     !s.worn &&
     s.view === 'whole' &&
@@ -376,10 +429,7 @@ function draw() {
   $('#floor').hidden = s.zoom > 1.3 || s.explode > 0 || Math.abs(s.pan[0]) + Math.abs(s.pan[1]) > 1
   updateLabels()
 }
-function render(fast = false) {
-  fastMode = fast
-  clearTimeout(settle)
-  if (fast) settle = setTimeout(() => render(), 140)
+function render() {
   if (!frame) frame = requestAnimationFrame(draw)
 }
 function slider(el, value) {
@@ -389,92 +439,7 @@ function slider(el, value) {
     ((value - Number(el.min)) / (Number(el.max) - Number(el.min))) * 100 + '%',
   )
 }
-function rows() {
-  $('#list').innerHTML = layers
-    .map(
-      ([name, color], i) =>
-        '<div class="row ' +
-        (s.selected === i ? 'selected ' : '') +
-        (s.opacity[i] ? '' : 'off') +
-        '">' +
-        '<button class="tissue" data-pick="' +
-        i +
-        '"><i style="--tone:' +
-        color +
-        '"></i>' +
-        name +
-        '</button>' +
-        '<button title="单独查看' +
-        name +
-        '" data-solo="' +
-        i +
-        '" aria-pressed="' +
-        (s.solo === i) +
-        '">' +
-        svg('Focus') +
-        '</button>' +
-        '<button title="' +
-        (s.opacity[i] ? '隐藏' : '显示') +
-        name +
-        '" data-eye="' +
-        i +
-        '">' +
-        svg(s.opacity[i] ? 'Eye' : 'EyeOff') +
-        '</button></div>',
-    )
-    .join('')
-}
-function layersUI() {
-  rows()
-  const [name, , desc] = layers[s.selected]
-  $('#details').innerHTML =
-    '<div class="line">' +
-    name +
-    '透明度<output></output></div><input aria-label="透明度" type="range" min="0" max="100"><p>' +
-    desc +
-    '</p>'
-  const el = $('#details input')
-  const refresh = () => {
-    const percent = Math.round(100 - 100 * s.opacity[s.selected])
-    slider(el, percent)
-    $('#details output').textContent = percent + '%'
-  }
-  el.oninput = () => {
-    s.opacity[s.selected] = 1 - el.value / 100
-    s.solo = -1
-    refresh()
-    rows()
-    render(true)
-  }
-  refresh()
-}
-const lastOpacity = layers.map((_, i) => (i === 3 ? 0.78 : 1))
-click('#list', (e) => {
-  const btn = e.target.closest('button')
-  if (!btn) return
-  const d = btn.dataset
-  const i = Number(d.eye ?? d.pick ?? d.solo)
-  s.selected = i
-  if (d.eye !== undefined) {
-    s.solo = -1
-    if (s.opacity[i] > 0) {
-      lastOpacity[i] = s.opacity[i]
-      s.opacity[i] = 0
-    } else s.opacity[i] = lastOpacity[i]
-  }
-  if (d.solo !== undefined) {
-    if (s.explode > 0) switchView('whole')
-    setSolo(s, i)
-  }
-  layersUI()
-  render()
-})
-click('#all', () => {
-  s.opacity = [1, 1, 1, 0.78, 1, 1, 1]
-  s.solo = -1
-  layersUI()
-  render()
-})
+const inspection = inspector({ s, canvas, app: () => app, render, svg, slider, switchView })
 function setting() {
   const el = $('#setting')
   const explode = s.view === 'explode',
@@ -517,7 +482,7 @@ function setting() {
     if (cut) s.cut = (range.value * limit()) / 100
     else s.explode = range.value / 100
     update()
-    render(true)
+    render()
   }
   el.querySelectorAll('button').forEach(
     (b, i) =>
@@ -542,10 +507,11 @@ function sync() {
     .querySelectorAll('[data-view]')
     .forEach((b) => b.classList.toggle('active', b.dataset.view === s.view))
   setting()
-  layersUI()
+  inspection.refresh()
   render()
 }
 function switchView(name) {
+  inspection.clear(!!s.module)
   endBrush()
   Object.assign(s, view(name), orientation(s.worn))
   if (name === 'explode') {
@@ -625,6 +591,7 @@ async function loadTooth(key, mode) {
       cutHistory.set(modelKey(s), app.cuts.history.slice())
       app.cuts.restore(cutHistory.get(key) || [])
     }
+    inspection.clear(true)
     s.worn = worn
     s.tooth = code
     model.value = modelKey(s)
@@ -702,17 +669,19 @@ function spin(t) {
   if (!s.rotate) return
   s.yaw += Math.min(50, t - last) * 0.00041
   last = t
-  render(true)
+  render()
   requestAnimationFrame(spin)
 }
 click('#orbit', () => {
+  inspection.clear()
   s.rotate = !s.rotate
   on('#orbit', s.rotate)
   if (s.rotate) requestAnimationFrame(spin)
 })
 function zoom(k) {
+  if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
-  render(true)
+  render()
 }
 click('#zoomIn', () => zoom(1.2))
 click('#zoomOut', () => zoom(1 / 1.2))
@@ -760,7 +729,7 @@ canvas.onpointermove = (e) => {
     s.yaw -= dx * 0.008
     s.pitch = clamp(s.pitch + dy * 0.008, -1.57, 1.57)
   }
-  render(true)
+  render()
 }
 canvas.onpointerup = canvas.onpointercancel = (e) => {
   if (stroke?.id === e.pointerId) endBrush()
@@ -804,7 +773,7 @@ dialog.onclick = (e) => {
 }
 click('#about', () =>
   modal(
-    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。</p><p>「手术演示」选择龋齿修复或根管治疗，点「动手练习」。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
+    '<h2>探索全口恒牙</h2><p>点「全口牙弓」选取牙位，或在下拉菜单直接切换。32 个牙位由 16 种原创牙型及各自的左右镜像组成。单牙统一牙冠朝上，内外结构为可视化教学示例，智齿等牙位存在多种变异。</p><p>点顶部的「诊所」可进入房间，拖动环视，滚轮或双指缩放。可以切换检查灯，或用白底查看牙齿。</p><p>拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏可双指缩放、平移。选择图层名称调节透明度，点击瞄准图标可单独查看。将鼠标移到牙齿、标注或图层上查看组织，单击或轻触可固定高亮。再点一次、点空白处或按 Esc 解除。</p><p>「手术演示」选择龋齿修复或根管治疗，点「动手练习」。按住编号或对应光点，移开暂停。键盘可用 Tab 选点并按 Enter 推进。切换剖切或拆解可暂停检查，点「定位器械」继续。点「导出模型」可保存练习进度。</p><p>牙齿比例与颜色经过艺术处理。解剖视图使用沿根管的曲面开窗，剖切视图可查看真实平面截面。</p><p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   ),
 )
 click('#download', () => {
@@ -885,7 +854,7 @@ click('#shot', () => {
   if (!app) return
   const touring = main.classList.contains('tour')
   if (touring) room.draw()
-  else app.render(s, false, Math.min(3, 2600 / canvas.clientWidth))
+  else app.render(s, Math.min(3, 2600 / canvas.clientWidth))
   const source = touring ? $('#room') : canvas
   const out = document.createElement('canvas')
   out.width = source.width
@@ -1004,7 +973,7 @@ function animateTreatment(time) {
       s.action = s.view === 'explode' ? null : frame.action
       $('#mini').textContent =
         task.title + '　' + (frame.action.slot + 1) + ' / ' + frame.attempt.values.length
-      render(true)
+      render()
     }
   }
   if (playback === p) p.frame = requestAnimationFrame(animateTreatment)
@@ -1135,11 +1104,11 @@ function changeCase(n) {
   stage(manual || procedure ? 0 : Math.min(3, course.stages.length - 1))
   if (manual) strokeStatus()
 }
-function strokeStatus(fast = false) {
+function strokeStatus() {
   const n = app.cuts.count
   $('#count').textContent = n + ' 次'
   $('#undo').disabled = $('#clear').disabled = !n
-  render(fast)
+  render()
 }
 const modules = [
   ['', '结构探索', 'BookOpen'],
@@ -1168,6 +1137,7 @@ async function enterModule(mod) {
   }
   if (main.classList.contains('tour')) showRoom(false)
   stop()
+  inspection.clear(true)
   s.module = mod
   $('#tags').title = mod ? '切换演示标注' : '切换结构标注'
   $('#tags').setAttribute('aria-label', $('#tags').title)
@@ -1233,7 +1203,7 @@ function applyBur(e) {
     stroke.last = null
     s.action = null
   }
-  strokeStatus(true)
+  strokeStatus()
 }
 canvas.addEventListener('lostpointercapture', (e) => {
   if (stroke?.id === e.pointerId) endBrush()

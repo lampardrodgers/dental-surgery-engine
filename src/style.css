@@ -1196,3 +1196,111 @@ main.tour #roomMenu {
 main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   cursor: crosshair;
 }
+
+/* The entire row acts as a single linked key for the anatomical view. */
+#list .row {
+  gap: 0;
+  padding: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    box-shadow 0.12s;
+}
+#list .row > button {
+  background: transparent;
+  border-radius: 10px;
+}
+#list .row .tissue {
+  padding-inline-start: 10px;
+  align-self: stretch;
+}
+#list .row button:last-child {
+  padding-right: 10px;
+}
+#list .row.inspecting {
+  background: #e3f0ff;
+  box-shadow: inset 0 0 0 1px #bddaff;
+}
+#list .row.inspecting .tissue,
+#list .row.inspecting > button {
+  color: #2364dc;
+}
+#list .row.inspecting .tissue {
+  font-weight: 690;
+}
+#list .row.inspecting > button:not(.tissue):hover {
+  color: #1046ac;
+}
+#list .row.inspecting > button:not(.tissue):hover svg {
+  stroke-width: 2.6;
+}
+#list .row [data-solo][aria-pressed='true'] {
+  color: #1762ed;
+}
+#list .row .tissue[aria-pressed='true'] i {
+  outline: 1.5px solid #5f9cff;
+  outline-offset: 2px;
+}
+#labels g[data-layer] text {
+  pointer-events: visiblePainted;
+  cursor: pointer;
+}
+#labels g.inspecting text {
+  fill: #095de8;
+  stroke: #f5faff;
+  stroke-width: 6px;
+  paint-order: stroke;
+  font-weight: 750;
+}
+#labels g.inspecting path {
+  stroke: #297cff;
+  stroke-width: 2px;
+}
+#labels g.inspecting circle {
+  stroke: #2377ff;
+  stroke-width: 2px;
+}
+#details.inspecting p,
+#details.inspecting .line span {
+  color: #205fbc;
+}
+#details.inspecting .line span {
+  font-weight: 650;
+}
+#details p {
+  min-height: 3.4em;
+}
+#tissueTip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 7;
+  pointer-events: none;
+  width: min(208px, calc(100vw - 20px));
+  padding: 12px 14px;
+  background: rgb(255 255 255/0.97);
+  border: 1px solid #ccdef9;
+  border-radius: 15px;
+  box-shadow: 0 6px 26px #143b7524;
+  color: #426087;
+  font-size: 12px;
+  line-height: 1.58;
+}
+#tissueTip b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #195ac3;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+#tissueTip b::before {
+  content: '';
+  display: block;
+  width: 11px;
+  height: 11px;
+  background: var(--tone);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #2346951a;
+}

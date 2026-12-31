@@ -18,6 +18,7 @@ const keys = [
   'worn',
   'tooth',
   'selected',
+  'pinned',
 ]
 export function saveSession(state, caseIndex, step, brushRadius, edits, attempt = null) {
   return JSON.stringify(
@@ -98,6 +99,8 @@ export function readSession(text) {
   )
   check(vector(s.normal, 3, 0, 1) && ['100', '010', '001'].includes(s.normal.join('')))
   check(vector(s.opacity, 7, 0, 1) && num(s.explode, 0, 1) && num(s.cut, -10, 20))
+  if (s.pinned === undefined) s.pinned = -1
+  check(Number.isInteger(s.pinned) && num(s.pinned, -1, 6))
   check(Number.isInteger(s.selected) && num(s.selected, 0, 6))
   check([s.face, s.tags, s.worn].every((v) => typeof v === 'boolean'))
   const state = initial()
