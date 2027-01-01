@@ -4,16 +4,14 @@ in vec2 uv;
 layout(location=0) out vec4 frag;
 layout(location=1) out vec4 surface;
 uniform sampler3D model,bundles;
-#ifdef FINE_FIBERS
 uniform sampler3D fiberPages;
-#endif
 uniform highp sampler2D envelope;
 
 uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span,casePlane;
 uniform vec4 plane,alpha,design,archCut;
-uniform float compact,unroof,pxSize,halfVol;
+uniform float compact,unroof,pxSize;
 #ifdef ENDODONTICS
 const float happy=0.,studio=1.,split=0.,bounded=1.;
 #elif defined(ENDO_SPLIT)
@@ -56,7 +54,7 @@ float sectionDist(vec3 p){
   // Follow the curvature of the two near canals while leaving the back root intact.
   if(studio>.5){
     float w=1.-smoothstep(-2.,1.,p.x);
-    float d=w*(1.28-.72*pow(clamp((2.35-(p.y<0.?p.y/.86:p.y))/9.9,0.,1.),2.));
+    float d=w*(1.28-.72*pow(clamp((2.35-p.y)/9.9,0.,1.),2.));
     return mix((p.z-d+.14-.17*(p.y-5.+sqrt((p.y-5.)*(p.y-5.)+1.55))-plane.w)*.85,p.z-plane.w,toFlat);
   }
   float y=min(p.y,0.);
@@ -128,7 +126,6 @@ vec4 marchScene(vec3 p,float visibleW,out bool fastEmpty,out vec4 sCache){
 }
 vec3 bundleWith(vec3 p,float sx){
   vec3 q=local(p);
-  #ifdef FINE_FIBERS
   // Each 0.2-unit cell either gives a safe empty-space step or addresses
   // an 11³ brick with shared faces. Interpolate *inside* the chosen brick.
   vec3 cell=(q+vec3(6.4,8.4,4.2))*5.;
@@ -139,10 +136,6 @@ vec3 bundleWith(vec3 p,float sx){
   if(tile.a>0.)return vec3(tile.a*.5);
   vec3 coord=(round(tile.rgb*255.)+.5+fract(cell)*10.)/vec3(textureSize(bundles,0));
   vec3 d=(texture(bundles,coord).rgb*255.-128.)*.001;
-  #else
-  vec3 coord=vec3(124.-20.*q.z,125.+20.*q.x,122.-20.*q.y)/vec3(200.,256.,288.);
-  vec3 d=(texture(bundles,coord).rgb*255.-128.)/340.;
-  #endif
   if(studio>.5 && p.y< -5.7)d=max(d,vec3(sx+.015));
   if(treatment.z>.5)d=max(d,vec3(vesselCut(p)));
   return max(d,vec3(sectionDist(p)-(casePlane.x>2.5?0.:unroof*30.)));
@@ -155,11 +148,7 @@ float distanceAt(vec3 p,int id){
   return anatomy(p)[id];
 }
 vec3 normalAt(vec3 p,int id){
-  #ifdef FINE_FIBERS
   float h=(id>3?.020:id==3?.076:.105)*.6;
-  #else
-  float h=(id>3?(halfVol>.5?.045:.029):id==3?.076:.105)*.6;
-  #endif
   const vec2 k=vec2(1.,-1.);
   return normalize(
     k.xyy*distanceAt(p+k.xyy*h,id)+

@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { bakeFibers, tubeSegments } from '../iOS/fiber-atlas.mjs'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { fiberField } from '../src/volume.js'
+import { bakeFibers, tubeSegments } from '../tools/fiber-atlas.mjs'
 import { fdiCodes, glbUrl, info } from '../src/dentition.js'
 
-// Test exactly the same addressing and trilinear interpolation as FINE_FIBERS.
+// Test exactly the same addressing and trilinear interpolation as the shader.
 // Never filter the page reference or let a texel bleed from the next brick.
 function sample({ pages, atlas }, channel, x, y, z) {
   const q = [(x + 6.4) * 5, (y + 8.4) * 5, (z + 4.2) * 5]
@@ -54,25 +57,58 @@ test('Fine nerve tips stay connected through page faces and independent of the t
   assert.ok(sample(field, 2, 0, -1, 0) > 0)
 })
 
-test('Every permanent tooth and the scan use their own GLB paths with no branch-to-branch joins', () => {
+test('GLB and packaged fibers form three independent, connected trees including every tip', () => {
   const types = new Set(fdiCodes.map((n) => info(n).type))
-  const files = [...Array.from(types, glbUrl), './models/scan.glb']
-  for (const file of files) {
+  for (const code of [...types, 0]) {
+    const file = code ? glbUrl(code) : './models/scan.glb'
     const segments = tubeSegments(fileURLToPath(new URL('../public/' + file, import.meta.url)))
-    const counts = [0, 0, 0]
-    let last
-    for (const [channel, a, b] of segments) {
-      if (a !== last) counts[channel]++
-      const length = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
-      assert.ok(length > 0 && length < 0.2, file)
-      assert.ok(a[3] >= 0.021 && b[3] >= 0.021)
-      last = b
-    }
-    assert.ok(
-      counts.every((count) => count >= 2),
-      file,
+    const name = code === 37 ? 'compact-pearl' : code === 0 ? 'compact-scan' : 'tooth-' + code
+    const bytes = gunzipSync(
+      readFileSync(new URL('../public/models/' + name + '.bin.gz', import.meta.url)),
     )
-    if (file.endsWith('pearl.glb')) assert.deepEqual(counts, [12, 12, 12])
-    if (file.endsWith('scan.glb')) assert.deepEqual(counts, [15, 15, 15])
+    const { pages, bundles: atlas } = fiberField(bytes, 192 * 150 * 130 * 4)
+    const field = { pages, atlas }
+    const counts = []
+    for (let channel = 0; channel < 3; channel++) {
+      // Connections must use a shared point. Merely counting paths cannot
+      // catch a floating lingual root or a tiny gap in a horizontal arch.
+      const graph = new Map()
+      const key = (p) =>
+        p
+          .slice(0, 3)
+          .map((x) => Math.round(x * 10000))
+          .join()
+      let last,
+        count = 0
+      for (const [id, a, b] of segments) {
+        if (id !== channel) continue
+        if (last !== a) count++
+        last = b
+        const length = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+        assert.ok(length > 0 && length < 0.2, file)
+        assert.ok(Math.min(a[3], b[3]) >= 0.019)
+        for (const t of [0, 0.5, 1]) {
+          const point = a.slice(0, 3).map((x, i) => x + t * (b[i] - x))
+          assert.ok(sample(field, id, ...point) < 0, file + ' disconnected near ' + point)
+          for (const other of [0, 1, 2])
+            if (other !== id)
+              assert.ok(sample(field, other, ...point) > 0, file + ' crosses a neighboring lane')
+        }
+        const i = key(a),
+          j = key(b)
+        if (!graph.has(i)) graph.set(i, [])
+        if (!graph.has(j)) graph.set(j, [])
+        graph.get(i).push(j)
+        graph.get(j).push(i)
+      }
+      const reach = new Set([graph.keys().next().value])
+      for (const p of reach) for (const q of graph.get(p)) reach.add(q)
+      assert.equal(reach.size, graph.size, file + ' isolated branch ' + channel)
+      counts.push(count)
+    }
+    assert.ok(counts.every((n) => n >= 3))
+    if (code === 37) assert.deepEqual(counts, [14, 14, 25])
+    if (code === 34) assert.deepEqual(counts, [5, 5, 9])
+    if (code === 0) assert.deepEqual(counts, [11, 11, 15])
   }
 })

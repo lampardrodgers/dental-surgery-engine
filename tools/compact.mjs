@@ -3,6 +3,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { depth, planeBytes } from '../src/volume.js'
+import { fdiCodes, glbUrl, info } from '../src/dentition.js'
+import { fiberBytes } from './fiber-atlas.mjs'
+import { fileURLToPath } from 'node:url'
 
 const file = (name) => new URL('../public/models/' + name + '.bin.gz', import.meta.url)
 function compact(name, width, height, layers, channels, padding = 0) {
@@ -29,9 +32,7 @@ function compact(name, width, height, layers, channels, padding = 0) {
               data[s] +
               data[s + channels]) /
             8
-          // Preserve the narrowest neurovascular branches through interpolation.
-          // Four code units in this field correspond to 0.012 model units.
-          output[k++] = Math.max(0, Math.round(average - (channels === 3 && average < 176 ? 4 : 0)))
+          output[k++] = Math.round(average)
         }
       }
     }
@@ -39,14 +40,38 @@ function compact(name, width, height, layers, channels, padding = 0) {
   if (k !== output.length) throw Error('Invalid output length')
   return output
 }
-for (const [name, fibers, padding] of [
-  ['pearl', 'pearl-fibers', 0],
-  ['scan', 'bundles', 52],
-]) {
-  const tissue = compact(name, 260, 300, depth, 4, padding)
-  if (tissue.length !== (planeBytes * depth) / 8) throw Error('Incorrect tissue size')
-  const paths = compact(fibers, 200, 256, 288, 3)
-  const compressed = gzipSync(Buffer.concat([tissue, paths]), { level: 6 })
-  writeFileSync(file('compact-' + name), compressed)
-  console.log(name, compressed.length, 'bytes')
+// A compact tooth is still one fetch. The two high-resolution teeth
+// share the identical sparse field with their compact counterparts.
+const tissueBytes = (planeBytes * depth) / 8
+const write = (name, bytes) => {
+  const packed = gzipSync(bytes, { level: 6 })
+  writeFileSync(file(name), packed)
+  console.log(name, packed.length, 'bytes')
+}
+const staged = process.argv.includes('--staged')
+const types = new Set(fdiCodes.map((n) => info(n).type))
+for (const code of [...types, 0]) {
+  const mesh = fileURLToPath(
+    new URL('../public/' + (code ? glbUrl(code) : 'models/scan.glb'), import.meta.url),
+  )
+  const fibers = fiberBytes(mesh)
+  if (code === 0 || code === 37) {
+    const name = code ? 'pearl' : 'scan'
+    const tissue = compact(name, 260, 300, depth, 4, code ? 0 : 52)
+    write(code ? 'pearl-fibers' : 'bundles', fibers)
+    write('compact-' + name, Buffer.concat([tissue, fibers]))
+  } else {
+    const name = 'tooth-' + code
+    const source = staged
+      ? new URL('../.work/dentition/' + name + '.bin.gz', import.meta.url)
+      : file(name)
+    const raw = gunzipSync(readFileSync(source))
+    if (
+      staged
+        ? raw.length !== tissueBytes
+        : raw.toString('ascii', tissueBytes, tissueBytes + 4) !== 'DFB1'
+    )
+      throw Error('Invalid tissue volume: ' + name)
+    write(name, Buffer.concat([raw.subarray(0, tissueBytes), fibers]))
+  }
 }

@@ -111,7 +111,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   renderer.autoClear = false
   renderer.setClearColor(0x000000, 0)
   const grid = envelope()
-  let volumes = await loadVolumes(false, 37, compact, mobileVolumes)
+  let volumes = await loadVolumes(false, 37, compact)
   grid.build(volumes)
   let sites = measureSites(volumes.full, 37)
   const cuts = cutField()
@@ -168,12 +168,11 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       }
     }
     update('model', data.full, dimensions(data, [260, 300, depth]), RGBAFormat)
-    update('bundles', data.bundles, data.bundleSize || dimensions(data, [200, 256, 288]), RGBFormat)
-    if (data.pages) update('fiberPages', data.pages, [64, 72, 52], RGBAFormat)
+    update('bundles', data.bundles, data.bundleSize, RGBFormat)
+    update('fiberPages', data.pages, [64, 72, 52], RGBAFormat)
   }
   bindVolumes(volumes)
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
-  uniform('halfVol', +!!volumes.half)
   setPathUniforms(sites)
   const scene = new Scene()
   const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
@@ -184,7 +183,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       fragmentShader: fragment,
       glslVersion: GLSL3,
       uniforms,
-      defines: volumes.pages ? { ...defines, FINE_FIBERS: 1 } : defines,
+      defines,
       blending: NoBlending,
     }))
   const exploreMat = getMaterial('explore', { EXPLORE: 1 })
@@ -276,13 +275,12 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       }
       return
     }
-    const next = await loadVolumes(worn, key, compact, mobileVolumes)
+    const next = await loadVolumes(worn, key, compact)
     bindVolumes(next)
     sites = measureSites(next.full, code)
     setPathUniforms(sites)
     grid.build(next)
     volumes = next
-    uniform('halfVol', +!!volumes.half)
     current = key
   }
   const fxStamp = (fx) => {

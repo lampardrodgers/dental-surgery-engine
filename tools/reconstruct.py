@@ -2,16 +2,16 @@
 Source, assumptions and limitations in ATTRIBUTION.md. Coordinates in estimated mm.
 """
 
-from pathlib import Path
 import gzip
 import hashlib
 import subprocess
 import urllib.request
+from pathlib import Path
 
 import numpy as np
-from scipy import ndimage as ndi
-import trimesh
 import pymeshlab as ml
+import trimesh
+from scipy import ndimage as ndi
 from skimage.measure import marching_cubes
 
 WORK = Path(".work")
@@ -146,11 +146,7 @@ def export(field, name_prefix, offset):
                 w
                 * w
                 * (3 - 2 * w)
-                * (
-                    1.28
-                    - 0.72
-                    * np.clip((2.35 - np.where(y < 0, y / 0.86, y)) / 9.9, 0, 1) ** 2
-                )
+                * (1.28 - 0.72 * np.clip((2.35 - y) / 9.9, 0, 1) ** 2)
             )
             face = d - 0.14 + 0.17 * (y - 5 + np.sqrt((y - 5) ** 2 + 1.55))
             data = np.maximum(data, (z - face) / STEP)
@@ -176,6 +172,12 @@ def export(field, name_prefix, offset):
         mesh = trimesh.Trimesh(
             result.vertex_matrix(), result.face_matrix(), process=False
         )
+        if name_prefix == "scan":
+            # A small disconnected shell can survive the pre-collapse face
+            # count filter. Keep the principal measured solid after collapse.
+            shells = mesh.split(only_watertight=False, repair=False)
+            mesh = max(shells, key=lambda part: abs(part.volume))
+            assert mesh.is_volume, name
         mesh.visual = trimesh.visual.TextureVisuals(
             material=trimesh.visual.material.PBRMaterial(
                 name=name,
@@ -194,7 +196,7 @@ def export(field, name_prefix, offset):
         )
         assert mesh.is_volume, name
         scene.add_geometry(mesh, node_name=name, geom_name=name)
-    add_color(scene, name_prefix)
+    add_color(scene, name_prefix, field)
     if name_prefix == "cutaway":
         polish_cut(scene)
     if name_prefix == "pearl":
@@ -212,13 +214,11 @@ def polish_cut(scene):
         x, y, z = m.vertices.T
         t = np.clip((1 - x) / 3, 0, 1)
         w = t * t * (3 - 2 * t)
-        h = np.clip((2.35 - np.where(y < 0, y / 0.86, y)) / 9.9, 0, 1)
+        h = np.clip((2.35 - y) / 9.9, 0, 1)
         a = 1.28 - 0.72 * h * h
         surface = w * a - 0.14 + 0.17 * (y - 5 + np.sqrt((y - 5) ** 2 + 1.55))
         dx = -2 * t * (1 - t) * a
-        dy = w * 1.44 * h / (9.9 * np.where(y < 0, 0.86, 1.0)) + 0.17 * (
-            1 + (y - 5) / np.sqrt((y - 5) ** 2 + 1.55)
-        )
+        dy = w * 1.44 * h / 9.9 + 0.17 * (1 + (y - 5) / np.sqrt((y - 5) ** 2 + 1.55))
         v = np.column_stack((-dx, -dy, np.ones_like(z)))
         norms = m.vertex_normals.copy()
         selected = np.abs(z - surface) < 0.025
@@ -226,23 +226,20 @@ def polish_cut(scene):
         m.vertex_normals = norms
 
 
-def add_color(scene, name_prefix):
-    from bundles import build
+def add_color(scene, name_prefix, field):
+    from bundles import Space, add_meshes, align_surface, design, fit, scan_trees
+    from dentition import centerlines, horn_list
 
-    fibers = build(name_prefix != "scan")
-    for tissue in ["Artery", "Vein", "Nerve"]:
-        parts = [m for key, m in fibers.geometry.items() if key.startswith(tissue)]
-        joined = trimesh.Trimesh(
-            np.vstack([m.vertices for m in parts]),
-            np.vstack(
-                [
-                    m.faces + sum(len(p.vertices) for p in parts[:i])
-                    for i, m in enumerate(parts)
-                ]
-            ),
-            process=False,
-        )
-        scene.add_geometry(joined, node_name=tissue, geom_name=tissue)
+    space = Space(field)
+    trees = (
+        scan_trees(space)
+        if name_prefix == "scan"
+        else design(37, centerlines(37), horn_list(37))
+    )
+    fit(trees, space)
+    if name_prefix == "scan":
+        align_surface(trees, scene.geometry["PulpSpace"])
+    add_meshes(scene, trees, space, 12)
     palette = dict(
         Enamel="f7fbff",
         Dentin="ffca83",

@@ -4,6 +4,7 @@ import { group, lighting, v } from './shapes.js'
 import { fdiCodes, info } from './dentition.js'
 import { readVolume } from './volume.js'
 import { clamp } from './state.js'
+import layout from './arch-layout.json' with { type: 'json' }
 
 // Each preview uses the same surface as its volume, reduced for drawing 32 at once.
 export function meshes(data) {
@@ -35,33 +36,48 @@ export function meshes(data) {
 }
 
 // Rounded anterior curve with nearly straight posterior segments.
-function track(length, upper) {
-  const radius = upper ? 27.6 : 25.6
-  const a = Math.min(Math.abs(length) / radius, 1.415)
+function track(length, { radius, front, bend }) {
+  const a = Math.min(Math.abs(length) / radius, bend)
   const b = Math.max(0, Math.abs(length) - radius * a)
   const side = Math.sign(length)
   return {
     x: side * (radius * Math.sin(a) + b * Math.cos(a)),
-    z: radius * (Math.cos(a) - 1) - b * Math.sin(a) + 25,
+    z: radius * (Math.cos(a) - 1) - b * Math.sin(a) + front,
     angle: side * a,
   }
 }
-function gingiva(upper, total) {
+function gingiva(profile) {
+  const { end: total, seats } = profile
   const positions = [],
     faces = []
-  const n = 180,
-    sides = 40
+  const n = 268,
+    sides = 56
   for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      l = (2 * t - 1) * (total + 3.8)
-    const { x, z, angle } = track(l, upper)
-    const fade = Math.sqrt(Math.max(0.0001, 1 - Math.max(0, (Math.abs(l) - total + 1.2) / 5) ** 2))
-    const size = (4.42 + 2.26 * clamp((Math.abs(l) - 12) / 34, 0, 1)) * fade
+    const l = ((2 * i) / n - 1) * (total + 4.4)
+    const { x, z, angle } = track(l, profile)
+    const u = Math.abs(l)
+    const posterior = clamp((u - 16) / 23, 0, 1)
+    const fade = Math.sqrt(Math.max(0.0001, 1 - Math.max(0, (u - total + 1.2) / 5.6) ** 2))
+    // The cervical margin follows the actual tooth centers. Scallop only
+    // the rim. A broader, deeper rounded base encloses the curved apices.
+    const nearest = seats.reduce((a, b) => (Math.abs(a.at - u) < Math.abs(b.at - u) ? a : b))
+    const crown = Math.exp(-((u - nearest.at) ** 2) / 6.8)
+    const papilla = 0.28 * (1 - crown) * (1 - posterior)
+    const top =
+      -4.95 - 0.72 * posterior - 0.57 * crown + papilla + 0.41 * Math.exp(-((u - 23) ** 2) / 17)
+    const bottom = -20.04 + 1.19 * posterior
+    const middle = (top + bottom) * 0.5
+    const width = 4.45 + 2.35 * posterior
     for (let j = 0; j < sides; j++) {
       const a = (j / sides) * 2 * Math.PI
-      const f = Math.cos(a) * size
-      const h = Math.sin(a) * 6.11 * fade + 0.27 * Math.cos(l * 0.735)
-      positions.push(x + Math.sin(angle) * f, h - 10.72, z + Math.cos(angle) * f)
+      const q = Math.cos(a)
+      const f = q * width * fade
+      const shape =
+        j <= sides / 2
+          ? Math.pow(Math.max(0, 1 - Math.abs(q) ** 3.2), 1 / 3.2)
+          : -Math.pow(Math.max(0, 1 - q ** 4), 0.25)
+      const h = middle + shape * (top - bottom) * 0.5 * fade
+      positions.push(x + Math.sin(angle) * f, h, z + Math.cos(angle) * f)
       if (i < n) {
         const a = i * sides + j,
           b = i * sides + ((j + 1) % sides)
@@ -92,32 +108,25 @@ export function buildArches(scene, geometry) {
   for (const upper of [true, false]) {
     const jaw = group(root)
     jaw.name = upper ? 'UpperArch' : 'LowerArch'
-    let length = 0
+    const profile = upper ? layout.upper : layout.lower
     for (let j = 1; j <= 8; j++) {
-      const span = info((upper ? 10 : 30) + j).span
+      const { at, y, scale } = profile.seats[j - 1]
       for (const side of [-1, 1]) {
         const code = (upper ? (side === 1 ? 20 : 10) : side === 1 ? 30 : 40) + j
         const form = info(code)
         const tooth = new T.Mesh(geometry.get(form.type), ivory)
-        const { x, z, angle } = track(side * (length + span * 0.5), upper)
-        const scale = span / (form.radii[0] * 2)
-        const verticalScale = j <= 3 ? 1.12 : 1.035
-        tooth.position.set(x, -9.28 * verticalScale, z)
+        const { x, z, angle } = track(side * at, profile)
+        tooth.position.set(x, y, z)
         tooth.rotation.y = angle
-        tooth.scale.set(
-          (upper ? -1 : 1) * form.sign * scale,
-          verticalScale,
-          scale * (j <= 3 ? 0.91 : 1),
-        )
+        tooth.scale.set((upper ? -1 : 1) * form.sign * scale[0], scale[1], scale[2])
         tooth.name = 'FDI_' + code
         jaw.add(tooth)
         tooth.userData.code = code
         all.push(tooth)
         anchors.set(code, v(x + Math.sin(angle) * 10.65, -6.5, z + Math.cos(angle) * 10.65))
       }
-      length += span + 0.13
     }
-    const gums = new T.Mesh(gingiva(upper, length), pink)
+    const gums = new T.Mesh(gingiva(profile), pink)
     gums.name = upper ? 'Gingiva_Upper' : 'Gingiva_Lower'
     jaw.add(gums)
     arches.push({ jaw, upper, gums })
@@ -128,7 +137,9 @@ export function buildArches(scene, geometry) {
 export function pose(jaw, upper, a, both) {
   jaw.rotation.set((upper ? -1 : 1) * a, 0, 0)
   jaw.scale.y = upper ? -1 : 1
-  jaw.position.y = both ? (upper ? 1 : -1) * (2.4 + 25 * Math.sin(a)) : 0
+  // The fitted seats set clearance at zero. Place the hinge behind the
+  // last molars so opening cannot close the back of the arch.
+  jaw.position.y = both ? (upper ? 1 : -1) * 30.5 * Math.sin(a) : 0
 }
 const $ = (s) => document.querySelector(s)
 const dialog = () => $('#atlas')
@@ -163,9 +174,12 @@ export async function createAtlas(openTooth, onChange = () => {}) {
     label.title = form.name
     label.onclick = () => select(code)
     $('#numbers').append(label)
-    marks.set(code, { label, anchor })
+    marks.set(code, { label, anchor, code })
   }
   const scratch = new T.Vector3()
+  let labelWidth = 0,
+    previousWidth,
+    previousHeight
   let drawing = false
   function draw() {
     drawing = false
@@ -173,15 +187,23 @@ export async function createAtlas(openTooth, onChange = () => {}) {
     const width = canvas.clientWidth,
       height = canvas.clientHeight
     if (width < 1 || height < 1) return
-    const ratio = Math.min(3, Math.max(1, devicePixelRatio), Math.max(1, Math.sqrt(8000000 / (width * height))))
+    const ratio = Math.min(
+      3,
+      Math.max(1, devicePixelRatio),
+      Math.max(1, Math.sqrt(8000000 / (width * height))),
+    )
     const bw = Math.round(width * ratio),
       bh = Math.round(height * ratio)
     if (canvas.width !== bw || canvas.height !== bh) {
       renderer.setSize(bw, bh, false)
     }
+    if (!labelWidth || canvas.width !== previousWidth || canvas.height !== previousHeight) {
+      labelWidth = parseFloat(getComputedStyle(marks.get(11).label).width) || 24
+      previousWidth = canvas.width
+      previousHeight = canvas.height
+    }
     const a = mode === 'both' ? (Number($('#jawAngle').value) * Math.PI) / 180 : Math.PI * 0.5
-    const extent =
-      mode === 'both' ? 15 + Math.hypot(95 * Math.sin(a), 37 * Math.cos(a)) + 22 * Math.cos(a) : 82
+    const extent = mode === 'both' ? 8 + 136 * Math.sin(a) + 40 * Math.cos(a) : 82
     const unit = Math.min(height / (extent + 2), width / 96) * zoom
     lens.left = -width / (2 * unit)
     lens.right = -lens.left
@@ -201,20 +223,62 @@ export async function createAtlas(openTooth, onChange = () => {}) {
     }
     renderer.render(scene, lens)
     onChange({ current, mode, showNumbers, showGums, angle: Number($('#jawAngle').value) })
+    // At closure the rear teeth project almost onto each other. Spread
+    // adjacent numbers a short distance, then give the selected and near
+    // teeth priority where there is no space left for another label.
+    const placed = []
     for (const obj of all) {
-      const n = obj.userData.code
-      const { label, anchor } = marks.get(n)
-      const pos = scratch.copy(anchor).applyMatrix4(obj.parent.matrixWorld).project(lens)
-      const hide =
-        !showNumbers || !obj.parent.visible || Math.abs(pos.x) > 0.967 || Math.abs(pos.y) > 0.967
-      if (label.hidden !== hide) label.hidden = hide
-      if (!hide) {
-        const left = ((pos.x + 1) * 50).toFixed(2) + '%',
-          top = ((1 - pos.y) * 50).toFixed(2) + '%'
-        if (label.style.left !== left) label.style.left = left
-        if (label.style.top !== top) label.style.top = top
-        label.classList.toggle('active', current === n)
+      const mark = marks.get(obj.userData.code)
+      const pos = scratch.copy(mark.anchor).applyMatrix4(obj.parent.matrixWorld).project(lens)
+      const visible =
+        showNumbers && obj.parent.visible && Math.abs(pos.x) < 1 && Math.abs(pos.y) < 1
+      if (!visible) {
+        mark.label.hidden = true
+        continue
       }
+      mark.x = mark.px = (pos.x + 1) * width * 0.5
+      mark.y = mark.py = (1 - pos.y) * height * 0.5
+      mark.order = mark.code === current ? -2 : pos.z
+      placed.push(mark)
+    }
+    const pad = labelWidth * 0.5 + 2
+    const d = 2 * pad
+    for (let pass = 0; pass < 18; pass++) {
+      let overlaps = false
+      for (let i = 0; i < placed.length; i++) {
+        const a = placed[i]
+        for (let j = 0; j < i; j++) {
+          const b = placed[j]
+          const dx = a.x - b.x,
+            dy = a.y - b.y
+          if (Math.abs(dx) >= d || Math.abs(dy) >= d) continue
+          overlaps = true
+          const axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+          const delta = a[axis] - b[axis] || 0.0001
+          const initial = axis === 'x' ? a.px - b.px : a.py - b.py
+          const move = (Math.sign(initial || delta) * d - delta) * 0.5
+          a[axis] += move
+          b[axis] -= move
+        }
+        a.x = clamp(a.x, Math.max(pad, a.px - 1.25 * d), Math.min(width - pad, a.px + 1.25 * d))
+        a.y = clamp(a.y, Math.max(pad, a.py - d), Math.min(height - pad, a.py + d))
+      }
+      if (!overlaps) break
+    }
+    const visible = []
+    for (const mark of placed.sort((a, b) => a.order - b.order)) {
+      const { label, code, x, y } = mark
+      const hide = visible.some(
+        (b) => Math.abs(x - b.x) < labelWidth + 1 && Math.abs(y - b.y) < labelWidth,
+      )
+      if (label.hidden !== hide) label.hidden = hide
+      if (hide) continue
+      visible.push(mark)
+      const left = x.toFixed(2) + 'px',
+        top = y.toFixed(2) + 'px'
+      if (label.style.left !== left) label.style.left = left
+      if (label.style.top !== top) label.style.top = top
+      label.classList.toggle('active', current === code)
     }
   }
   function update() {

@@ -10,11 +10,12 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+
 import numpy as np
-from scipy.ndimage import map_coordinates
-from skimage.measure import marching_cubes
 import trimesh
-from pearl import union, ell, decoration
+from bundles import NAMES, Space, add_meshes, design, fit
+from pearl import canal_z, center, cervical_layers, decoration, ell, union
+from skimage.measure import marching_cubes
 
 OUT = Path("public/models")
 GLB = OUT / "teeth"
@@ -55,43 +56,43 @@ teeth = {
         [(-0.13, 2.34, 9.03, 3.05), (0.12, -2.14, 8.92, 3.06)],
     ),
     16: (
-        6.28,
-        5.75,
+        5.57,
+        6.16,
         10.4,
         [
             root(
-                -2.27, 1.45, -3.79, 2.61, -7.17, 2.44, 2.63, -0.36, 0.36, (0.81, -0.81)
+                -2.16, 1.54, -1.69, 2.61, -7.46, 2.34, 2.63, -0.96, 0.36, (0.81, -0.81)
             ),
-            root(2.22, 1.75, 3.66, 2.72, -6.53, 2.34, 2.27, 0.34, 0.31),
-            root(-0.09, -2.12, 0.38, -3.67, -7.56, 2.97, 2.42, 0.18, -0.39),
+            root(2.10, 1.86, 3.28, 2.72, -6.86, 2.34, 2.27, 0.34, 0.31),
+            root(-0.09, -2.28, 0.38, -3.67, -7.81, 2.97, 2.42, 0.18, -0.39),
         ],
         [
-            (-2.68, 2.24, 9.12, 3.43),
-            (2.63, 2.4, 8.78, 3.23),
-            (-2.17, -2.05, 9.35, 3.77),
-            (2.59, -2.11, 8.55, 3.02),
+            (-2.34, 2.54, 9.12, 3.36),
+            (2.21, 2.29, 8.93, 3.24),
+            (-2.04, -2.38, 9.39, 3.77),
+            (2.38, -2.34, 8.55, 2.94),
         ],
     ),
     17: (
-        6.01,
-        5.61,
+        5.13,
+        6.02,
         9.8,
         [
-            root(-2, 1.46, -2.64, 2.21, -7.02, 2.53, 2.4, -0.65, 0.26),
-            root(2.06, 1.49, 3.42, 2.28, -6.26, 2.38, 2.28, 0.17, 0.15),
-            root(-0.03, -1.98, 1.17, -3.06, -7.28, 2.98, 2.43, -0.17, -0.37),
+            root(-1.96, 1.55, -1.42, 2.21, -7.33, 2.39, 2.4, -0.88, 0.26),
+            root(2.01, 1.58, 3.07, 2.28, -6.65, 2.38, 2.28, 0.17, 0.15),
+            root(-0.03, -2.12, 1.17, -3.06, -7.62, 2.98, 2.43, -0.17, -0.37),
         ],
         [
-            (-2.49, 2.18, 9.24, 3.4),
-            (2.63, 2.33, 8.86, 3.14),
-            (-1.96, -2.16, 9.31, 3.56),
-            (2.39, -1.87, 8.29, 2.71),
+            (-2.04, 2.44, 9.24, 3.32),
+            (2.08, 2.28, 8.88, 3.10),
+            (-1.86, -2.39, 9.31, 3.56),
+            (2.16, -2.25, 8.35, 2.71),
         ],
     ),
     # Example of a compact third molar with confluent roots.
     18: (
-        5.52,
-        5.28,
+        4.98,
+        5.77,
         8.9,
         [
             root(-1.62, 1.25, -0.27, 1.43, -6.21, 2.67, 2.16, -0.61, 0.07),
@@ -99,9 +100,9 @@ teeth = {
             root(0, -1.61, 1.39, -1.27, -6.59, 2.81, 2.47, -0.54, -0.37),
         ],
         [
-            (-2.25, 2.12, 9.07, 3.28),
-            (2.17, 2.17, 8.56, 3.02),
-            (-0.54, -1.89, 9.32, 3.71),
+            (-2.02, 2.26, 9.07, 3.28),
+            (2.08, 2.16, 8.68, 3.02),
+            (-0.82, -2.04, 9.32, 3.71),
         ],
     ),
     31: (3.28, 3.25, 5.3, single(0.14, -0.14, -7.02, 2.25, 2.94, -0.07), []),
@@ -126,8 +127,8 @@ teeth = {
         5.48,
         11.2,
         [
-            root(-2.56, 0, -3.92, 0.1, -7.31, 2.6, 3.85, -0.53, 0.17, (1.23, -1.23)),
-            root(2.56, 0.06, 4.3, -0.27, -6.9, 2.59, 3.41, 0.1, -0.1),
+            root(-2.56, 0, -2.01, 0.1, -7.65, 2.6, 3.85, -1.12, 0.17, (1.23, -1.23)),
+            root(2.56, 0.06, 4.3, -0.27, -7.21, 2.59, 3.41, 0.1, -0.1),
         ],
         [
             (-3.58, 2.02, 9.04, 3.15),
@@ -237,11 +238,15 @@ def posterior(code, x, y, z, a, b, cusps):
     y0 = 4.72 if code != 34 else 4.31
     shoulder = 0.946 + 0.058 * sat((y - 2.15) / 2.7)
     if code in (16, 17, 18):
-        shoulder = shoulder - (0.084 if code == 16 else 0.127) * sat(x / a) * sat(
+        # Round the distolingual corner progressively towards the third
+        # molar. Only shear the outline, never the shared cusp landmarks.
+        shoulder = shoulder - {16: 0.11, 17: 0.22, 18: 0.37}[code] * sat(x / a) * sat(
             -z / b
         )
-        x = x - 0.061 * z
-    outer = ell(x, y - y0, z, a * shoulder, 4.49, b, 2.49 if mo else 2.22)
+        edge = x + 0.142 * z
+    else:
+        edge = x
+    outer = ell(edge, y - y0, z, a * shoulder, 4.49, b, 2.49 if mo else 2.22)
     if code == 34:
         outer = ell(
             x, y - y0 + np.minimum(0.0, -z) * -0.14, z, a * shoulder, 4.67, b, 2.21
@@ -253,10 +258,42 @@ def posterior(code, x, y, z, a, b, cusps):
         dome = h - (0.208 if mo else 0.258) * r2 * (3.27 / w) ** 2
         lid = -union(-lid, -dome, 0.84)
     # Pit/fissure patterns are shallow and round, preserving a friendly crown.
-    fissure = np.exp(-(((z - 0.19 * np.sin(x * 1.65)) / 0.238) ** 2))
-    if mo:
-        fissure += 0.69 * np.exp(-(((x - 0.15 * np.sin(z * 1.32)) / 0.27) ** 2))
-    lid = lid - 0.168 * fissure * np.exp(-0.041 * (x * x + z * z))
+    if code in (16, 17, 18):
+        # Oblique ridge from the mesiolingual to the distobuccal cusp.
+        # Two shallow fossae flank it. The three-cusp design has no
+        # distolingual cusp and therefore no fourth groove.
+        ax, az = cusps[2][:2]
+        bx, bz = cusps[1][:2]
+        dx, dz = bx - ax, bz - az
+        length = np.hypot(dx, dz)
+        cross = ((x - ax) * dz - (z - az) * dx) / length
+        u = ((x - ax) * dx + (z - az) * dz) / length**2
+        band = np.exp(-((cross / 0.88) ** 2) - ((u - 0.48) / 0.45) ** 4)
+        lid += 0.62 * band
+        core = np.exp(-(((z - 0.17 + 0.16 * x) / 0.25) ** 2)) * sat((-x + 0.15) / 0.83)
+        buccal = np.exp(-(((x + 0.48 - 0.16 * z) / 0.27) ** 2)) * sat((z - 0.07) / 0.8)
+        fissure = core + buccal
+        if code != 18:
+            distal = (
+                np.exp(-(((cross - 1.42) / 0.26) ** 2))
+                * sat((u - 0.08) * 7)
+                * sat((0.94 - u) * 5)
+            )
+            lingual = np.exp(-(((x - 0.67 + 0.11 * z) / 0.26) ** 2)) * sat(
+                (-z - 1.17) * 1.4
+            )
+            fissure += distal + lingual
+    elif code == 35:
+        # The two arms surround the buccal cusp. The stem separates the
+        # two smaller lingual cusps, meeting the arms at the central pit.
+        arm = 0.31 * np.sqrt(x * x + 0.06) - 0.37
+        fissure = np.exp(-(((z - arm) / 0.25) ** 2))
+        fissure += np.exp(-(((x + 0.11 * z) / 0.255) ** 2)) * sat((-z - 0.17) * 2.4)
+    else:
+        fissure = np.exp(-(((z - 0.19 * np.sin(x * 1.65)) / 0.238) ** 2))
+        if mo:
+            fissure += 0.69 * np.exp(-(((x - 0.15 * np.sin(z * 1.32)) / 0.27) ** 2))
+    lid = lid - 0.215 * fissure * np.exp(-0.041 * (x * x + z * z))
     # Bias toward the cusps while retaining the rounded outer shoulder.
     outer = outer - 0.634 * sat((y - 5) / 3.46)
     crown = -union(-outer, lid - y, 1.35)
@@ -269,7 +306,8 @@ def horn_list(code):
         return [(x * 0.79, z * 0.75, 3.11 + (h - 7.2) * 0.97) for x, z, h, _ in cusps]
     if code % 10 == 3:
         return [(-0.21, 0.29, 6.19)]
-    return [(a * i * 0.428, 0.29, 6.03 - i * i * 0.362 - i * 0.134) for i in [-1, 0, 1]]
+    # Two rounded lateral peaks on a continuous incisal fan.
+    return [(a * i * 0.359, 0.24, 5.84 - i * 0.105) for i in (-1, 1)]
 
 
 def fields(code, x, y, z):
@@ -293,10 +331,13 @@ def fields(code, x, y, z):
         chamber_depth,
         2.43,
     )
+    if code % 10 in (1, 2):
+        fan = ell(x, y - 4.29, z - 0.18, a * 0.456, 1.24, 0.74, 2.69)
+        p = union(p, fan, 0.71)
     for hx, hz, h in horn_list(code):
         start = 3.14 if front else 2.74
         u = sat((y - start) / (h - start))
-        w = 0.495 if front and code % 10 < 3 else 0.865
+        w = a * 0.155 if front and code % 10 < 3 else 0.865
         d = 0.63 if front else 0.86
         horn = ell(
             x - hx * (0.61 + 0.39 * u),
@@ -332,13 +373,11 @@ def fields(code, x, y, z):
                 - radius
             )
             p = union(p, tube, 0.66)
-    cej = 1.97 + 0.15 * np.cos(1.08 * x) + 0.129 * np.sin(z * 0.89)
-    if front:
-        cej += 0.43 * (x / a) ** 2
     p = np.maximum(p, s - 0.04 + np.clip(y + 6, 0, 1) * 0.03)
-    thickness = np.clip(0.18 + (0.168 if front else 0.227) * (y - cej), 0.115, 1.62)
-    e = np.maximum(-s - thickness, cej - y)
-    cement = sat((cej - y) * 3) * (0.18 + 0.104 * sat((2 - y) / 9))
+    curvature = (1.9 if code % 10 < 3 else 1.49) if front else (0.72 if mo else 1.04)
+    e, cement = cervical_layers(
+        s, x, y, z, a, b, curvature, 0.168 if front else 0.227, 1.62
+    )
     return np.stack([s, e, p, np.broadcast_to(cement, s.shape)], axis=-1)
 
 
@@ -355,7 +394,7 @@ def make_field(code):
     return data
 
 
-def colorize(scene, mesh, name, color):
+def paint(mesh, name, color):
     assert mesh.is_volume, name
     mesh.visual = trimesh.visual.TextureVisuals(
         material=trimesh.visual.material.PBRMaterial(
@@ -365,45 +404,16 @@ def colorize(scene, mesh, name, color):
             metallicFactor=0,
         )
     )
-    scene.add_geometry(mesh, node_name=name, geom_name=name)
-
-
-def pipe(xyz, radii):
-    # Parallel-transport the frame to avoid rotating a tube at a bend.
-    t = np.gradient(xyz, axis=0)
-    t /= np.linalg.norm(t, axis=1)[:, None]
-    u = np.empty_like(t)
-    previous = np.eye(3)[np.argmin(abs(t[0]))]
-    for i, vec in enumerate(t):
-        v = previous - np.dot(previous, vec) * vec
-        previous = v / np.linalg.norm(v)
-        u[i] = previous
-    w = np.cross(t, u)
-    n = 9
-    angle = np.arange(n)[None, :, None] * (np.pi * 2 / n)
-    vertices = (
-        xyz[:, None]
-        + radii[:, None, None]
-        * (u[:, None] * np.cos(angle) + w[:, None] * np.sin(angle))
-    ).reshape(-1, 3)
-    faces = []
-    for i in range(len(vertices) - n):
-        j = i + 1 if i % n != n - 1 else i + 1 - n
-        faces.extend([(i, j, i + n), (j, j + n, i + n)])
-    for i in range(1, n - 1):
-        faces.extend([(0, i + 1, i), (-n, i - n, i + 1 - n)])
-    return trimesh.Trimesh(vertices, np.asarray(faces) % len(vertices), process=False)
 
 
 def centerlines(code):
     paths = []
     if code == 37:
         for sign, side in [(-1, 1), (-1, -1), (1, 0)]:
-            y = np.linspace(2.35, -6.18 + sign * 0.111, 37)
-            norm = np.where(y < 0, y / 0.86, y)
-            t = sat((2.2 - norm) / 9.6)
-            x = sign * (2.52 + 1.65 * t + 0.22 * np.sin(t * 4.7))
-            z = side * (1.28 - 0.72 * sat((2.35 - norm) / 9.9) ** 2)
+            # Stay inside the rounded apex even for the two off-axis canals.
+            y = np.linspace(2.35, -7.14 + sign * 0.06, 37)
+            x = center(y, sign)
+            z = canal_z(y, side)
             paths.append(np.column_stack((x, y, z)))
     else:
         for r in teeth[code][3]:
@@ -415,77 +425,11 @@ def centerlines(code):
 
 
 def neurovascular(code, data, scene):
-    from scipy.interpolate import CubicSpline
-
-    atlas = np.full((144, 128, 100, 3), 0.365, dtype="f")
-    # Store the vascular volume at 0.10 pitch. Limit its samples to the
-    # envelope of the pulp for the same reason as the high-resolution molar.
-    for channel, (name, color) in enumerate(
-        [("Artery", "ec2534"), ("Vein", "237cfe"), ("Nerve", "ffcf31")]
-    ):
-        branches = []
-
-        def branch(points, widths):
-            lengths = np.r_[0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
-            arc = np.linspace(0, lengths[-1], int(lengths[-1] * 30) + 4)
-            vertices = CubicSpline(lengths, points, bc_type="natural")(arc)
-            radii = np.interp(arc, lengths, widths)
-            grid = (vertices[:, [1, 0, 2]] * [-10, 10, -10]) + [60.5, 62, 61.5]
-            for (k, j, i), (y, x, z), r in zip(np.rint(grid).astype(int), grid, radii):
-                lo = np.maximum(np.array([k, j, i]) - 5, 0)
-                hi = np.minimum(np.array([k, j, i]) + 6, atlas.shape[:3])
-                a, b, c = np.ogrid[lo[0] : hi[0], lo[1] : hi[1], lo[2] : hi[2]]
-                d = np.sqrt((a - y) ** 2 + (b - x) ** 2 + (c - z) ** 2) * 0.1 - r
-                target = atlas[lo[0] : hi[0], lo[1] : hi[1], lo[2] : hi[2], channel]
-                np.minimum(target, d, out=target)
-            take = np.r_[np.arange(0, len(radii) - 1, 4), len(radii) - 1]
-            branches.append(pipe(vertices[take], radii[take]))
-
-        # The three paths meet in the chamber and then branch toward the horns.
-        hub = np.array([0, 2.57 + channel * 0.228, 0.17 + 0.074 * channel])
-        for index, line in enumerate(centerlines(code)):
-            t = np.linspace(0, 1, len(line))
-            w = 0.068 + 0.052 * (1 - t) ** 0.81
-            offset = (channel - 1) * w * 1.84
-            line[:, 0] += offset + 0.015 * np.cos(t * 7 + index)
-            line[:, 2] += (0.25 + (0.64 if channel == 1 else -0.49)) * w
-            base = line[0]
-            span = np.linalg.norm(base - hub)
-            if span > 0.91:
-                towards = base * 0.59 + hub * 0.41
-                towards[1] += 0.08
-                if abs(base[2]) > 1.26:
-                    towards[1] += 0.1
-                pts = np.vstack([hub, towards, line])
-                widths = np.r_[0.121, 0.12, w]
-            else:
-                pts = np.vstack([hub, line])
-                widths = np.r_[0.118, w]
-            branch(pts, widths)
-        for hx, hz, h in horn_list(code):
-            end = np.array(
-                [
-                    hx * 0.936 + (channel - 1) * 0.122,
-                    h - 0.373,
-                    hz * 0.938 + 0.07 * (channel - 1),
-                ]
-            )
-            if end[1] < hub[1] + 0.1:
-                continue
-            middle = hub * 0.33 + end * 0.67
-            middle[1] = min(end[1] - 0.08, 3.38 + channel * 0.17)
-            branch(np.vstack([hub, middle, end]), [0.09, 0.08, 0.058])
-        colorize(scene, trimesh.util.concatenate(branches), name, color)
-    # The atlas has a different origin from the four tissue channels.
-    # Limit all fibers to pulp and to the apical boundary.
-    envelope = np.maximum(data[..., 2], data[..., 0])
-    mask = np.min(atlas, axis=3) < 0.35
-    k, j, i = np.nonzero(mask)
-    stop = map_coordinates(
-        envelope, [k + 48, j + 12.5, i + 3], order=1, mode="constant", cval=1
-    )
-    atlas[mask] = np.maximum(atlas[mask], (stop + 0.012)[:, None])
-    return np.clip(np.rint(atlas * 340) + 128, 0, 255).astype("u1")
+    space = Space(data)
+    trees = design(code, centerlines(code), horn_list(code))
+    add_meshes(scene, fit(trees, space), space, 9)
+    for name, color in zip(NAMES, ["ec2534", "237cfe", "ffcf31"]):
+        paint(scene.geometry[name], name, color)
 
 
 def as_mesh(field, budget, quality=True):
@@ -523,7 +467,9 @@ def add_layers(data, scene):
         ("Cementum", np.maximum.reduce([hard, -e, -s - c, 0.009 - c]), 17300, "f9d8a9"),
         ("PulpSpace", np.maximum(p, s), 11500, "e72849"),
     ]:
-        colorize(scene, as_mesh(field, budget), name, color)
+        mesh = as_mesh(field, budget)
+        paint(mesh, name, color)
+        scene.add_geometry(mesh, node_name=name, geom_name=name)
 
 
 def pack_arch(code, s):
@@ -554,11 +500,13 @@ def make(code, include_mesh):
         data = make_field(code)
         s = data[..., 0]
         packed = np.clip(np.rint(data * 160) + 128, 0, 255).astype("u1")
-        atlas = neurovascular(code, data, scene)
-        (OUT / f"tooth-{code}.bin.gz").write_bytes(
-            gzip.compress(packed.tobytes() + atlas.tobytes(), compresslevel=6, mtime=0)
+        # Stage the tissue bytes; tools/compact.mjs appends the very same
+        # high-resolution atlas used by the web and native renderers.
+        (CACHE / f"tooth-{code}.bin.gz").write_bytes(
+            gzip.compress(packed.tobytes(), compresslevel=6, mtime=0)
         )
         if include_mesh:
+            neurovascular(code, data, scene)
             add_layers(data, scene)
             decoration(scene, s, scale, eye, 7)
     if include_mesh:

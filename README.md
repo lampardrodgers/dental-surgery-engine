@@ -56,4 +56,6 @@ open DentalStudio.xcodeproj
 - [ios](https://github.com/lampardrodgers/dental-surgery-engine/tree/ios) 维护 App。原生界面和文件操作位于 [iOS/DentalStudio](iOS/DentalStudio)，[iOS/Renderer](iOS/Renderer) 负责三维场景与 SwiftUI 的通信。构建脚本使用仓库内的三维引擎源码、数据与模型，编译无需检出其他分支。
 - [main](https://github.com/lampardrodgers/dental-surgery-engine/tree/main) 维护独立的 Three.js 网页、桌面离线包和模型工具。
 
+App 和网页共用同一套牙体、牙弓排布及神经血管数据。细枝沿曲线按 0.02 模型单位采样，几何检查见 [tools/verify_geometry.py](tools/verify_geometry.py)。
+
 模型、比例与流程均为教学示意，不用于诊疗。标本来源、改编说明和许可见 [ATTRIBUTION.md](ATTRIBUTION.md)。

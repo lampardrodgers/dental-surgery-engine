@@ -1,3 +1,5 @@
+import { fiberField } from '../src/volume.js'
+import { Matrix4 } from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -33,7 +35,7 @@ test('32 FDI positions and paired seven-layer GLBs', () => {
 test('Every generated canal is continuous through pulp and markers locate four tissues', () => {
   for (const code of fdiCodes.filter((n) => !info(n).mirror && n !== 37)) {
     const data = gunzipSync(file('models/tooth-' + code + '.bin.gz'))
-    assert.equal(data.length, 192 * 150 * 130 * 4 + 144 * 128 * 100 * 3)
+    assert.ok(fiberField(data, 192 * 150 * 130 * 4).bundles.length > 0)
     const d = info(code)
     for (const path of d.paths)
       for (let j = 1; j < path.length; j++)
@@ -71,6 +73,13 @@ test('Arch includes a valid indexed tooth surface for each design', () => {
 test('GLB arch has 32 individually selectable FDI nodes and two gingiva meshes', () => {
   const glb = file('models/arches.glb')
   const { nodes } = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)))
+  for (const node of nodes) {
+    assert.ok(
+      (node.scale || [1, 1, 1]).every((n) => n > 0),
+      'Reflection in ' + node.name,
+    )
+    if (node.matrix) assert.ok(new Matrix4().fromArray(node.matrix).determinant() > 0)
+  }
   for (const name of [...fdiCodes.map((c) => 'FDI_' + c), 'Gingiva_Upper', 'Gingiva_Lower']) {
     const matches = nodes.filter((n) => n.name === name && Number.isInteger(n.mesh))
     assert.equal(matches.length, 1, name)

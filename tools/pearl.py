@@ -2,8 +2,9 @@
 one distal root with one canal, and four pulp horns. Not scan geometry.
 """
 
-from pathlib import Path
 import gzip
+from pathlib import Path
+
 import numpy as np
 
 out = Path("public/models")
@@ -19,14 +20,40 @@ def ell(x, y, z, a, b, c, n=2):
     ) * np.minimum(np.minimum(a, b), c)
 
 
-def center(y):
+def center(y, sign):
+    """Signed root position in crown-up coordinates (+X distal)."""
     t = np.clip((2.2 - y) / 9.6, 0, 1)
+    if sign < 0:
+        # Keep the two soft lobes separated, then turn the tip distally.
+        return -2.52 + 0.39 * t - 1.09 * np.sin(np.pi * t)
     return 2.52 + 1.65 * t + 0.22 * np.sin(t * 4.7)
+
+
+def canal_z(y, side):
+    t = np.clip((2.35 - y) / 9.9, 0, 1)
+    return side * (1.28 - 0.72 * t**2)
+
+
+def cervical_layers(s, x, y, z, a, b, curvature, slope, limit, base=1.78):
+    """A smooth proximal arch and a tapered, continuous cervical junction.
+
+    Blend the two shells over a short collar. The enamel thins to zero
+    against the cementum. Both can never vanish on the same surface sample.
+    The renderer and exported solids use the same enamel-first partition.
+    """
+    u, v = x / a, z / b
+    proximal = u**2 / (u**2 + v**2 + 0.035)
+    cej = base + (curvature - 0.15 * u) * proximal - 0.055 * v
+    h = y - cej
+    thickness = slope * h + 0.17 * (1 - np.exp(-np.maximum(h, 0) / 0.59))
+    enamel = np.maximum(-s - np.minimum(thickness, limit), -h)
+    t = np.clip(h / 0.83, 0, 1)
+    cement = (1 - t * t * (3 - 2 * t)) * (0.18 + 0.11 * np.clip((2 - y) / 9, 0, 1))
+    return enamel, cement
 
 
 def tissue(x, y, z):
     # A clover-shaped crown. Two unequal grooves gently split the four cusps.
-    y = np.where(y < 0, y / 0.86, y)
     top = np.clip((y - 4.4) / 3.2, 0, 1)
     valley = 0.76 * np.exp(-(((x + 0.12 * np.sin(z * 1.5)) / 1.90) ** 2))
     valley = valley + 0.78 * np.exp(-(((z - 0.16 * np.sin(x)) / 1.19) ** 2))
@@ -44,15 +71,12 @@ def tissue(x, y, z):
     w = 2.76 - 0.92 * t**1.25
     d = 3.90 - 1.65 * t**1.27
     for sign in [-1, 1]:
-        dx = x - sign * center(y)
+        dx = x - center(y, sign)
         h = np.minimum(y + 5.48 - (sign * 0.09), 0) + np.maximum(y - 0.79, 0)
         root = ell(dx, h, z, w, w, d - sign * 0.17, 2.0)
         s = union(s, root, 1.52)
     # Thin at the neck, thickest at the cusps. e<0 identifies enamel.
-    cej = 1.97 + 0.17 * np.cos(x * 1.06) + 0.08 * np.sin(z)
-    thickness = np.clip(0.19 + 0.24 * (y - cej), 0.12, 1.69)
-    e = np.maximum(-s - thickness, cej - y)
-    c = np.clip((cej - y) * 3, 0, 1) * (0.18 + 0.13 * t)
+    e, c = cervical_layers(s, x, y, z, 7.07, 5.71, 0.74, 0.24, 1.69)
     # Arched chamber roof and horns under each cusp.
     p = ell(x, y - 2.45, z, 3.18, 1.61, 2.51, 2.5)
     for sign in [-1, 1]:
@@ -70,8 +94,8 @@ def tissue(x, y, z):
     for sign, side in [(-1, 1), (-1, -1), (1, 0)]:
         depth = np.clip((2.35 - y) / 9.9, 0, 1)
         radius = 0.19 + (0.55 if sign < 0 else 0.69) * (1 - depth) ** 1.48
-        dz = z - side * (1.28 - 0.72 * depth**2)
-        u = x - sign * center(y)
+        dz = z - canal_z(y, side)
+        u = x - center(y, sign)
         canal = (
             np.sqrt(
                 u * u

@@ -1,15 +1,14 @@
 // Reuse the continuous tubes already authored for the downloadable GLBs.
-// tools/bundles.py uses 12 vertices per ring, tools/dentition.py uses 9.
+// The specimen and 37/47 have 12 vertices per ring. Other teeth have 9.
 // Read the triangle connections as well as the rings: joining two consecutive
 // *branches* would draw a fictitious strand across the pulp chamber.
 import { readFileSync } from 'node:fs'
-import { gzipSync, gunzipSync } from 'node:zlib'
 
 export function tubeSegments(file) {
   const bytes = readFileSync(file)
   const end = 20 + bytes.readUInt32LE(12)
   const { accessors, bufferViews, meshes } = JSON.parse(bytes.toString('utf8', 20, end))
-  const ring = /(?:pearl|scan)\.glb$/.test(file) ? 12 : 9
+  const ring = /(?:pearl|scan|cutaway|47)\.glb$/.test(file) ? 12 : 9
   const array = (id, components, format, Type) => {
     const a = accessors[id],
       view = bufferViews[a.bufferView]
@@ -59,8 +58,12 @@ export function tubeSegments(file) {
         positions[start + 2] - z,
       )
       if (!(radius > 0.009 && radius < 0.16)) throw Error('Invalid tube radius in ' + file)
-      // A sub-voxel tip must remain continuous through trilinear interpolation.
-      const current = [x, y, z, Math.max(0.021, radius)]
+      if (radius < 0.01899) throw Error('Tip too thin for interpolation in ' + file)
+      for (const [i, q] of [x, y, z].entries()) {
+        if (q - radius <= origin[i] || q + radius >= origin[i] + size[i] * 0.2)
+          throw Error('Fiber outside the texture bounds in ' + file)
+      }
+      const current = [x, y, z, Math.max(0.019, radius)]
       if (connected[n]) segments.push([channel, prior, current])
       prior = current
     }
@@ -76,7 +79,6 @@ const origin = [-6.4, -8.4, -4.2]
 const side = 11,
   width = 16 * side
 const radius = Math.sqrt(3) * 0.1
-const tissueBytes = 192 * 150 * 130 * 4
 
 export function bakeFibers(segments) {
   const [nx, ny, nz] = size
@@ -99,7 +101,18 @@ export function bakeFibers(segments) {
       y1 = Math.min(ny - 1, Math.floor((y + Math.max(dy, 0) + limit) * 5))
     const z0 = Math.max(0, Math.floor((z + Math.min(dz, 0) - limit) * 5)),
       z1 = Math.min(nz - 1, Math.floor((z + Math.max(dz, 0) + limit) * 5))
-    const segment = { x, y, z, dx, dy, dz, inv, channel, r: a[3], dr: b[3] - a[3] }
+    const segment = {
+      x,
+      y,
+      z,
+      dx,
+      dy,
+      dz,
+      inv,
+      channel,
+      r: a[3],
+      dr: b[3] - a[3],
+    }
     for (let k = z0; k <= z1; k++)
       for (let j = y0; j <= y1; j++)
         for (let i = x0; i <= x1; i++) {
@@ -165,10 +178,7 @@ export function bakeFibers(segments) {
   return { pages, atlas, depth }
 }
 
-export function packModel(volume, model) {
-  const packed = gunzipSync(readFileSync(volume))
-  if (packed.length !== tissueBytes + 144 * 128 * 100 * 3)
-    throw Error('Invalid tissue volume: ' + volume)
-  const { pages, atlas } = bakeFibers(tubeSegments(model))
-  return gzipSync(Buffer.concat([packed.subarray(0, tissueBytes), pages, atlas]), { level: 6 })
+export function fiberBytes(file) {
+  const { pages, atlas } = bakeFibers(tubeSegments(file))
+  return Buffer.concat([Buffer.from('DFB1'), pages, atlas])
 }
