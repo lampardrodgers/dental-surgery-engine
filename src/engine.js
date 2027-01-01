@@ -153,10 +153,24 @@ export async function engine(canvas, invalidate = () => {}) {
     }
   }
   const dimensions = (source, size) => (source.half ? size.map((n) => n / 2) : size)
-  uniform('model', field(volumes.full, dimensions(volumes, [260, 300, depth]), RGBAFormat))
-  uniform('bundles', field(volumes.bundles, dimensions(volumes, [200, 256, 288]), RGBFormat))
+  function bindVolumes(data) {
+    const update = (name, bytes, size, format) => {
+      const old = uniforms[name]?.value
+      const image = old?.image
+      if (image && image.width === size[0] && image.height === size[1] && image.depth === size[2]) {
+        image.data = bytes
+        old.needsUpdate = true
+      } else {
+        uniform(name, field(bytes, size, format))
+        old?.dispose()
+      }
+    }
+    update('model', data.full, dimensions(data, [260, 300, depth]), RGBAFormat)
+    update('bundles', data.bundles, data.bundleSize, RGBFormat)
+    update('fiberPages', data.pages, [64, 72, 52], RGBAFormat)
+  }
+  bindVolumes(volumes)
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
-  uniform('halfVol', +!!volumes.half)
   setPathUniforms(sites)
   const scene = new Scene()
   const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
@@ -250,24 +264,11 @@ export async function engine(canvas, invalidate = () => {}) {
       return
     }
     const next = await loadVolumes(worn, key, compact)
-    for (const [name, bytes, size, format] of [
-      ['model', next.full, [260, 300, depth], RGBAFormat],
-      ['bundles', next.bundles, [200, 256, 288], RGBFormat],
-    ]) {
-      const old = uniforms[name].value
-      if (!!volumes.half === !!next.half) {
-        old.image.data = bytes
-        old.needsUpdate = true
-      } else {
-        uniform(name, field(bytes, dimensions(next, size), format))
-        old.dispose()
-      }
-    }
+    bindVolumes(next)
     sites = measureSites(next.full, code)
     setPathUniforms(sites)
     grid.build(next)
     volumes = next
-    uniform('halfVol', +!!volumes.half)
     current = key
   }
   const fxStamp = (fx) => {

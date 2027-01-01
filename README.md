@@ -218,13 +218,16 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r tools/requirements.txt
 .venv/bin/python tools/reconstruct.py
 .venv/bin/python tools/dentition.py --jobs 3
+.venv/bin/python tools/fit_arch.py
 node tools/export-arch.mjs
-npm run models:compact
+npm run models:compact -- --staged
+.venv/bin/python tools/verify_geometry.py
 ```
 
-体数据按切片、行、列排列，每点四个 uint8 值。前三项分别是外表面、釉质和髓腔的有符号距离（内负外正），第四项是估算的牙骨质厚度。解码方式为 (值 − 128) × 0.05 / 8 mm，远场在约 ±0.8 mm 截断。scan.bin.gz 为 332 × 300 × 260，pearl.bin.gz 为 384 × 300 × 260。血管神经另以 288 × 256 × 200 的三通道距离场保存。
+体数据按切片、行、列排列，每点四个 uint8 值。前三项分别是外表面、釉质和髓腔的有符号距离（内负外正），第四项是估算的牙骨质厚度。解码方式为 (值 − 128) × 0.05 / 8 mm，远场在约 ±0.8 mm 截断。scan.bin.gz 为 332 × 300 × 260，pearl.bin.gz 为 384 × 300 × 260。独立的 `bundles.bin.gz` 和 `pearl-fibers.bin.gz` 提供对应的神经和血管。
 
-其余牙型使用 tools/dentition.py 的参数、髓角和根管路径构建，按 0.10 间距保存，文件 tooth-XX.bin.gz 解压后前 192 × 150 × 130 × 4 字节为组织，后 144 × 128 × 100 × 3 字节为血管神经。表面网格与单牙材质对应体数据。镜像牙位在工作台由局部坐标翻转，独立 GLB 直接保存镜像后的几何和绕序。全口低面数模型复用 src/arch.js 的排布算法。
+其余牙型与移动端的 `compact-pearl.bin.gz`、`compact-scan.bin.gz` 使用 0.10 间距的组织场。解压后前 192 × 150 × 130 × 4 字节为组织，后面紧接神经与血管。左右牙共用基础数据，独立 GLB 直接保存镜像后的几何和三角形绕序。
 
+网页、离线包和 iOS 使用相同的神经与血管数据。四字节标识 `DFB1` 后是 64 × 72 × 52 × 4 的索引表，随后是宽高各 176、深度可变的三通道距离场。沿曲线按 0.02 间距采样，每个局部块有 11 × 11 × 11 个采样点，相邻块共用边界值。只更新神经路径时可运行 `npm run models:compact` 复用现有组织场。
 
-触屏小屏设备和三维纹理尺寸受限的设备使用 compact-pearl.bin.gz、compact-scan.bin.gz。两者与其他牙型使用相同的 0.10 采样间距和文件布局。由 `npm run models:compact` 从原始距离场生成。每次启动时选择一次，旋转屏幕、拖动和播放时保持不变。薄层和细分支为教学示意，原始 GLB 下载不受影响。
+[牙弓生成器](tools/fit_arch.py) 依据牙面距离生成 [排布参数](src/arch-layout.json)。工作台与导出的全口模型共用这套参数。[几何检查](tools/verify_geometry.py) 核对组织连通、神经血管与髓腔的关系、牙弓开合间隙和导出方向。比例与开合均为教学示意，详见[模型取舍与参考资料](ATTRIBUTION.md)。

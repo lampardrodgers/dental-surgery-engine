@@ -1,3 +1,4 @@
+import { fiberField } from '../src/volume.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -68,7 +69,7 @@ test('Compact phone assets preserve the 37/47 canals, chamber and the CT specime
     const data = gunzipSync(
       readFileSync(new URL('../public/models/' + name + '.bin.gz', import.meta.url)),
     )
-    assert.equal(data.length, tissue + 144 * 128 * 100 * 3)
+    assert.ok(fiberField(data, tissue).bundles.length > 0)
     const full = data.subarray(0, tissue)
     for (const code of [37, 47]) {
       const sites = measureSites(full, code)

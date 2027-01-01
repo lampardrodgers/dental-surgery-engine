@@ -45,23 +45,41 @@ export async function readVolume(name, slices, size = planeBytes) {
   return data
 }
 
+// DFB1 is the same on desktop, touch browsers and the native bundle.
+// A version marker distinguishes cached dense assets from sparse pages.
+export function fiberField(data, offset = 0) {
+  const header = data.subarray(offset, offset + 4)
+  const start = offset + 4 + 64 * 72 * 52 * 4
+  const layers = (data.length - start) / (176 * 176 * 3)
+  if (String.fromCharCode(...header) !== 'DFB1' || layers <= 0 || layers > 256 || layers % 11 !== 0)
+    throw Error('神经血管模型数据不匹配，请刷新重试')
+  return {
+    pages: data.subarray(offset + 4, start),
+    bundles: data.subarray(start),
+    bundleSize: [176, 176, layers],
+  }
+}
+
 export async function loadVolumes(worn = false, type = 37, compact = false) {
   if (compact || (!worn && type !== 37)) {
     const tissueBytes = 192 * 150 * 130 * 4
-    const vesselBytes = 144 * 128 * 100 * 3
     const name = worn ? 'compact-scan' : type === 37 ? 'compact-pearl' : 'tooth-' + type
-    const data = await readVolume(name, 1, tissueBytes + vesselBytes)
-    return { full: data.subarray(0, tissueBytes), bundles: data.subarray(tissueBytes), half: true }
+    const data = await readVolume(name)
+    return {
+      full: data.subarray(0, tissueBytes),
+      ...fiberField(data, tissueBytes),
+      half: true,
+    }
   }
-  const [data, bundles] = await Promise.all([
+  const [data, fibers] = await Promise.all([
     readVolume(worn ? 'scan' : 'pearl', worn ? 332 : 384),
-    readVolume(worn ? 'bundles' : 'pearl-fibers', 288, 256 * 200 * 3),
+    readVolume(worn ? 'bundles' : 'pearl-fibers'),
   ])
-  if (!worn) return { full: data, bundles }
+  if (!worn) return { full: data, ...fiberField(fibers) }
   const full = new Uint8Array(depth * planeBytes)
   full.fill(255, 0, 52 * planeBytes)
   full.set(data, 52 * planeBytes)
-  return { full, bundles }
+  return { full, ...fiberField(fibers) }
 }
 
 export function indexOf(x, y, z) {
