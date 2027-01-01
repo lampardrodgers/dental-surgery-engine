@@ -321,23 +321,27 @@ vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
 }
 #endif
 
-float decay(vec3 p,float t){
+// In the untreated progression the white spot is the footprint of the
+// lesion. The opening develops *inside* that footprint. At any fixed depth
+// the affected cross section only grows, including below the junction.
+// Both fields depend on time alone so scrubbing and comparison are reversible.
+float decay(vec3 p,float t,bool opening){
   vec2 v=axial(p);
   float w=entry.w;
   float enamel=depthInfo.x;
   float root=step(1.5,depthInfo.w);
   float depth=mix(.015,enamel,smoothstep(0.,.48,t));
-  depth+=max(0.,depthInfo.y-enamel)*smoothstep(.43,1.,t);
-  float early=1.-smoothstep(.21,.4,t);
-  float r=w*(.31+.115*t+.32*early+.21*root)*smoothstep(-.04,.22,t);
-  float irregular=(.034*sin(p.x*7.+p.z*4.)+.037*cos(p.z*5.2-p.y*4.6))*smoothstep(.04,.25,t);
-  float neck=r*(1.+.24*cos(3.14*v.y/max(.24,enamel)));
-  float throat=roundMax(v.x-neck,v.y-depth,.31*w);
-  float spread=w*(.63+.19*t)*smoothstep(.32,.64,t);
-  float reach=max(.13,(depth-enamel)*.61+.04*w);
-  float shape=max(.32,spread/reach);
-  float bulb=(length(vec2(v.x,(v.y-depth+reach)*shape))-spread)/max(1.,shape);
-  return min(throat,bulb+(1.-smoothstep(.04,.24,spread))*w)+irregular;
+  depth+=max(0.,depthInfo.y-enamel)*smoothstep(.43,1.07,t);
+  float rim=1.-smoothstep(0.,max(.38,enamel),v.y);
+  float spread=smoothstep(.32,.68,t)*smoothstep(enamel-.21*w,enamel+.22*w,v.y);
+  float r=opening ? .23+.19*t+.10*rim+.19*root+.23*spread
+                  : .38+.095*t+.38*rim+.16*root+.39*spread;
+  float irregular=.034*sin(p.x*7.+p.z*4.)+.037*cos(p.z*5.2-p.y*4.6);
+  // Fixed texture avoids breathing at the edge of a stationary patch.
+  float radius=(w*r-irregular)*smoothstep(-.04,.22,t);
+  // Round the advancing front without pulling the shoulder away from the DEJ.
+  float bow=.57*min(w,v.x*v.x/w)*smoothstep(.26*enamel,enamel+.44*w,v.y);
+  return roundMax(v.x-radius,v.y+bow-depth,.31*w);
 }
 // Invert a rigid displacement of the chipped cusp around a crown pivot. The
 // moving piece samples the original tissue field at its original position.
@@ -374,12 +378,12 @@ float apicalZone(vec3 p){
   return length(q*vec3(.91,1.17,1.))-(1.89*pow(pathology.y,.75))+.068*sin(q.x*5.+q.y*1.3)*sin(q.z*5.);
 }
 vec4 operateImpl(vec3 p,vec4 d,vec4 s,bool marching){
-  if(disease.x>.17){
+  if(disease.x>.25){
     vec3 de=p-entry.xyz;
     float rMax=max(depthInfo.x,depthInfo.y)+2.2*entry.w+1.;
     if(dot(de,de)<rMax*rMax){
-      float opening=smoothstep(.17,.46,disease.x);
-      float bite=decay(p,disease.x*.82)+(.093+.95*(1.-opening))*entry.w;
+      float opening=smoothstep(.25,.4,disease.x);
+      float bite=decay(p,disease.x*.82,true)+(.068+.78*(1.-opening))*entry.w;
       d.xyz=max(d.xyz,vec3(-bite));
     }
   }
@@ -483,7 +487,7 @@ vec3 illustrate(vec3 color,vec3 p,int id,float key,vec4 s,bool section){
   if(id>2)return restoreColor(color,p,id,key,s,section);
   if(disease.x>.0){
     float t=disease.x;
-    float edge=decay(p,t)+.088*(noise(6.4*p)-.5);
+    float edge=decay(p,t,false)+.088*(noise(6.4*p)-.5);
     float onset=smoothstep(0.,.17,t);
     float dark=smoothstep(.19,.42,t);
     float f=onset*(1.-smoothstep(-.048,.116,edge));

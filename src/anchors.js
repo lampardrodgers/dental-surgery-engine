@@ -9,7 +9,7 @@ function lesion(site, progress, outer) {
   const depth =
     0.015 +
     (enamel - 0.015) * smooth(progress, 0, 0.48) +
-    Math.max(0, wall - enamel) * smooth(progress, 0.43, 1)
+    Math.max(0, wall - enamel) * smooth(progress, 0.43, 1.07)
   return [along(point, normal, outer ? 0 : -depth * 0.8), depth < enamel ? 0 : 1]
 }
 
