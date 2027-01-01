@@ -54,6 +54,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     name = '',
     cursor = 0,
     playing = false,
+    scrubbing = false,
     frame = 0,
     last = 0
   let speed = 1,
@@ -82,13 +83,21 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
   }
   const railSize = new ResizeObserver(revealStep)
   let cueKey = ''
+  function scrubMode(value) {
+    if (value) pause()
+    if (scrubbing === value) return
+    scrubbing = value
+    if (!value) render()
+  }
   function pause() {
+    if (playing) render()
     playing = false
     cancelAnimationFrame(frame)
     frame = 0
     if (line) syncPlay()
   }
   function close() {
+    scrubbing = false
     railSize.disconnect()
     pause()
     line = null
@@ -102,6 +111,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
   function follow(v) {
     if (!enabled() || !clinic()) return
     wantsFollow = v
+    if (sample) sample.following = v
     $('#follow').setAttribute('aria-pressed', String(wantsFollow))
     if (v) {
       s.rotate = false
@@ -266,6 +276,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     if (!line) return
     sample = sampleLesson(module, index, before ? 0 : cursor, sites(), line)
     if (wantsFollow && !before) pose()
+    sample.following = wantsFollow
     s.effect = sample.effect
     s.action = s.view === 'explode' ? null : sample.action
     updateCue()
@@ -312,6 +323,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
       seek(target)
       return
     }
+    scrubbing = false
     playing = true
     last = performance.now()
     display()
@@ -414,7 +426,12 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     }
     $('#rate').value = String(speed)
     $('#rate').onchange = (e) => setRate(Number(e.target.value))
-    $('#timeline').onpointerdown = pause
+    const thumb = $('#timeline')
+    thumb.onpointerdown = (event) => {
+      thumb.setPointerCapture(event.pointerId)
+      scrubMode(true)
+    }
+    thumb.onlostpointercapture = () => scrubMode(false)
     $('#timeline').oninput = (e) => seek(line.positionAt(Number(e.target.value)))
     $('#timeline').onkeydown = (e) => {
       if (['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
@@ -549,6 +566,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     seek,
     prepare,
     position,
+    scrubMode,
+    get inMotion() {
+      return playing || scrubbing
+    },
     get noteFrame() {
       return note.frame
     },

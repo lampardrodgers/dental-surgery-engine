@@ -3,13 +3,14 @@
 // while running a lesson with its default framing.
 import { chromium } from 'playwright'
 import { track, lead, passTime } from '../src/timeline.js'
-import { treatments } from '../src/treatment.js'
+import { targetCount } from '../src/treatment.js'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { fdiCodes, info } from '../src/dentition.js'
 const browser = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
 const errors = []
+const edition = process.argv.includes('--simple') ? 'simple' : 'full'
 try {
   const p = await browser.newPage({
     ...(process.argv.includes('--phone')
@@ -23,6 +24,10 @@ try {
     reducedMotion: 'reduce',
   })
   if (!process.env.TEST_URL) await p.context().setOffline(true)
+  await p.addInitScript(
+    (edition) => localStorage.setItem('dental-studio.procedure.edition', edition),
+    edition,
+  )
   await p.goto(
     process.env.TEST_URL || pathToFileURL(resolve('dist/offline/Dental-Studio.html')).href,
   )
@@ -39,17 +44,18 @@ try {
       await $('#model').selectOption(String(code))
       await $('#loading').waitFor({ state: 'hidden' })
     }
-    for (const mod of ['disease', 'procedure']) {
+    for (const mod of edition === 'simple' ? ['procedure'] : ['disease', 'procedure']) {
       await click('[data-module=' + mod + ']')
       for (const i of mod === 'disease' ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 3, 4]) {
         await click('[data-case="' + i + '"]')
-        const line = track(mod, i, info(code).channels),
+        const line = track(mod, i, info(code).channels, edition),
           frames = []
+        assert.equal(Number(await $('#timeline').getAttribute('max')), line.total)
         for (let k = 0; k < line.last; k++) {
-          let task = mod === 'procedure' ? treatments[i].tasks[k] : null
+          const task = line.plan?.tasks[k]
           if (!task) frames.push([k + 0.38, line.timeAt(k + 0.38)], [k + 1, line.timeAt(k + 1)])
           else {
-            let count = task.kind === 'canals' ? info(code).channels : 1
+            const count = targetCount(task, info(code).channels)
             for (let j = 0; j < count; j++)
               frames.push([task.tool + '_' + j, line.marks[k] + lead + passTime(task) * (j + 0.54)])
             frames.push([task.tool + '_done', line.timeAt(k + 1)])

@@ -69,11 +69,34 @@ export const modelKey = (state) =>
 export const glbUrl = (code) =>
   code === 37 ? './models/pearl.glb' : './models/teeth/' + code + '.glb'
 
+// The cut is curved through the near roots. Clinical overlays and
+// the gingival instruments must use this very same section as the shader.
+export function sectionDepth(d, x, y) {
+  const [z0, z1, z2, z3] = d.section
+  const mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t))
+  const smooth = (t) => {
+    const v = mix(0, 1, t)
+    return v * v * (3 - 2 * v)
+  }
+  if (d.type === 37) {
+    const w = 1 - smooth((x * d.sign + 2) / 3)
+    const depth = w * (1.28 - 0.72 * mix(0, 1, (2.35 - y) / 9.9) ** 2)
+    return depth - 0.14 + 0.17 * (y - 5 + Math.sqrt((y - 5) ** 2 + 1.55))
+  }
+
+  const t = (2.35 - y) / 9.45
+  const w = smooth((x * d.sign + 1.85) / 3.7)
+  return (
+    mix(mix(z0, z1, t), mix(z2, z3, t), w) * (1 - smooth((y - 2.3) / 3.3)) -
+    0.115 +
+    0.17 * Math.max(0, y - 5)
+  )
+}
+
 // Locate annotation endpoints from the current volume, rather than reusing a
 // landmark belonging to another tooth. Coordinates match sectionDist in GLSL.
 export function landmarks(bytes, code, whole) {
   const d = info(code)
-  const [z0, z1, z2, z3] = d.section
   const pitch = bytes.length === 384 * 300 * 260 * 4 ? 0.05 : 0.1
   const at = (x, y, z) => {
     const j = Math.floor((7.5 + x * d.sign) / pitch)
@@ -85,25 +108,11 @@ export function landmarks(bytes, code, whole) {
     if (bytes[ix + 1] < 128) return 0
     return bytes[ix] + bytes[ix + 3] >= 256 ? 2 : 1
   }
-  const mix = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t))
-  const smooth = (t) => {
-    const v = mix(0, 1, t)
-    return v * v * (3 - 2 * v)
-  }
-  function section(x, y) {
-    const t = (2.35 - y) / 9.45
-    const w = smooth((x * d.sign + 1.85) / 3.7)
-    return (
-      mix(mix(z0, z1, t), mix(z2, z3, t), w) * (1 - smooth((y - 2.3) / 3.3)) -
-      0.14 +
-      0.17 * Math.max(0, y - 5)
-    )
-  }
   // A curved open view retains the entire pulp. Mark its front-facing surface.
   const find = (id, y, dy) => {
     const samples = []
     for (let x = -6.88; x < 7.25; x += 0.043) {
-      let z = section(x, y)
+      let z = sectionDepth(d, x, y)
       if (whole || id === 3) {
         for (z = 6; z > -4; z -= 0.076) {
           const layer = at(x, y, z)

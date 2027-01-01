@@ -47,6 +47,17 @@ export function track(module, index, channels, edition = 'full') {
   return { intervals, marks, last, total, timeAt, positionAt, edition, plan }
 }
 
+// Adjacent passes have just a fraction of a second for retraction.
+// A short acceleration and braking ramp avoids a high peak speed during
+// the long trip from the apex. Both tangents are zero at the handoff.
+function exchange(t) {
+  const k = 0.16
+  const x = clamp(t, 0, 1)
+  const d = Math.min(x, 1 - x)
+  const v = (d < k ? (0.5 * d * d) / k : d - k * 0.5) / (1 - k)
+  return x < 0.5 ? v : 1 - v
+}
+
 export function demoFrame(index, phase, channels, time, edition = 'full') {
   const plan = plansFor(edition)[index]
   const task = plan.tasks[phase]
@@ -67,11 +78,11 @@ export function demoFrame(index, phase, channels, time, edition = 'full') {
   // to freeze the instrument for 1.6 s. Reuse that time for the exchange.
   const arrival = phase === 0 ? 360 : 95
   const departure = duration - (phase === plan.tasks.length - 1 ? tail : 95)
-  const approach = slot === 0 ? smooth(time, arrival, lead + 0.155 * span) : smooth(local, 0, 0.155)
+  const approach = slot === 0 ? smooth(time, arrival, lead + 0.155 * span) : exchange(local / 0.155)
   const withdraw =
     slot === n - 1
       ? smooth(time, duration - tail - 0.155 * span, departure)
-      : smooth(local, 0.845, 1)
+      : exchange((local - 0.845) / 0.155)
   const visible = time > arrival && time < departure && task.kind !== 'observe'
   // On adjacent passes, the same tool lifts, travels across the opening and
   // returns to contact. It leaves the shot only when the instrument changes.
@@ -97,6 +108,7 @@ export function demoFrame(index, phase, channels, time, edition = 'full') {
   const effect = treatmentEffect(index, phase, values, channels, edition)
   return {
     effect,
+    previousTask: plan.tasks[phase - 1],
     attempt,
     action,
     task,
@@ -241,7 +253,10 @@ export function taskShot(index, phase, sites, edition = 'full') {
   const task = plansFor(edition)[index]?.tasks[phase]
   if (!task) return primary(index, sites)
   const { tool, kind } = task
-  if (tool === 'debride') return shot('anatomy', 0.06, 0.13, 1.21, 0, 0.43)
+  if (tool === 'debride') {
+    const zoom = Math.min(1.11, 7.8 / (sites.profile.radii[0] + 2.3))
+    return shot('anatomy', 0.06, 0.13, zoom, 0, 0.78)
+  }
   if (tool === 'mirror' || tool === 'hygiene' || tool === 'home' || tool === 'maintenance')
     return primary(index, sites)
   if (tool === 'comfort') return shot('whole', 0.19, 0.195, 0.98, 0, 0.5)

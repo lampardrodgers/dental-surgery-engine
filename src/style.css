@@ -856,6 +856,8 @@ main:has(#dragBur[aria-pressed='true']) #viewport canvas {
   outline: 1.5px solid #e98a37;
   outline-offset: 2px;
 }
+#labels g[data-layer] rect,
+#labels g[data-layer] rect + circle,
 #labels g[data-layer] text {
   pointer-events: visiblePainted;
   cursor: pointer;

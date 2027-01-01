@@ -243,17 +243,54 @@ function updateLabels(refine = false) {
   } else if (s.tags && s.module && s.view !== 'explode') {
     const items = annotations(s, app.sites)
     const note = player.noteFrame
+    // While a tool or camera moves keep the key together. Projected
+    // labels are useful once still, when we can confirm that their tip
+    // belongs to the visible material (a nerve can hide the pulp).
     const compact =
-      note?.strip || w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
-    const anchored = !compact && items.every((item) => item.point)
-    if (anchored) {
+      note?.strip ||
+      w < 720 ||
+      h < 390 ||
+      s.zoom > 1.3 ||
+      practice.active ||
+      player.inMotion ||
+      s.action?.automatic ||
+      cameraMoving ||
+      s.rotate
+    let points
+    if (!compact && items.every((item) => item.point)) {
+      const layout = JSON.stringify([
+        s.module,
+        s.tooth,
+        s.view,
+        s.effect,
+        s.yaw,
+        s.pitch,
+        s.pan,
+        s.zoom,
+        s.opacity,
+        s.normal,
+        s.cut,
+        s.framePadding,
+        w,
+        h,
+      ])
+      if (anchorKey !== layout) {
+        snapped.clear()
+        anchorKey = layout
+      }
+      points = items.map((item) => {
+        const id = featureByName(item.name, s.effect)
+        if (!snapped.has(id))
+          snapped.set(id, app.locate(id, ...cam.project(item.point), cam.unit * 1.4))
+        return { ...item, xy: snapped.get(id) }
+      })
+    }
+    if (points?.every((item) => item.xy)) {
       const side = note?.flipped ? -1 : 1
       const end = note
         ? note.x + (note.flipped ? note.cw - 30 : 30)
         : Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
-      const points = items
-        .map((item) => ({ ...item, xy: cam.project(item.point) }))
-        .sort((a, b) => a.xy[1] - b.xy[1])
+      points.sort((a, b) => a.xy[1] - b.xy[1])
       let last = note ? note.tagRow - 35 : 28
       for (const [
         i,
@@ -342,7 +379,9 @@ function updateLabels(refine = false) {
           : [a * s.explode, -9, 0],
       )
       const visible = x >= -60 && x <= w + 60 && y >= -18 && y <= h + 18
-      splitPositions.push(visible ? `translate(${x.toFixed(2)} ${y.toFixed(2)})` : 'translate(-90 -24)')
+      splitPositions.push(
+        visible ? `translate(${x.toFixed(2)} ${y.toFixed(2)})` : 'translate(-90 -24)',
+      )
       text +=
         '<text text-anchor="middle" font-size="13" fill="#536d93">' +
         (i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0]) +
@@ -393,7 +432,14 @@ function updateLabels(refine = false) {
         snapped.clear()
         anchorKey = layout
       }
-      if (!refine && !snapped.size && !s.rotate && !cameraMoving && !pointers.size && s.reveal < 0) {
+      if (
+        !refine &&
+        !snapped.size &&
+        !s.rotate &&
+        !cameraMoving &&
+        !pointers.size &&
+        s.reveal < 0
+      ) {
         snapTimer = setTimeout(() => updateLabels(true), 85)
       }
       for (const [i, pos, dy] of endpoints) {
@@ -522,8 +568,12 @@ function draw() {
     if (canvas.style.transform) canvas.style.removeProperty('transform')
   }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
-  s.darkBacking = isIOS && s.view === 'xray' && !main.classList.contains('plain') && darkScheme.matches
-  const moving = motionPreviewEnabled() && (cameraMoving || s.rotate)
+  s.darkBacking =
+    isIOS && s.view === 'xray' && !main.classList.contains('plain') && darkScheme.matches
+  const moving =
+    player.inMotion ||
+    !!(s.action?.down && !s.action.automatic) ||
+    (motionPreviewEnabled() && (cameraMoving || s.rotate))
   cam = app.render(s, 0, moving, moving && pointers.size === 2)
   gestureZoom = s.zoom
   inspection.afterDraw()
@@ -832,7 +882,9 @@ click('#orbit', () => {
 let cameraMoving = false,
   settleCamera
 function motionPreviewEnabled() {
-  return isIOS && (s.view === 'anatomy' || s.view === 'explode' || s.view === 'xray')
+  return (
+    !!s.module || (isIOS && (s.view === 'anatomy' || s.view === 'explode' || s.view === 'xray'))
+  )
 }
 function finishMotion() {
   if (!cameraMoving) return

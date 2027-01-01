@@ -79,7 +79,7 @@ function scan(g) {
   })
   box(light, ray, 0, 0.77, 0, 0.1, 1.5, 2.67, 0.02)
   box(light, 0x04ebd7, 0, 0.047, 0, 0.093, 0.072, 2.67)
-  return light
+  return { light, head }
 }
 function bite(g) {
   box(g, 0x4e71e6, 0, 0.04, 0, 6.44, 0.079, 2.81, 0.038)

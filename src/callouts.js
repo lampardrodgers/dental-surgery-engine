@@ -128,7 +128,10 @@ export function callouts(s, render, statusLeader) {
     const bottom = cardStyle.getPropertyValue('--below').trim() === '1'
     const reserve = bottom ? parseFloat(cardStyle.getPropertyValue('--note-band')) : 0
     const left = wideMenu
-      ? Math.max(0, (working ? $('#coach') : $('.left')).getBoundingClientRect().right - rect.left + 12)
+      ? Math.max(
+          0,
+          (working ? $('#coach') : $('.left')).getBoundingClientRect().right - rect.left + 12,
+        )
       : 0
     const edge = $('.right').getBoundingClientRect()
     const right = edge.width ? Math.max(0, rect.right - edge.left + 14) : 12
@@ -187,7 +190,7 @@ export function callouts(s, render, statusLeader) {
     if (bottom) {
       // A stable lower band keeps the tooth motionless as paragraphs wrap.
       const x = (w - cw) / 2
-      const y = h - ch - 5
+      const y = h - Math.max(reserve - 10, ch) - 5
       const tagHeight = tags ? 32 : 0
       s.framePadding = [0, 0, top, Math.min(h * 0.46, Math.max(reserve, ch + 10) + tagHeight)]
       frame = { x, y, w, h, cw, ch, bottom, strip: true, tagRow: y - 19 }
@@ -224,11 +227,12 @@ export function callouts(s, render, statusLeader) {
     if (!bottom) {
       const { left, maxX, gap, tags, strip, top } = frame
       const [lo, hi] = toothEdges(cam, data, s, center)
+      const following = mode === 'procedure' && sample.following
       const handles = sample.practice && sample.task.kind === 'canals' ? 40 : 0
       // Prefer the right side. After a deliberate pan or magnification,
       // use the other side if it alone can keep the tooth unobstructed.
       const opposite = Math.min(lo - gap, u - 36) - cw
-      frame.flipped = !sample.practice && hi > maxX && opposite >= left
+      frame.flipped = !following && !sample.practice && hi > maxX && opposite >= left
       frame.x = frame.flipped
         ? Math.min(opposite, maxX)
         : clamp(Math.max(hi + gap + handles, u + 36), left, maxX)
@@ -236,14 +240,7 @@ export function callouts(s, render, statusLeader) {
       // instrument strokes so that the reader can follow the full sentence.
       let desired = (h - ch) * 0.39
       if (mode === 'disease') desired = v - ch * 0.32
-      else if (sample.task && sample.task.kind !== 'canals') {
-        // Anterior instruments enter from the side. Molar handpieces
-        // sweep above the crown, so leave room for the hose there.
-        const tool = sample.task.tool
-        if (data.front) desired = h * 0.37 - ch
-        else if (tool === 'bur' || tool === 'polish' || tool === 'spray')
-          desired = h * (tool === 'polish' ? 0.57 : 0.43)
-      }
+      else if (following) desired = h * (data.front ? 0.23 : 0.31)
       const margin = strip ? 32 : tags ? 166 : h < 420 ? 5 : 50
       const maxY = Math.max(4, h - ch - margin)
       const minY =
@@ -251,7 +248,13 @@ export function callouts(s, render, statusLeader) {
       frame.y = clamp(desired, Math.min(minY, maxY), maxY)
       // When panning carries a marker to the right rail, move the note
       // above or below it instead of letting the card hide the marker.
-      if (!frame.flipped && u > frame.x - 18 && v > frame.y - 24 && v < frame.y + ch + 24) {
+      if (
+        !following &&
+        !frame.flipped &&
+        u > frame.x - 18 &&
+        v > frame.y - 24 &&
+        v < frame.y + ch + 24
+      ) {
         const above = v - ch - 36
         const below = v + 36
         if (above >= minY && (below > maxY || v > frame.y + ch / 2)) frame.y = above
@@ -260,7 +263,7 @@ export function callouts(s, render, statusLeader) {
       frame.tagRow = strip ? h - 13 : frame.y + ch + 30
     }
     const { x, y } = frame
-    const transform = 'translate3d(' + Math.round(x) + 'px,' + Math.round(y) + 'px,0)'
+    const transform = 'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0)'
     if (card.style.transform !== transform) card.style.transform = transform
     const off =
       u < 0 ||
@@ -275,15 +278,16 @@ export function callouts(s, render, statusLeader) {
     if (bottom) {
       // Route the line outside of the root instead of drawing through
       // the pulp and neurovascular bundle all the way down the tooth.
-      const side = u > w * 0.54 ? 1 : -1
+      // Choose a stable lane on the left of the tooth, away from the
+      // handle. A moving tool crossing the midline must not swap rails.
       const reach = Math.min(
         cw * 0.5 - 21,
         Math.max(cw * 0.33, data.profile.radii[0] * cam.unit + 14),
       )
-      ex = w * 0.5 + side * reach
+      ex = w * 0.5 - reach
       ey = y + 1
       elbow = [ex, Math.min(ey - 12, v + Math.min((ey - v) * 0.38, 46))]
-    } else if (!frame.flipped && u > x - 18 && (v < y || v > y + ch)) {
+    } else if (!sample.following && !frame.flipped && u > x - 18 && (v < y || v > y + ch)) {
       ex = clamp(u, x + 22, x + cw - 22)
       ey = v < y ? y + 1 : y + ch - 1
       elbow = [ex, ey + clamp((v - ey) * 0.42, -20, 20)]
@@ -292,7 +296,8 @@ export function callouts(s, render, statusLeader) {
       ex = frame.flipped ? x + cw - 1 : x + 1
       // Keep a visible angle between this leader and the numbered practice
       // controls fanning out from the same target.
-      ey = y + clamp(ch * (sample.practice ? 0.16 : 0.28) + (v - y) * 0.09, 20, ch - 22)
+      const inset = sample.following ? 42 : ch * (sample.practice ? 0.16 : 0.28)
+      ey = y + clamp(inset + (v - y) * 0.09, 20, ch - 22)
       // A short leader still needs to clear the marker's outer ring.
       elbow = [ex - side * clamp(Math.abs(ex - u) * 0.42, 0, 20), ey]
     }
@@ -336,18 +341,25 @@ export function callouts(s, render, statusLeader) {
     )
     const active =
       !sample.practice && sample.task?.kind === 'canals' && sample.spot && s.view !== 'explode'
-    const trail = active
-      ? data.paths[sample.slot]
-          .slice(2)
-          .map((p) =>
-            cam
-              .project(p)
-              .map((n) => n.toFixed(1))
-              .join(','),
-          )
-          .join(' ')
-      : ''
+    // Both paths are fully transparent at the instant the channel
+    // changes. Keep a finished guide from jumping to the next root.
+    const arm = active ? sample.action : null
+    const intensity = arm ? arm.approach * (1 - arm.withdraw) : 0
+    const trail =
+      intensity > 0
+        ? data.paths[sample.slot]
+            .slice(2)
+            .map((p) =>
+              cam
+                .project(p)
+                .map((n) => n.toFixed(1))
+                .join(','),
+            )
+            .join(' ')
+        : ''
     attr(route, 'points', trail)
+    const opacity = (0.84 * intensity).toFixed(3)
+    if (route.style.opacity !== opacity) route.style.opacity = opacity
     if (card.classList.contains('tracking') !== s.highlight >= 7)
       card.classList.toggle('tracking', s.highlight >= 7)
   }

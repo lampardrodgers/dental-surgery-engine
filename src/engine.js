@@ -1,8 +1,11 @@
+import { camera } from './camera.js'
+export { camera } from './camera.js'
 import { envelope } from './envelope.js'
+import { motionDensity } from './pacing.js'
 import { panWindow } from './gesture.js'
 import { changedRegion, projectRegion, insideEnvelope } from './regions.js'
 import { instruments } from './instruments.js'
-import { focus, measureSites } from './sites.js'
+import { corePoint, focus, measureSites } from './sites.js'
 import { info } from './dentition.js'
 import {
   WebGLRenderer,
@@ -46,42 +49,6 @@ uniform sampler2D src;
 void main(){
   frag=texelFetch(src,ivec2(gl_FragCoord.xy),0);
 }`
-const vec = (...a) => new Vector3(...a)
-export function camera({ yaw, pitch, zoom, pan, explode, worn, framePadding }, width, height) {
-  const forward = vec(
-    Math.sin(yaw) * Math.cos(pitch),
-    Math.sin(pitch),
-    Math.cos(yaw) * Math.cos(pitch),
-  )
-  const right = vec(Math.cos(yaw), 0, -Math.sin(yaw))
-  const up = vec().crossVectors(forward, right)
-  const [l, r, t, b] = framePadding || [0, 0, 0, 0]
-  const availableWidth = Math.max(1, width - l - r),
-    availableHeight = Math.max(1, height - t - b)
-  const compact = explode > 0 && availableWidth / availableHeight < 1.25
-  const unit =
-    Math.min(
-      availableHeight / ((worn ? 22.8 : 21.35) + explode * (compact ? 22 : 3)),
-      availableWidth / (17 + explode * (compact ? 17 : 51)),
-    ) * zoom
-  const center = vec(0, worn ? 0.77 : 1.46, 0)
-    .addScaledVector(right, -pan[0] + (r - l) / 2 / unit)
-    .addScaledVector(up, pan[1] + (t - b) / 2 / unit)
-  const project = (p) => {
-    const v = vec(...p).sub(center)
-    return [width / 2 + v.dot(right) * unit, height / 2 - v.dot(up) * unit]
-  }
-  const ray = (x, y) => [
-    center
-      .clone()
-      .addScaledVector(right, (x - width / 2) / unit)
-      .addScaledVector(up, (height / 2 - y) / unit)
-      .addScaledVector(forward, 35),
-    forward.clone().negate(),
-  ]
-  return { compact, forward, right, up, unit, center, project, ray }
-}
-
 function field(bytes, size, format) {
   const map = new Data3DTexture(bytes, ...size)
   map.format = format
@@ -304,18 +271,20 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       renderer.setSize(screenW, screenH, false)
       stillTarget.setSize(screenW, screenH)
       cached = windowStamp = lastPresent = null
-      windowTarget?.setSize(screenW, screenH)
       msaaTarget?.setSize(screenW, screenH)
     }
 
     // Magnified cutaways, split parts and translucent tissues can fill
     // the screen with costly rays. Limit the volume pass alone during
     // motion. Keep the canvas, overlays and image exports at full density.
-    const ratio =
-      interacting && !dprOverride
-        ? Math.min(canvasRatio, 1.65, Math.max(1, Math.sqrt(760000 / (w * h))))
-        : canvasRatio
-    const moving = ratio < canvasRatio
+    // A standard-density desktop already fits the study view comfortably.
+    // Keep its antialiasing identical on mouse down and release. Touch,
+    // high-DPI displays and animated procedures use the motion budget.
+    const moving =
+      interacting &&
+      !dprOverride &&
+      (compact || pinching || canvasRatio > 1.5 || !!state.module || !!state.action)
+    const ratio = moving ? motionDensity(w, h, canvasRatio, compact) : canvasRatio
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
     if (moving) {
@@ -332,7 +301,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       display.surface.value = target.textures[1]
       display.depthMap.value = target.depthTexture
       display.moving.value = moving
-      cached = lastPresent = null
+      cached = lastPresent = windowStamp = null
     }
     display.invSize.value[0] = 1 / width
     display.invSize.value[1] = 1 / height
@@ -340,9 +309,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     // Only a static study can reuse rays across a gesture. Lessons, tools,
     // changed viewing angles and exports always render from the live pose.
     panFrame =
-      moving && pinching && !state.module && !state.action
-        ? panWindow(panFrame, pose, w, h)
-        : null
+      moving && pinching && !state.module && !state.action ? panWindow(panFrame, pose, w, h) : null
     const c = panFrame?.source ?? pose
     const crop = panFrame?.crop ?? fullFrame
     display.motionCrop.value = crop
@@ -366,7 +333,13 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       profile.eye,
       +(profile.type !== 37 && !state.worn),
     )
-    uniform('archCut', profile.section[0], profile.section[1], profile.section[2], profile.section[3])
+    uniform(
+      'archCut',
+      profile.section[0],
+      profile.section[1],
+      profile.section[2],
+      profile.section[3],
+    )
     uniform('studio', +!state.worn)
     uniform('eye', c.forward.x, c.forward.y, c.forward.z)
     uniform('right', c.right.x, c.right.y, c.right.z)
@@ -378,6 +351,15 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     uniform('compact', +c.compact)
     uniform('plane', state.normal[0], state.normal[1], state.normal[2], state.cut)
     const fx = state.effect || {}
+    // Prepare the tool meshes during the initial view. Start loading the
+    // crown before its first appearance, even on a direct chapter jump.
+    if (state.module === 'procedure' || state.action) {
+      if (!kit) {
+        kit = instruments(invalidate)
+        kit.precompile(renderer, lens)
+      }
+      if (fx.endo || fx.core !== undefined) kit.prepareCrown(sites)
+    }
     const site = focus(sites, fx)
     tooth.material = !state.module
       ? exploreMat
@@ -443,7 +425,12 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       uniform('extras', fx.reduction || 0, fx.trial || 0, fx.calculus || 0)
       uniform('luting', fx.cement || 0)
       uniform('sequence', fx.baseCure || 0, fx.air || 0, fx.temporary || 0, fx.subgingival || 0)
-      uniform('details', fx.spray || 0, fx.primer || 0, fx.core || 0, fx.buff || 0)
+      // Begin at the first slice with missing tissue. Keep the filling
+      // plane and the moving applicator on that same slice across teeth.
+      let core = fx.core || 0
+      if (core > 0 && core < 1)
+        core = (corePoint(sites, core)[1] - 1.85) / (sites.top + 0.035 - 1.85)
+      uniform('details', fx.spray || 0, fx.primer || 0, core, fx.buff || 0)
       const dry = fx.dry,
         clean = fx.clean,
         rinse = fx.rinse,
@@ -578,10 +565,21 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       cameraKey +
       ',' +
       state.explode +
-      (useClipPlane ? '|p:' + state.normal[0] + ',' + state.normal[1] + ',' + state.normal[2] + ',' + state.cut : '')
+      (useClipPlane
+        ? '|p:' + state.normal[0] + ',' + state.normal[1] + ',' + state.normal[2] + ',' + state.cut
+        : '')
     uniform(
       'envelope',
-      grid.project(c, state.worn ? 1 : profile.sign, state.explode, gridKey, width, height, ratio, clipPlane),
+      grid.project(
+        c,
+        state.worn ? 1 : profile.sign,
+        state.explode,
+        gridKey,
+        width,
+        height,
+        ratio,
+        clipPlane,
+      ),
     )
     uniform('bounded', +bounded)
     const area = bounded ? grid.rect : null
@@ -643,29 +641,45 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
         windowTarget.textures[1].format = RedFormat
         display.windowPaint.value = windowTarget.textures[0]
       }
+      windowTarget.setSize(width, height)
       uniform('alpha', +(0 === id), +(1 === id), +(2 === id), +(3 === id))
       uniform('fibers', +(4 === id), +(5 === id), +(6 === id))
       drawVolume(windowTarget, null)
       windowStamp = nextWindow
     }
     const present =
-      stamp + '|' + display.selected.value + '|' + reveal + '|' + display.darkBacking.value +
+      stamp +
+      '|' +
+      display.selected.value +
+      '|' +
+      reveal +
+      '|' +
+      display.darkBacking.value +
       (panFrame ? '|' + crop.join(',') : '')
     if (!state.action && lastPresent === present) return pose
     lastPresent = state.action ? null : present
     const drawScreen = () => {
       if (area && (!area[2] || !area[3])) return
-      // Area is in volume pixels. Use the full quad when upsampling so
-      // fractional scales cannot trim the outermost row or column.
-      if (area && !moving) {
-        renderer.setScissor(...area)
+      // Include a texel of padding on both sides for linear upsampling.
+      // A cached pan additionally remaps UVs, so it uses the full quad.
+      if (area && !panFrame) {
+        if (moving) {
+          const [x, y, dx, dy] = area
+          const a = screenW / width,
+            b = screenH / height
+          renderer.setScissor(
+            Math.floor((x - 1) * a),
+            Math.floor((y - 1) * b),
+            Math.ceil((dx + 3) * a),
+            Math.ceil((dy + 3) * b),
+          )
+        } else renderer.setScissor(...area)
         renderer.setScissorTest(true)
       }
       renderer.render(screen, lens)
-      if (area && !moving) renderer.setScissorTest(false)
+      if (area && !panFrame) renderer.setScissorTest(false)
     }
     const drawInstrument = () => {
-      kit ??= instruments(invalidate)
       c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
     }
     activeInstrument = state.action?.automatic ? state.action : null
@@ -701,7 +715,8 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     const [u, v, scale] = display.motionCrop.value
     const px = Math.floor(u * target.width + (x * target.width * scale) / canvas.clientWidth)
     const top = (1 - v - scale) * target.height
-    const py = target.height - 1 - Math.floor(top + (y * target.height * scale) / canvas.clientHeight)
+    const py =
+      target.height - 1 - Math.floor(top + (y * target.height * scale) / canvas.clientHeight)
     if (!cached || px < 0 || py < 0 || px >= target.width || py >= target.height) return -1
     if (display.windowOpen.value) {
       renderer.readRenderTargetPixels(windowTarget, px, py, 1, 1, sample)
@@ -722,7 +737,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     if (activeInstrument) {
       const obstruction =
         sample[3] && !activeInstrument.overlay
-          ? vec(...Array.from(sample.slice(0, 3), (v) => (v / 255 - 0.5) * 24))
+          ? new Vector3(...Array.from(sample.slice(0, 3), (v) => (v / 255 - 0.5) * 24))
           : null
       // Aim at the same device pixel centre as the volume sample. At
       // thin instrument edges a ray through the pixel corner can miss.

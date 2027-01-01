@@ -506,4 +506,109 @@ extension RendererTests {
     func testMagnifiedXRayGestures() async throws { try await checkMagnifiedGestures(.xray) }
     func testMagnifiedAnatomyGestures() async throws { try await checkMagnifiedGestures(.anatomy) }
     func testMagnifiedExplodedGestures() async throws { try await checkMagnifiedGestures(.explode) }
+
+    func testGuideStaysOnOneSideAcrossTheCavity() async throws {
+        studio.webView.frame = window.bounds
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("edition", "full")
+        let result = try await studio.webView.callAsyncJavaScript("""
+            const tick = () => new Promise(done => requestAnimationFrame(done))
+            await dental('lesson', 0)
+            const path = document.getElementById('leader')
+            const marker = document.getElementById('targetMark')
+            const ends = [], contacts = []
+            for (let i=0;i<=24;i++) {
+              await dental('jump',5.29 + i*.018)
+              await tick()
+              await tick()
+              if (!path.getAttribute('d')) continue
+              const length = path.getTotalLength()
+              for (let k=0;k<=length;k+=2) {
+                const point = path.getPointAtLength(k)
+                if (point.y < 60 && point.x < 64) return false
+              }
+              ends.push(path.getPointAtLength(length).x)
+              contacts.push(marker.transform.baseVal.consolidate().matrix.e)
+            }
+            const travel = a => Math.max(...a) - Math.min(...a)
+            return ends.length === 25 && travel(contacts) > 5 && travel(ends) < 1
+            """, arguments: [:], in: nil, contentWorld: .page)
+        XCTAssertEqual(result as? Bool, true)
+    }
+
+    /// Exercise the WebKit render path. Count actual WebGL work, rather
+    /// than assuming a desktop GPU's frame rate represents an iPhone.
+    func testRestorationMotion() async throws {
+        studio.webView.frame = window.bounds
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("edition", "full")
+        let report = try await studio.webView.callAsyncJavaScript("""
+            const canvas = document.querySelector('#viewport canvas')
+            const tick = () => new Promise(done => requestAnimationFrame(done))
+            const gl = canvas.getContext('webgl2')
+            const original = {}
+            const hook = (name, f) => {
+              original[name] = gl[name]
+              gl[name] = function(...args) {
+                f(...args)
+                return original[name].apply(gl, args)
+              }
+            }
+            const output = []
+            await dental('pause')
+            await tick()
+            await tick()
+            const native = canvas.width * canvas.height
+            let buffer = false, pixels = native, record
+            hook('bindFramebuffer', (kind,target) => {
+              if (kind !== gl.READ_FRAMEBUFFER) buffer = !!target
+            })
+            hook('viewport', (x,y,w,h) => pixels = w*h)
+            hook('drawElements', (kind,n) => {
+              if (record && buffer && n === 6) record.rays = Math.max(record.rays,pixels)
+            })
+            hook('blitFramebuffer', () => { if(record) ++record.resolves })
+            const run = async (lesson,pos) => {
+              await dental('lesson',lesson)
+              await dental('jump',pos)
+              for (let k=0;k<6;k++) await tick()
+              const stats = {rays:0, resolves:0}
+              const samples = []
+              await dental('play')
+              await tick()
+              await tick()
+              record = stats
+              let previous = await tick()
+              for(let i=0;i<28;i++) {
+                const now = await tick()
+                samples.push(now-previous)
+                previous=now
+              }
+              record=null
+              await dental('pause')
+              const still = {rays:0,resolves:0}
+              record=still
+              for(let i=0;i<5;i++) await tick()
+              record=null
+              samples.sort((a,b)=>a-b)
+              output.push([lesson,pos,native,stats.rays,stats.resolves,still.rays,
+                Math.round(samples[14]),Math.round(samples[26]),Math.round(samples[27])])
+              return stats.rays>0 && stats.rays<native && stats.resolves===0 &&
+                still.rays===native && canvas.width*canvas.height===native
+            }
+            const ok=[]
+            try {
+              for(const [i,position] of [[0,3.17],[0,4.36],[1,8.16],[3,2.36],[3,3.4],[4,3.39]]) {
+                ok.push(await run(i,position))
+              }
+              return {passed:ok.every(Boolean), table:JSON.stringify(output)}
+            } finally {
+              for (const [name,fn] of Object.entries(original)) gl[name]=fn
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let result = try XCTUnwrap(report as? [String: Any])
+        print("PLAYREPORT", result["table"] ?? "")
+        XCTAssertEqual(result["passed"] as? Bool, true)
+        try await screenshot()
+    }
 }

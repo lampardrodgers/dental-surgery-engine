@@ -3,34 +3,24 @@ import { lessons } from '../../src/cases.js'
 
 // Route the live pointer to the visible stage badge. Practice has dedicated
 // handles and guide lines, so a second leader would obscure the active point.
-export function statusLeader({ u, v, badgeX, halfBadge, radius, sample, width, span }) {
+export function statusLeader({ u, v, badgeX, radius, sample, width, span }) {
   if (sample.practice || v < 58 || width < 280) return ''
-  const side = u > width * 0.54 ? 1 : -1
-  const x = badgeX + side * Math.min(width / 2 - 67, Math.max(span + 14, halfBadge + 14))
+  // Pin the rail to the stage, independent of transient title widths and
+  // the instrument crossing the centre. Only the contact moves during a pass.
   const y = v - Math.min((v - 36) * 0.41, 33)
-  const end = badgeX + side * Math.max(0, halfBadge - 12)
+  // SceneTools places a 44pt control 13pt from the leading edge. Round
+  // the top of the rail inwards even when a close-up fills the screen.
+  const outer = Math.max(28, badgeX - Math.max(span + 18, 83))
+  const head = Math.max(68, outer)
+  const bend = Math.min(105, Math.max(42, y - 8))
+  const space = Math.max(0, bend - 62)
+  const x = head + ((outer - head) * space) / 43
+  const end = badgeX - 22
   const distance = Math.hypot(x - u, y - v)
   if (distance < radius + 9) return ''
   const along = (d) => [u + ((x - u) * d) / distance, v + ((y - v) * d) / distance].join(' ')
-  return (
-    'M' +
-    along(radius) +
-    'L' +
-    along(distance - 8) +
-    'Q' +
-    x +
-    ' ' +
-    y +
-    ' ' +
-    x +
-    ' ' +
-    (y - 8) +
-    'V42Q' +
-    x +
-    ' 35 ' +
-    end +
-    ' 28'
-  )
+  const turn = space ? `C${x} ${bend - space * 0.5} ${head} ${62 + space * 0.5} ${head} 62` : ''
+  return `M${along(radius)}L${along(distance - 8)}Q${x} ${y} ${x} ${y - 8}V${bend}${turn}V42Q${head} 35 ${end} 28`
 }
 
 // The legend occupies the gap between the two bottom SwiftUI buttons. Its
@@ -63,7 +53,6 @@ export function stageLegend(items, width, height, teaching) {
 export function canalRow(side, index, anchors, bottom) {
   const top = 54
   if (side.length === 1) return Math.max(top, anchors[index][1] - 32)
-  side.sort((a, b) => anchors[a][1] - anchors[b][1])
   const spacing = Math.min(80, (bottom - top) / (side.length - 1))
   const span = spacing * (side.length - 1)
   const middle = (anchors[side[0]][1] + anchors[side.at(-1)][1]) / 2
@@ -210,6 +199,7 @@ export function connectStudio(controller) {
     jump: player.seek,
     cue: player.cue,
     time: player.scrub,
+    scrubbing: (active) => player.scrubMode(active === true),
     play: player.toggle,
     compare: player.compare,
     pause: player.pause,

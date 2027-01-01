@@ -3,7 +3,7 @@
 // queries in the measured loop. Timings are not a device utilisation meter.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
-import { track, lead, passTime } from '../src/timeline.js'
+import { track, lead, tail, passTime } from '../src/timeline.js'
 import { phaseOf, treatments } from '../src/treatment.js'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,6 +20,29 @@ try {
     if (m.type() === 'error') errors.push(m.text().slice(0, 240))
   })
   page.on('pageerror', (e) => errors.push(e.message))
+  // Distinguish the two-output tissue pass (colour + picking) from the
+  // single-output MSAA composition quad. Both use indexed rectangles.
+  // Track allocation before loading the app, without a synchronous GL read.
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype
+    const bind = proto.bindFramebuffer,
+      draw = proto.drawBuffers
+    const target = new WeakMap(),
+      volumes = new WeakSet()
+    proto.bindFramebuffer = function (kind, buffer) {
+      if (kind !== this.READ_FRAMEBUFFER) target.set(this, buffer)
+      return bind.call(this, kind, buffer)
+    }
+    proto.drawBuffers = function (attachments) {
+      const buffer = target.get(this)
+      if (buffer) {
+        if (attachments[1] === this.COLOR_ATTACHMENT1) volumes.add(buffer)
+        else volumes.delete(buffer)
+      }
+      return draw.call(this, attachments)
+    }
+    window.isVolumeBuffer = (gl) => volumes.has(target.get(gl))
+  })
   await page.goto(url)
   await page.waitForSelector('#loading', { state: 'hidden' })
   const device = await page.evaluate((timeGpu) => {
@@ -56,7 +79,7 @@ try {
         ? { gpuSamples: results.length, gpuMedianMs: at(0.5), gpuP95ms: at(0.95) }
         : { gpuSamples: 0 }
     }
-    let offscreen = false,
+    let viewport = gl.getParameter(gl.VIEWPORT),
       clip = gl.isEnabled(gl.SCISSOR_TEST),
       rect = gl.getParameter(gl.SCISSOR_BOX)
     const wrap = (name, fn) => {
@@ -66,8 +89,8 @@ try {
         return original(...args)
       }
     }
-    wrap('bindFramebuffer', (kind, value) => {
-      if (kind !== gl.READ_FRAMEBUFFER) offscreen = !!value
+    wrap('viewport', (...box) => {
+      viewport = box
     })
     wrap('enable', (kind) => {
       if (kind === gl.SCISSOR_TEST) clip = true
@@ -95,16 +118,20 @@ try {
           }
         }
       })
-    wrap('drawElements', () => {
+    wrap('drawElements', (mode, count) => {
       if (!stats.record) return
       if (stats.frames.at(-1) !== frame) {
         stats.frames.push(frame)
+        if (stats.timeline) stats.cursors.push(+stats.timeline.value)
         if (timer && stats.sample && inside && stats.frames.length % 3 === 1) {
           pending = gl.createQuery()
           gl.beginQuery(timer.TIME_ELAPSED_EXT, pending)
         }
       }
-      if (offscreen) stats.area += clip ? rect[2] * rect[3] : gl.canvas.width * gl.canvas.height
+      // Only count the ray-marched quad, not every cylinder and drop
+      // in an instrument pass. Motion may use a smaller viewport.
+      if (count === 6 && window.isVolumeBuffer(gl))
+        stats.area += clip ? rect[2] * rect[3] : viewport[2] * viewport[3]
     })
     return {
       renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
@@ -163,66 +190,100 @@ try {
     assert.ok(stats.n > 1, 'No rendered frames')
     console.log(label, JSON.stringify(stats))
   }
-  await click('[data-module=disease]')
-  await click('[data-case="3"]')
-  await bench('caries', 3, null)
-  await click('[data-module=procedure]')
-  await bench('rinse', phaseOf(0, 'spray'), 0)
-  await click('[data-case="1"]')
-  for (let k = 0; k < treatments[1].tasks.length; k++) {
-    if ([phaseOf(1, 'locate'), phaseOf(1, 'inject')].includes(k))
-      await bench('transition' + k, k, 1, true)
-    await bench(treatments[1].tasks[k].tool, k, 1)
-  }
-  if (process.argv.includes('--full')) {
+  const courses = process.argv.includes('--courses')
+  if (!courses) {
+    await click('[data-module=disease]')
+    await click('[data-case="3"]')
+    await bench('caries', 3, null)
+    await click('[data-module=procedure]')
+    await bench('rinse', phaseOf(0, 'spray'), 0)
+    await click('[data-case="1"]')
+    for (let k = 0; k < treatments[1].tasks.length; k++) {
+      if ([phaseOf(1, 'locate'), phaseOf(1, 'inject')].includes(k))
+        await bench('transition' + k, k, 1, true)
+      await bench(treatments[1].tasks[k].tool, k, 1)
+    }
+  } else await click('[data-module=procedure]')
+  const indices = courses ? [0, 1, 3, 4] : process.argv.includes('--full') ? [1] : []
+  for (const index of indices) {
+    if (courses) await click('[data-case="' + index + '"]')
     // Run the entire timeline with uninterrupted instrument handoffs.
-    const line = track('procedure', 1, 3)
-    const total = await page.evaluate(async (ms) => {
-      const el = document.querySelector('#timeline')
-      el.value = 0
-      el.dispatchEvent(new Event('input'))
-      const tick = () => new Promise((res) => requestAnimationFrame(res))
-      await tick()
-      await tick()
-      const s = window.motionStats
-      s.frames = []
-      s.area = 0
-      s.record = true
-      const start = performance.now()
-      const play = document.querySelector('#play')
-      play.click()
-      const updates = []
-      let previous = -1
-      while (+el.value < Math.round(ms) && performance.now() - start < ms + 18000) {
-        const t = await tick()
-        if (previous !== +el.value) {
-          updates.push(t)
-          previous = +el.value
+    const line = track('procedure', index, 3)
+    // During observation the volume can legitimately be cached for a
+    // second or longer. Measure consecutive instrument draws separately.
+    const passes = line.plan.tasks.flatMap((task, i) =>
+      task.kind === 'observe' ? [] : [[line.marks[i] + lead, line.marks[i + 1] - tail, task.tool]],
+    )
+    const total = await page.evaluate(
+      async ({ ms, passes }) => {
+        const el = document.querySelector('#timeline')
+        el.value = 0
+        el.dispatchEvent(new Event('input'))
+        const tick = () => new Promise((res) => requestAnimationFrame(res))
+        await tick()
+        await tick()
+        const s = window.motionStats
+        s.frames = []
+        s.timeline = el
+        s.cursors = []
+        s.area = 0
+        s.record = true
+        const start = performance.now()
+        const play = document.querySelector('#play')
+        play.click()
+        const updates = []
+        let previous = -1
+        while (+el.value < Math.round(ms) && performance.now() - start < ms + 18000) {
+          const t = await tick()
+          if (previous !== +el.value) {
+            updates.push(t)
+            previous = +el.value
+          }
         }
-      }
-      if (+el.value < Math.round(ms)) throw Error('Incomplete root canal playback')
-      await tick()
-      s.record = false
-      const maxDrawGap = Math.max(...s.frames.slice(1).map((t, i) => t - s.frames[i]))
-      const dt = updates
-        .slice(1)
-        .map((n, i) => n - updates[i])
-        .sort((a, b) => a - b)
-      const round = (x) => Math.round(x * 100) / 100
-      return {
-        frames: s.frames.length,
-        timelineUpdates: updates.length,
-        maxDrawGapMs: round(maxDrawGap),
-        duration: round((performance.now() - start) / 1000),
-        timelineFps: round((1000 * dt.length) / (updates.at(-1) - updates[0])),
-        p95ms: round(dt[Math.floor(dt.length * 0.95)]),
-        p99ms: round(dt[Math.floor(dt.length * 0.99)]),
-        maxMs: round(dt.at(-1)),
-        over50ms: dt.filter((t) => t > 50).length,
-        megapixels: round(s.area / s.frames.length / 1e6),
-      }
-    }, line.total)
-    console.log('Uninterrupted endodontics', JSON.stringify(total))
+        if (+el.value < Math.round(ms)) throw Error('Incomplete procedure playback')
+        await tick()
+        s.record = false
+        s.timeline = null
+        let maxActiveGap = 0,
+          slowestTool = ''
+        for (const [from, to, tool] of passes) {
+          let previousDraw
+          for (let i = 0; i < s.frames.length; i++) {
+            const t = s.cursors[i]
+            if (t < from || t > to) continue
+            if (previousDraw !== undefined && s.frames[i] - previousDraw > maxActiveGap) {
+              maxActiveGap = s.frames[i] - previousDraw
+              slowestTool = tool
+            }
+            previousDraw = s.frames[i]
+          }
+          if (previousDraw === undefined) throw Error('Instrument never drawn: ' + tool)
+        }
+        const maxDrawGap = Math.max(...s.frames.slice(1).map((t, i) => t - s.frames[i]))
+        const dt = updates
+          .slice(1)
+          .map((n, i) => n - updates[i])
+          .sort((a, b) => a - b)
+        const round = (x) => Math.round(x * 100) / 100
+        return {
+          frames: s.frames.length,
+          timelineUpdates: updates.length,
+          maxDrawGapMs: round(maxDrawGap),
+          maxActiveGapMs: round(maxActiveGap),
+          slowestTool,
+          duration: round((performance.now() - start) / 1000),
+          timelineFps: round((1000 * dt.length) / (updates.at(-1) - updates[0])),
+          p95ms: round(dt[Math.floor(dt.length * 0.95)]),
+          p99ms: round(dt[Math.floor(dt.length * 0.99)]),
+          maxMs: round(dt.at(-1)),
+          over50ms: dt.filter((t) => t > 50).length,
+          megapixels: round(s.area / s.frames.length / 1e6),
+        }
+      },
+      { ms: line.total, passes },
+    )
+    console.log('Uninterrupted ' + line.plan.name, JSON.stringify(total))
+    assert.ok(total.megapixels > 0, 'No tissue pass measured during playback')
     assert.ok(total.frames > 1)
   }
   await page.waitForTimeout(280)

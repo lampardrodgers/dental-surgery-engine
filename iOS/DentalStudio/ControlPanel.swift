@@ -498,7 +498,7 @@ struct ControlSlider: View {
                 }
             }
         ), in: range, step: step, onEditingChanged: { editing in
-            if editing && action == "time" { studio.send("pause") }
+            if action == "time" { studio.send("scrubbing", editing) }
         })
         .accessibilityLabel(title)
         .accessibilityIdentifier("slider." + action)
