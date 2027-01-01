@@ -79,9 +79,9 @@ export function callouts(s, render) {
       text($('#noteSupply'), category)
       text(
         $('#noteKind'),
-        ['trial', 'crown', 'cement'].includes(task.tool)
+        ['trial', 'temporary', 'remove', 'cement'].includes(task.tool)
           ? '修复体'
-          : task.tool === 'review'
+          : task.kind === 'observe'
             ? '观察'
             : '器械',
       )

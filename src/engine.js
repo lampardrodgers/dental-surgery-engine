@@ -249,7 +249,7 @@ export async function engine(canvas, invalidate = () => {}) {
     const fx = state.effect || {}
     const site = focus(sites, fx)
     tooth.material = fx.endo && !state.explode ? endodontics : mat
-    uniform('endoState', fx.decay || 0, fx.reduction || 0, fx.access || 0, fx.resin || 0)
+    uniform('endoState', fx.decay || 0, fx.access || 0, fx.resin || 0)
     const casePlane = state.module
       ? fx.site === 2
         ? 3
@@ -283,6 +283,7 @@ export async function engine(canvas, invalidate = () => {}) {
     uniform('finishing', fx.cure || 0, fx.polish || 0, fx.chamber || 0, fx.crown || 0)
     uniform('extras', fx.reduction || 0, fx.trial || 0, fx.calculus || 0)
     uniform('luting', fx.cement || 0)
+    uniform('sequence', fx.baseCure || 0, fx.air || 0, fx.temporary || 0, fx.subgingival || 0)
     uniform('details', fx.spray || 0, fx.primer || 0, fx.core || 0, fx.buff || 0)
     uniform('dried', ...(fx.dry || [0, 0, 0, 0]))
     uniform('cleaned', ...(fx.clean || [0, 0, 0, 0]))

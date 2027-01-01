@@ -1,7 +1,8 @@
 import { frameClock } from './pacing.js'
 import { advance, newAttempt, progress, treatmentEffect, treatments } from './treatment.js'
 import { anchorsFor } from './instruments.js'
-import { canalNames, rootAngle, sweepAngle } from './sites.js'
+import { taskShot } from './timeline.js'
+import { canalNames, rootAngle, sweepAngle, isSweep } from './sites.js'
 import { clamp } from './state.js'
 
 const $ = (s) => document.querySelector(s)
@@ -44,26 +45,28 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       switchView('anatomy')
       return
     }
+    if (
+      task.kind === 'observe' ||
+      ['mirror', 'dam', 'scan', 'bite', 'core', 'debride'].includes(task.tool) ||
+      isSweep(task.tool) ||
+      ['temporary', 'remove', 'trial', 'cement'].includes(task.tool)
+    ) {
+      const shot = taskShot(attempt.index, attempt.phase, sites())
+      if (isSweep(task.tool)) shot.yaw = sweepAngle(taskValues()[0]) + 0.64
+      switchView(shot.cut < 9.9 ? 'anatomy' : shot.opacity[0] < 0.55 ? 'xray' : 'whole')
+      Object.assign(s, shot)
+      sync()
+      return
+    }
     const canal = task.kind === 'canals'
     const top = (task.kind === 'zones' && !sites().front) || ['lamp', 'polish'].includes(task.tool)
-    const crown = task.tool === 'crown'
-    switchView(canal ? 'xray' : top || crown ? 'whole' : 'anatomy')
+    switchView(canal ? 'xray' : top ? 'whole' : 'anatomy')
     if (canal) {
       s.pitch = 0.136
       s.yaw = rootAngle(sites().paths)
       s.zoom = 0.844
       s.pan = [0, 1.62]
       s.opacity = [0.27, 0.23, 0.24, 0.58, 1, 1, 1]
-    } else if (task.tool === 'prepare') {
-      switchView('whole')
-      s.pitch = 0.42
-      s.yaw = sweepAngle(taskValues()[0]) + 0.64
-      s.zoom = 0.96
-      s.pan = [0, 2.5]
-    } else if (crown) {
-      s.pitch = 0.18
-      s.zoom = 0.84
-      s.pan = [0, 2.05]
     } else {
       const front = sites().front
       s.yaw = top ? (front ? Math.PI - 0.06 : -0.12) : front ? 1.39 : -0.16
@@ -151,9 +154,14 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     )
     showingBefore = false
     guided = true
+    const observe = task?.kind === 'observe'
     const title = task ? task.title : '练习完成'
     const summary = task ? task.hint : plan().tasks.at(-1).result
-    const hint = task ? '在空白处拖动可旋转，按住光点操作。' : '切换外观和解剖视图查看修复效果。'
+    const hint = observe
+      ? '可旋转模型观察，读完提示后确认。'
+      : task
+        ? '在空白处拖动可旋转，按住光点操作。'
+        : '切换外观和解剖视图查看治疗效果。'
     coach.innerHTML =
       '<div class="workHead"><span>' +
       icon(task ? 'Drill' : 'Smile') +
@@ -193,14 +201,20 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
         )
         .join('') +
       '</ol>' +
-      '<div class="steps workActions"><button id="stepUndo">撤销</button><button id="recenter">' +
-      (task ? '定位器械' : '对比治疗前') +
-      '</button><button id="restart">重练</button></div>' +
+      '<div class="steps workActions"><button id="stepUndo">撤销</button>' +
+      (observe
+        ? '<button class="primary" id="confirmStep">确认并继续</button>'
+        : '<button id="recenter">' + (task ? '定位器械' : '对比治疗前') + '</button>') +
+      '<button id="restart">重练</button></div>' +
       '<button id="leaveAction">' +
       (task ? '返回分步演示' : '完成并查看结果') +
       '</button><small>' +
       hint +
       '</small>'
+    const list = $('#taskList')
+    const now = list.querySelector('.now') || list.lastElementChild
+    now.setAttribute('aria-current', task ? 'step' : 'false')
+    list.scrollTop = now.offsetTop - (list.clientHeight - now.offsetHeight) / 2
     const leave = () => {
       const n = index,
         k = phase
@@ -222,25 +236,31 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
           : newAttempt(index, channels(), Math.max(phase - 1, 0)))
       drawTask()
     }
-    $('#recenter').onclick = () => {
-      if (task) {
-        aim()
-        return
+    if (observe)
+      $('#confirmStep').onclick = () => {
+        remember()
+        apply(1)
       }
-      showingBefore = !showingBefore
-      $('#recenter').textContent = showingBefore ? '看修复后' : '对比治疗前'
-      $('#actionTitle').textContent = showingBefore ? '治疗前' : '练习完成'
-      updateExercise()
-      render()
-    }
+    else
+      $('#recenter').onclick = () => {
+        if (task) {
+          aim()
+          return
+        }
+        showingBefore = !showingBefore
+        $('#recenter').textContent = showingBefore ? '看治疗后' : '对比治疗前'
+        $('#actionTitle').textContent = showingBefore ? '治疗前' : '练习完成'
+        updateExercise()
+        render()
+      }
     guide.replaceChildren()
     spots.replaceChildren()
     marks = []
     centers = []
     points = []
-    spots.hidden = !task
-    guide.toggleAttribute('hidden', !task)
-    if (task) {
+    spots.hidden = !task || observe
+    guide.toggleAttribute('hidden', !task || observe)
+    if (task && !observe) {
       const anchors = anchorsFor(task, sites())
       const names =
         task.kind === 'canals'
@@ -310,7 +330,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
   }
   function apply(amount) {
     const prev = attempt
-    if (current()?.tool === 'prepare' && s.view === 'whole') {
+    if (isSweep(current()?.tool) && s.view === 'whole') {
       const now = taskValues()[0]
       s.yaw += sweepAngle(Math.min(1, now + amount)) - sweepAngle(now)
     }
@@ -360,17 +380,19 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
   function prepare() {
     if (!attempt) return
     const task = current()
-    guided = !!task && s.view !== 'explode' && s.view !== 'section'
-    s.action = guided
-      ? {
-          task,
-          slot: activeSlot,
-          down: holding,
-          value: taskValues()[activeSlot],
-          index: attempt.index,
-          overlay: s.view !== 'whole',
-        }
-      : null
+    const observe = task?.kind === 'observe'
+    guided = observe || (!!task && s.view !== 'explode' && s.view !== 'section')
+    s.action =
+      guided && !observe
+        ? {
+            task,
+            slot: activeSlot,
+            down: holding,
+            value: taskValues()[activeSlot],
+            index: attempt.index,
+            overlay: s.view !== 'whole',
+          }
+        : null
     if (task) {
       const hint = guided ? task.hint : '正在检查内部结构。点「定位器械」继续操作。'
       if ($('#workHint').textContent !== hint) $('#workHint').textContent = hint
@@ -387,15 +409,15 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
         effect: s.effect,
         value: taskValues()[activeSlot],
         practice: true,
-        point: marks[activeSlot].point,
+        point: marks[activeSlot]?.point,
       }
     }
   }
   function position(cam, note) {
     if (!attempt) return
-    spots.hidden = !guided
-    guide.toggleAttribute('hidden', !guided)
-    if (!guided) return
+    spots.hidden = !guided || !marks.length
+    guide.toggleAttribute('hidden', spots.hidden)
+    if (spots.hidden) return
     const w = spots.clientWidth,
       h = spots.clientHeight
     const actual = marks.map((m) => cam.project(m.point))

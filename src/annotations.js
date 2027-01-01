@@ -16,6 +16,7 @@ export function annotations(s, sites) {
   }
   if (fx.gum) {
     if (fx.calculus) add('牙石', '#c89947')
+    if (fx.subgingival && (s.view === 'section' || s.view === 'anatomy')) add('龈下牙石', '#995431')
     add(
       fx.gum > 1 && fx.gum < 3 ? '红肿牙龈' : '牙龈',
       fx.gum > 1 && fx.gum < 3 ? '#ef465c' : '#fe94ae',
@@ -34,7 +35,8 @@ export function annotations(s, sites) {
   if (fx.core && (!fx.crown || inside))
     add('树脂核', '#9cdffd', [sites.profile.radii[0] * 0.64, sites.top - 1.15, 0])
   if (fx.reduction && !fx.crown) add('预备牙体', '#e4aa59')
-  if (fx.crown) add(fx.trial ? '试戴冠' : '修复冠', '#6dcef8', site.point)
+  if (fx.temporary) add('临时冠', '#ffba70', site.point)
+  else if (fx.crown) add(fx.trial ? '试戴冠' : '修复冠', '#6dcef8', site.point)
   if (fx.decay) {
     const early = fx.decay < 0.27
     add(

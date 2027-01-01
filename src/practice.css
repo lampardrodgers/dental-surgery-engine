@@ -280,3 +280,16 @@ main:not(.working) :is(#guide, #spots, #coach) {
     margin-block: 8px;
   }
 }
+
+#coach #taskList {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: clamp(90px, 100dvh - 570px, 248px);
+  scrollbar-width: thin;
+}
+#coach #confirmStep {
+  flex: 1.82;
+  white-space: nowrap;
+  padding-inline: 4px;
+}

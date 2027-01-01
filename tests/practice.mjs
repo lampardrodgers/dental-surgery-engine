@@ -1,5 +1,6 @@
 // End-to-end exercise coverage in an offline Edge context. Use a real hold
 // for each workflow and keyboard controls for the remaining repetitions.
+import { phaseOf, treatments } from '../src/treatment.js'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { pathToFileURL } from 'node:url'
@@ -49,14 +50,28 @@ try {
       await slot.press('Enter')
     }
   }
-  const finish = async (n) => {
-    for (let step = 0; step < n; step++) {
+  const advance = async (index, until) => {
+    const tasks = treatments[index].tasks
+    const currentTitle = await $('#actionTitle').innerText()
+    const first = tasks.findIndex((t) => t.title === currentTitle)
+    assert.ok(first >= 0, currentTitle)
+    for (let step = first; step < until; step++) {
+      const task = tasks[step]
+      assert.equal(await $('#actionTitle').innerText(), task.title)
+      if (task.kind === 'observe') {
+        assert.equal(await $('.target').count(), 0)
+        await click('#confirmStep')
+        continue
+      }
       const todo = await $('.target:not(.done)').evaluateAll((nodes) =>
         nodes.map((x) => x.dataset.slot),
       )
       assert.ok(todo.length > 0, 'Missing target ' + step)
       for (const i of todo) await key(i)
     }
+  }
+  const finish = async (index) => {
+    await advance(index, treatments[index].tasks.length)
     assert.equal(await $('#actionTitle').innerText(), '练习完成')
     await page.waitForFunction(() => document.querySelector('#miniStage').innerText === '练习完成')
     assert.equal(await $('#workPercent').innerText(), '100%')
@@ -69,6 +84,8 @@ try {
   await ready()
   await click('[data-module=procedure]')
   await select(0)
+  await advance(0, phaseOf(0, 'bur'))
+  const beforeBur = await $('#workPercent').innerText()
   await shot('caries')
   assert.equal(await $('.target').count(), 3)
   const point = await $('#guide circle').first().boundingBox()
@@ -77,9 +94,11 @@ try {
   await page.waitForFunction(() => document.querySelector('.target.done'))
   await page.mouse.up()
   await click('#stepUndo')
-  assert.equal(await $('#workPercent').innerText(), '0%')
-  await finish(7)
+  assert.equal(await $('#workPercent').innerText(), beforeBur)
+  await finish(0)
   await click('[data-case="1"]')
+  await $('#chapterJump').selectOption(String(phaseOf(1, 'bur') + 1))
+  assert.equal(await $('#topic').textContent(), '打开髓室')
   await click('#play')
   await page.waitForFunction(() => document.querySelector('#mini')?.innerText.includes('打开髓室'))
   await click('#play')
@@ -87,8 +106,7 @@ try {
   assert.equal(await $('#topic').innerText(), '打开髓室')
   await click('#startPractice')
   await click('#restart')
-  await key(0)
-  await key(0)
+  await advance(1, phaseOf(1, 'file'))
   await shot('endo')
   assert.equal(await $('.target').count(), 3)
   await $('.target').last().hover()
@@ -106,36 +124,37 @@ try {
   await $('#importFile').setInputFiles(path)
   await $('.target.done').waitFor()
   assert.equal(await $('.target.done').getAttribute('data-slot'), '2')
-  await finish(7)
+  await finish(1)
   await shot('after')
   await change('16')
   await select(1)
-  await key(0)
-  await key(0)
+  await advance(1, phaseOf(1, 'file'))
   assert.equal(await $('.target').count(), 4)
   await page.setViewportSize({ width: 390, height: 844 })
   await shot('mobile-4')
-  await finish(7)
+  await finish(1)
   await change('11')
   await select(1)
-  await key(0)
-  await key(0)
+  await advance(1, phaseOf(1, 'file'))
   assert.equal(await $('.target').count(), 1)
   await shot('mobile-incisor')
-  await finish(7)
+  await finish(1)
   await page.setViewportSize({ width: 844, height: 390 })
   await change('14')
   await select(1)
-  await key(0)
-  await key(0)
+  await advance(1, phaseOf(1, 'file'))
   assert.equal(await $('.target').count(), 2)
   await shot('landscape-premolar')
-  await finish(7)
+  await finish(1)
   await page.setViewportSize({ width: 390, height: 844 })
   await change('48')
   await select(0)
   await shot('mobile-wisdom')
-  await finish(7)
+  await finish(0)
+  await select(3)
+  await finish(3)
+  await select(4)
+  await finish(4)
   assert.deepEqual(errors, [])
   console.log(
     'Offline practice, mid-treatment restore, 1 / 2 / 3 / 4 canals, wisdom tooth and mobile checks passed',

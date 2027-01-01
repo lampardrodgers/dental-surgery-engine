@@ -1,3 +1,4 @@
+import { phaseOf } from '../src/treatment.js'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { pathToFileURL } from 'node:url'
@@ -111,32 +112,43 @@ try {
     await click('#compare')
   }
   await tab('procedure')
-  for (const [i, name] of [
-    'remove',
-    'rinse',
-    'bond',
-    'adhesive',
-    'fill',
-    'cure',
-    'restored',
-  ].entries()) {
-    await point(i + 1)
-    await capture(name)
-  }
-  await click('[data-case="1"]')
-  for (const [i, name] of [
-    'access',
-    'pulp',
-    'clear',
-    'irrigate',
-    'dry',
-    'seal',
-    'closed',
-    'prepare',
-    'repaired',
-  ].entries()) {
-    await point(i + 1)
-    await capture(name)
+  for (const [index, names] of [
+    [
+      0,
+      {
+        bur: 'remove',
+        spray: 'rinse',
+        brush: 'bond',
+        prime: 'adhesive',
+        base: 'first-layer',
+        baseLight: 'first-cure',
+        inject: 'fill',
+        lamp: 'cure',
+        follow: 'restored',
+      },
+    ],
+    [
+      1,
+      {
+        bur: 'access',
+        spoon: 'pulp',
+        file: 'clear',
+        wash: 'irrigate',
+        dry: 'dry',
+        cone: 'seal',
+        inject: 'closed',
+        prepare: 'prepare',
+        temporary: 'temporary',
+        remove: 'uncovered',
+        follow: 'repaired',
+      },
+    ],
+  ]) {
+    if (index) await click('[data-case="1"]')
+    for (const [tool, name] of Object.entries(names)) {
+      await point(phaseOf(index, tool) + 1)
+      await capture(name)
+    }
   }
   await click('#tags')
   await page.waitForFunction(() =>
@@ -150,7 +162,7 @@ try {
   )
   await click('#compare')
   await click('[data-case="3"]')
-  await point(3)
+  await point(phaseOf(3, 'trial') + 1)
   await capture('crown')
   await click('[data-case="4"]')
   await capture('scaling')

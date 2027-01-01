@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { track, lead, passTime } from '../src/timeline.js'
-import { treatments } from '../src/treatment.js'
+import { phaseOf, treatments } from '../src/treatment.js'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const url = process.env.TEST_URL || pathToFileURL(resolve('dist/offline/Dental-Studio.html')).href
@@ -167,10 +167,11 @@ try {
   await click('[data-case="3"]')
   await bench('caries', 3, null)
   await click('[data-module=procedure]')
-  await bench('rinse', 1, 0)
+  await bench('rinse', phaseOf(0, 'spray'), 0)
   await click('[data-case="1"]')
   for (let k = 0; k < treatments[1].tasks.length; k++) {
-    if ([2, 6].includes(k)) await bench('transition' + k, k, 1, true)
+    if ([phaseOf(1, 'locate'), phaseOf(1, 'inject')].includes(k))
+      await bench('transition' + k, k, 1, true)
     await bench(treatments[1].tasks[k].tool, k, 1)
   }
   if (process.argv.includes('--full')) {

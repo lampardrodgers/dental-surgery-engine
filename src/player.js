@@ -2,7 +2,7 @@ import { frameClock } from './pacing.js'
 import { clamp } from './state.js'
 import { lessons } from './cases.js'
 import { treatments, newAttempt } from './treatment.js'
-import { lessonCamera, sampleLesson, track } from './timeline.js'
+import { cueStart, lessonCamera, sampleLesson, track } from './timeline.js'
 import { callouts } from './callouts.js'
 
 const $ = (name) => document.querySelector(name)
@@ -22,6 +22,27 @@ const landmarks = [
   ['正常', '髓病变', '根尖周', '扩大'],
   ['健康', '红肿', '骨丧失', '退缩'],
 ]
+function chapterMenu(plan) {
+  const label = document.createElement('label')
+  label.className = 'chapterMenu'
+  label.textContent = '目录'
+  const select = document.createElement('select')
+  select.id = 'chapterJump'
+  select.setAttribute('aria-label', '按章节跳到步骤开头')
+  select.add(new Option(plan.first[0], 0))
+  let group
+  for (const [i, task] of plan.tasks.entries()) {
+    if (group?.label !== task.group) {
+      group = document.createElement('optgroup')
+      group.label = task.group
+      select.append(group)
+    }
+    group.append(new Option(i + 1 + ' · ' + task.title, i + 1))
+  }
+  label.append(select)
+  return label
+}
+
 export function makePlayer({ s, sites, render, svg, slider, begin }) {
   let line,
     course,
@@ -41,6 +62,22 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
   const enabled = () => !!line && s.module === module && !$('main.working')
   const note = callouts(s, render)
   const due = frameClock()
+  // A collapsed phone tray has zero width until expansion or rotation.
+  // Only scroll this rail, never the surrounding panel or the document.
+  function revealStep() {
+    const row = $('#chapters')
+    if (!row?.clientWidth) return
+    const active = row.querySelector('[aria-current]')
+    const menu = row.querySelector('.chapterMenu')
+    if (!active || !menu) return
+    const start = active.offsetLeft - menu.offsetWidth - 4
+    if (
+      start < row.scrollLeft ||
+      active.offsetLeft + active.offsetWidth > row.scrollLeft + row.clientWidth
+    )
+      row.scrollLeft = Math.max(0, start - 40)
+  }
+  const railSize = new ResizeObserver(revealStep)
   let cueKey = ''
   function pause() {
     playing = false
@@ -49,6 +86,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     if (line) syncPlay()
   }
   function close() {
+    railSize.disconnect()
     pause()
     line = null
     cursor = 0
@@ -119,10 +157,16 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
       status(name, crumb, sample)
       if (isOp) {
         const intro = treatments[index].tasks[0]
-        const object = ['crown', 'trial', 'cement'].includes(task?.tool)
+        const object = ['temporary', 'remove', 'trial', 'cement'].includes(task?.tool)
         set(
           $('#deviceTitle'),
-          object ? '修复体' : task?.tool === 'review' ? '观察对象' : task ? '使用器械' : '首个器械',
+          object
+            ? '修复体'
+            : task?.kind === 'observe'
+              ? '观察对象'
+              : task
+                ? '使用器械'
+                : '检查准备',
         )
         set($('#device'), task?.device || intro.device)
         set($('#material'), task?.material || intro.material)
@@ -144,6 +188,13 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
         button.classList.toggle('current', k === section)
         if (k === section) button.setAttribute('aria-current', 'step')
         else button.removeAttribute('aria-current')
+      }
+      if (isOp) {
+        const jump = $('#chapterJump')
+        if (jump.value !== String(section) || section === 0) {
+          jump.value = String(section)
+          revealStep()
+        }
       }
       syncPlay()
     }
@@ -185,7 +236,25 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
   }
   function materialTitle(tool) {
     if (['bur', 'spoon', 'file'].includes(tool)) return '处理对象'
-    if (tool === 'review') return '后续观察'
+    if (
+      [
+        'review',
+        'follow',
+        'verify',
+        'exam',
+        'lab',
+        'register',
+        'comfort',
+        'hygiene',
+        'home',
+        'maintenance',
+      ].includes(tool)
+    )
+      return '核对要点'
+    if (
+      ['probe', 'locate', 'glide', 'measure', 'mirror', 'scan', 'debride', 'margin'].includes(tool)
+    )
+      return '观察重点'
     if (['wash', 'spray', 'scaler'].includes(tool)) return '冲洗用液'
     return '本例材料'
   }
@@ -262,7 +331,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     before = false
     wantsFollow = clinic()
     const panel = $('#lesson')
-    const actions = clinic() && index < 2
+    const actions = clinic()
     panel.insertAdjacentHTML(
       'beforeend',
       (clinic()
@@ -303,9 +372,16 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
         (actions
           ? '<button id="startPractice" class="primary">' + svg('Drill') + '动手练习</button>'
           : '') +
-        '<small>时间轴表示演示进度，临床过程已简化。</small>',
+        '<small>本例仅供学习，实际治疗由牙医个别评估。</small>',
     )
     $('#chapters').classList.toggle('conditions', !clinic())
+    if (clinic()) {
+      const jump = chapterMenu(treatments[index])
+      $('#chapters').prepend(jump)
+      railSize.observe($('#chapters'))
+      jump.querySelector('select').onchange = (e) =>
+        seek(cueStart(index, Number(e.target.value), line))
+    }
     $('#rate').value = String(speed)
     $('#rate').onchange = (e) => {
       speed = Number(e.target.value)

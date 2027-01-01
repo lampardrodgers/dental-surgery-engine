@@ -3,21 +3,20 @@ int pick; // Visual material ID for the current ray intersection.
 // repeated distance, gradient and occlusion samples in the endodontic view.
 // The visible fill levels and the paths remain per-frame inputs.
 #ifdef ENDODONTICS
-uniform vec4 endoState;
+uniform vec3 endoState;
 #define disease vec4(endoState.x,0.,1.,0.)
-#define treatment vec3(endoState.z,endoState.w,1.)
+#define treatment vec3(endoState.yz,1.)
 const vec4 pathology=vec4(0.);
 const vec4 details=vec4(0.);
-#define extras vec3(endoState.y,0.,0.)
-const float luting=0.;
 #else
 uniform vec4 disease; // decay, fracture, inflammation, free edit field
 uniform vec4 pathology; // wear, apical lesion, necrosis, periodontium
 uniform vec3 treatment; // access type, resin, endodontic stage
-uniform float luting;
 uniform vec4 details; // cavity rinse, adhesive cure, core build-up, surface polish
-uniform vec3 extras; // reduction, trial crown, calculus
 #endif
+uniform vec3 extras; // reduction, trial crown, calculus
+uniform vec4 sequence; // base layer cure, air, temporary crown, subgingival deposits
+uniform float luting;
 uniform vec4 entry,axis; // current surface point and radius, outward unit vector and length
 uniform vec4 depthInfo; // enamel (or cementum), remaining wall, cavity floor, site type
 uniform vec3 apex;
@@ -207,7 +206,8 @@ vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
       }
       if(work.w>0.&&abs(a)<.103){
         float coated=smoothstep(.88*h,.88*h+.12,work.w);
-        vec3 film=mix(vec3(.015,.742,.678),vec3(.492,.923,.913),details.y);
+        vec3 wet=mix(vec3(.015,.742,.678),vec3(.093,.823,.804),sequence.y);
+        vec3 film=mix(wet,vec3(.492,.923,.913),details.y);
         float border=1.-smoothstep(.019,.096,abs(a));
         if(coated*border>.09)pick=PICK_BOND;
         c=mix(c,film*(.84+.16*light),coated*(section?border:.33*border));
@@ -215,10 +215,17 @@ vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
     }
     if(treatment.y>0.&&a<.025){
       pick=treatment.z>.5?PICK_CORE:PICK_RESTORATION;
-      vec3 resin=mix(vec3(.076,.739,.956),vec3(.924,.955,.99),finishing.x);
+      // Match the fill front used in removal(). A cured first increment
+      // keeps its own shade when the next uncured layer arrives.
+      float hard=finishing.x;
+      if(treatment.z<.5){
+        float seam=mix(floorAt(),-1.4,.48);
+        hard=mix(hard,sequence.x,smoothstep(seam-.04,seam,axial(p).y));
+      }
+      vec3 resin=mix(vec3(.076,.739,.956),vec3(.924,.955,.99),hard);
       float line=smoothstep(-.149,-.008,a);
       if(section)resin=mix(resin,vec3(.18,.67,.898),line*.72);
-      else if(finishing.x<1.)resin=mix(resin,vec3(.63,.86,1.),.11*(1.-light));
+      else if(hard<1.)resin=mix(resin,vec3(.63,.86,1.),.11*(1.-light));
       if(!section&&finishing.y>0.)resin=mix(resin,c,.73*finishing.y);
       c=mix(c,resin*(section?1.:.85+.15*light),1.-smoothstep(-.02,.029,a));
     }
@@ -231,8 +238,9 @@ vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
     float band=smoothstep(2.15,2.32,p.y)*smoothstep(-.69,-.57,s.x);
     if(band*porcelainSeat()>.34)pick=PICK_PORCELAIN;
     vec3 porcelain=mix(vec3(.943,.974,1.),vec3(.376,.823,.982),extras.y);
+    porcelain=mix(porcelain,vec3(1.,.742,.473),sequence.z);
     if(section)porcelain=mix(porcelain,vec3(.185,.724,.882),1.-smoothstep(-.63,-.44,s.x));
-    else porcelain=mix(porcelain,c,mix(.59,.13,extras.y));
+    else porcelain=mix(porcelain,c,mix(.59,.13,max(extras.y,sequence.z)));
     c=mix(c,porcelain*(.91+.09*light),band*porcelainSeat());
     if(luting>.57&&section){
       float fill=smoothstep(.57,.99,luting)*porcelainSeat();
@@ -336,6 +344,17 @@ vec3 illustrate(vec3 color,vec3 p,int id,float key,vec4 s,bool section){
     return mix(vec3(.86,.15,.21),vec3(1.,.59,.29),border)*(.76+key*.25);
   }
   if(pathology.w>0.&&id==2&&s.x>.01){
+    // Show deposits below the gum line only on a section through the
+    // tissue. Removing visible calculus must leave this band intact.
+    if(section && sequence.w>0.){
+      float h=gumLevel(p)-p.y;
+      float sweep=(p.x<0.?.5:0.)+.42*clamp(h/1.23,0.,1.);
+      float width=(.35+.065*sin(12.*p.y+5.*p.x))*(1.-smoothstep(sweep,sweep+.08,1.-sequence.w));
+      if(h>.03&&h<1.23&&s.x<width){
+        pick=PICK_SUBGINGIVAL;
+        return vec3(.445,.208,.088)+.11*noise(18.*p);
+      }
+    }
     float loss=max(0.,pathology.w-2.);
     float bone=1.-smoothstep(-.14,.04,p.y-.25+1.76*loss+.24*cos(p.x));
     pick=section&&bone>.5?PICK_BONE:PICK_GUM;

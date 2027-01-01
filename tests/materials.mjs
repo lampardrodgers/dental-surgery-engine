@@ -5,7 +5,8 @@ import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright'
 import { track, lead, passTime } from '../src/timeline.js'
-import { treatments } from '../src/treatment.js'
+import { phaseOf, treatments } from '../src/treatment.js'
+const wash = phaseOf(1, 'wash')
 const out = '.work/material-check'
 mkdirSync(out, { recursive: true })
 const b = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
@@ -67,24 +68,30 @@ try {
   await frame()
   await point('picklesion', ['龋损', '牙髓'])
   await click('[data-module=procedure]')
-  await click('[data-point="7"]')
+  await click('[data-point="' + treatments[0].tasks.length + '"]')
   await click('#tags')
   await frame()
   await point('pickfilling', ['树脂充填', '牙髓'])
   await click('[data-case="1"]')
   await click('#tags')
-  for (const step of [3, 4, 5, 6, 9]) {
+  for (const tool of ['file', 'wash', 'dry', 'cone', 'follow']) {
+    const step = phaseOf(1, tool) + 1
     await click('[data-point="' + step + '"]')
     await frame()
     await point(
       'pickendo' + step,
-      step === 9
+      tool === 'follow'
         ? ['修复冠', '封闭材料', '根管充填']
-        : ['开髓通道', { 3: '空根管', 4: '根管冲洗液', 5: '空根管', 6: '根管充填' }[step]],
+        : [
+            '开髓通道',
+            { file: '空根管', wash: '根管冲洗液', dry: '空根管', cone: '根管充填' }[tool],
+          ],
     )
   }
   await click('#tags')
-  await seek(track('procedure', 1, 3).marks[3] + lead + passTime(treatments[1].tasks[3]) * 1.5)
+  await seek(
+    track('procedure', 1, 3).marks[wash] + lead + passTime(treatments[1].tasks[wash]) * 1.5,
+  )
   const xy = await $('#viewport canvas').evaluate((c) => {
     const canvas = document.createElement('canvas')
     const w = (canvas.width = c.width),
@@ -104,7 +111,7 @@ try {
   await p.mouse.move(...xy)
   await frame()
   assert.ok(await $('#tissueTip').isVisible(), 'The first visible instrument pixel is pickable')
-  assert.equal(await $('#tissueTip b').textContent(), treatments[1].tasks[3].device)
+  assert.equal(await $('#tissueTip b').textContent(), treatments[1].tasks[wash].device)
   assert.match(await $('#tissueTip span').textContent(), /次氯酸钠/)
   assert.equal(await $('#lesson.instrument').count(), 1)
   await shot('toolhover')

@@ -21,6 +21,7 @@ const parts = {
   PREPARED: ['预备牙体', '#e4aa59', '牙冠已修整的部分，周围留有容纳修复冠的空间。'],
   PORCELAIN: ['修复冠', '#6dcef8', '外层的全瓷修复体，解剖视图用浅蓝线显示其内侧边缘。'],
   LUTING: ['粘固界面', '#13aca2', '青绿色细线表示全瓷冠和预备牙体之间的粘固剂。'],
+  SUBGINGIVAL: ['龈下牙石', '#995431', '牙龈下方的深褐色沉积物。在剖面中可与龈上牙石分别对照。'],
   WATER: ['窝洞冲洗水', '#32aeff', '蓝色水流示意牙科用水带走碎屑，旁边的吸唾器吸走积液。'],
 }
 const names = Object.keys(parts)
@@ -42,6 +43,8 @@ export function describeFeature(id, fx = {}) {
     return ['开髓通道', '#d09652', '从牙冠通向髓室的开口，器械沿这里进入。']
   if (id === features.CORE && fx.endo)
     return ['封闭材料', '#91d4f8', '这里是冠部的复合树脂核，下方的橙色部分是根管充填材料。']
+  if (id === features.PORCELAIN && fx.temporary)
+    return ['临时冠', '#ffba70', '杏色表示等待正式修复体期间保护预备牙的临时冠。']
   if (id === features.PORCELAIN && fx.trial)
     return ['试戴冠', '#6dcef8', '浅蓝色表示正在试戴的全瓷修复冠。']
   return all[id]

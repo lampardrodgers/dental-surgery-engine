@@ -1,3 +1,5 @@
+import { firstLayer } from './treatment.js'
+import { chairside } from './chairside.js'
 import { crownShell } from './crown.js'
 import * as T from 'three'
 import { ball, box, cyl, group, lighting, mesh, pipe, rod, v } from './shapes.js'
@@ -228,6 +230,15 @@ function scaler(g) {
   cyl(g, alloy, 0, 9.13, 0, 0.163, 2.01)
 }
 const alias = {
+  base: 'inject',
+  baseLight: 'lamp',
+  temporary: 'crown',
+  remove: 'crown',
+  margin: 'probe',
+  locate: 'probe',
+  measure: 'file',
+  glide: 'file',
+  fit: 'cone',
   prime: 'lamp',
   core: 'inject',
   prepare: 'bur',
@@ -263,7 +274,11 @@ export function anchorsFor(task, sites) {
   if (task.kind === 'canals') return sites.paths.map((line) => canalPoint(line, 0.24))
   if (task.tool === 'spoon') return [[0, 2.91, 0]]
   if (task.tool === 'prepare') return [[0, sites.top - 0.7, 0]]
-  if (task.tool === 'crown') return [[0, sites.profile.roof, 0]]
+  if (['temporary', 'trial', 'remove', 'cement', 'lab', 'scan', 'bite'].includes(task.tool))
+    return [sites.highest]
+  if (task.tool === 'dam') return [sites.surfaceAt(0, 2.4).point]
+  if (task.tool === 'debride') return [sites.surfaceAt(1.16, 1.99).point]
+  if (isSweep(task.tool)) return [edgeSite(sites, task.tool, 0.08).point]
   return [site.point]
 }
 
@@ -274,6 +289,7 @@ export function instruments(invalidate) {
   const props = {}
   const tools = {}
   for (const [tool, build] of Object.entries({
+    ...chairside,
     bur: handpiece,
     brush,
     inject: (g) => syringe(g, false),
@@ -352,8 +368,14 @@ export function instruments(invalidate) {
     route = new T.CatmullRomCurve3([from, hole, turn, ...line.map((pt) => v(...pt))])
     const topLength = route.getLength()
     curve = 1 - new T.CatmullRomCurve3(line.map((pt) => v(...pt))).getLength() / topLength
-    const taper = tool === 'cone' || tool === 'dry'
-    const body = new T.TubeGeometry(route, 172, taper ? 0.17 : 0.087, 9, false)
+    const taper = alias[tool] === 'cone' || tool === 'cone'
+    const body = new T.TubeGeometry(
+      route,
+      172,
+      taper ? 0.17 : tool === 'file' ? 0.087 : 0.063,
+      9,
+      false,
+    )
     if (taper) {
       const attr = body.getAttribute('position')
       for (let i = 0; i <= 172; i++) {
@@ -367,14 +389,14 @@ export function instruments(invalidate) {
         }
       }
     }
-    tubes.push(mesh(canal, body, tool === 'dry' ? 0xfff6cd : tool === 'cone' ? 0xff8e2e : silver))
-    if (tool === 'file') {
+    tubes.push(mesh(canal, body, tool === 'dry' ? 0xfff6cd : taper ? 0xff8e2e : silver))
+    if (tool === 'file' || tool === 'glide') {
       const points = []
       const frames = route.computeFrenetFrames(516, false)
       for (let j = 0; j <= 516; j++) {
         const a = j * 0.36
         const t = j / 516
-        const r = 0.135 - t * 0.041
+        const r = (tool === 'glide' ? 0.086 : 0.135) - t * 0.041
         const point = route
           .getPointAt(t)
           .addScaledVector(frames.normals[j], r * Math.sin(a))
@@ -419,7 +441,16 @@ export function instruments(invalidate) {
       scale = 0.93
     } else if (canal.visible) {
       setRoute(sites, tool, slot)
-      const aim = tool === 'wash' ? 0.16 * t : t
+      const aim =
+        tool === 'wash'
+          ? 0.16 * t
+          : tool === 'locate'
+            ? 0.045 * t
+            : tool === 'fit'
+              ? Math.sin(Math.PI * t) ** 0.8
+              : tool === 'measure' || tool === 'glide'
+                ? t * 0.95
+                : t
       const rotation =
         tool === 'file' ? Math.sin(11 * Math.PI * t) * 0.035 * Math.sin(Math.PI * t) : 0
       const length = T.MathUtils.clamp((curve + (1 - curve) * (aim + rotation)) * close, 0, 1)
@@ -431,6 +462,7 @@ export function instruments(invalidate) {
         )
       }
       drop.visible = tool === 'wash' && down
+      drop.scale.setScalar(0.146)
       if (drop.visible) {
         drop.position.copy(route.getPointAt(length))
         flow(
@@ -452,22 +484,74 @@ export function instruments(invalidate) {
         props.wash.position.y = 5 - t * 1.17 * close
         direction.addScaledVector(cam.right, 0.47).normalize()
       }
-      if (tool === 'file') direction.addScaledVector(cam.right, 0.13).normalize()
+      if (model === 'file') direction.addScaledVector(cam.right, 0.13).normalize()
+      if (tool === 'measure') {
+        drop.visible = true
+        drop.position.copy(contact)
+        drop.scale.setScalar(0.169 + 0.041 * wave)
+      }
+      if (tool === 'locate') {
+        for (const tube of tubes) tube.geometry.setDrawRange(0, 0)
+        pos.copy(contact)
+        direction.addScaledVector(cam.right, 0.36).normalize()
+      }
     } else if (model === 'crown') {
       capFor(sites)
       if (cap) {
         cap.visible = true
+        cap.material.color.setHex(tool === 'temporary' || tool === 'remove' ? 0xffbe7f : 0x94dfff)
         if (tool === 'cement') {
           const rise = Math.sin(Math.PI * Math.min(1, t / 0.74)) ** 2
           cap.material.opacity = 0.84 * ease(0, 0.125, rise)
           cap.position.y = rise * 4.7 + 0.01
         } else {
-          cap.material.opacity = 0.8 * (action.opacity ?? 1) * (1 - ease(0.82, 1, t))
-          cap.position.y = 5.29 * (1 - ease(0, 0.94, t)) + 0.008 + 0.9 * (1 - entry)
+          const seat = tool === 'remove' ? 1 - t : t
+          cap.material.opacity = 0.8 * (action.opacity ?? 1) * (1 - ease(0.82, 1, seat))
+          cap.position.y =
+            5.29 * (1 - ease(0, 0.94, seat)) +
+            0.008 +
+            0.9 * (tool === 'remove' ? leaving : 1 - entry)
         }
         cap.scale.set(sites.profile.sign * 1.012, 1.004, 1.012)
         contact = v(...sites.highest).add(cap.position)
       }
+    } else if (tool === 'dam') {
+      pos.set(0, 2.34 + 4.35 * (1 - ease(0, 1, t)), 0)
+      direction.set(0, 1, 0)
+      const [rx, rz] = sites.profile.radii
+      const stretch = 1.13 - 0.18 * t
+      tools.dam.scale.set(rx * stretch, Math.min(rx, rz), rz * stretch)
+      scale = 1
+      contact = v(0, pos.y, rz * stretch)
+    } else if (tool === 'debride') {
+      // Track the two visible root edges on the cutaway. Lift across
+      // the chamber before treating the opposite side.
+      const turn = ease(0.45, 0.55, t)
+      const side = 1 - 2 * turn
+      const h = 2.53 - 1.15 * (t < 0.5 ? ease(0, 0.45, t) : ease(0.55, 1, t)) + 0.14 * wave
+      const edge = sites.surfaceAt((t < 0.5 ? 1 : -1) * 1.23, h)
+      pos.set(Math.abs(edge.point[0]) * side, h + Math.sin(Math.PI * turn) * 2.9, 1.57)
+      direction.set(0.49 * side, 0.72, 0.72).normalize()
+    } else if (tool === 'bite' || tool === 'scan') {
+      direction.set(0, 1, 0)
+      const span = sites.profile.radii[0] * 0.77
+      if (tool === 'bite') {
+        pos.set(0, sites.top + 0.04 + 0.68 * wave ** 2, 0)
+        scale = sites.front ? 0.78 : 1.1
+      } else {
+        pos.set((t * 2 - 1) * span, sites.top - 0.54 + 0.17 * wave, 0)
+        props.scan.visible = down
+        props.scan.position.z = 0.3 * wave
+        scale = sites.front ? 0.85 : 1
+      }
+    } else if (tool === 'mirror') {
+      pos
+        .copy(v(...sites.highest))
+        .addScaledVector(cam.right, -2.18 + 0.84 * wave)
+        .addScaledVector(cam.forward, 1.57)
+      direction.copy(cam.up).addScaledVector(cam.right, -0.48).normalize()
+      props.mirror.rotation.y = -0.2 + 0.32 * wave
+      contact = v(...site.point)
     } else if (isSweep(tool)) {
       const edge = edgeSite(sites, tool, t)
       pos = v(...edge.point)
@@ -530,13 +614,24 @@ export function instruments(invalidate) {
           1.15 * ease(0, 0.09, t) * (1 - ease(0.91, 1, t)),
         )
       }
+      if (tool === 'air') {
+        pos.addScaledVector(cam.right, 0.49 * wave)
+        props.air.visible = down
+        props.air.position.y = 0.14 * wave
+      }
       if (tool === 'brush') {
         pos.addScaledVector(normal, -site.cavity * (0.087 + 0.82 * t))
         pos.addScaledVector(cam.right, wave * 0.77 * site.radius)
       }
-      if (tool === 'inject') {
+      if (model === 'inject') {
         const depth = action.index === 0 ? site.cavity : site.length
-        pos.addScaledVector(normal, -depth * (1 - t) * 0.86 + 0.11)
+        const level =
+          action.index === 0
+            ? tool === 'base'
+              ? firstLayer * t
+              : firstLayer + (1 - firstLayer) * t
+            : t
+        pos.addScaledVector(normal, -depth * (1 - level) * 0.86 + 0.11)
         pos.addScaledVector(cam.right, wave * 0.25 * site.radius)
         props.inject.position.y = 5 - t * 1.28
       }
@@ -569,7 +664,8 @@ export function instruments(invalidate) {
     shaft.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side, direction, third))
     shaft.position.copy(pos)
     shaft.scale.setScalar(scale)
-    if (tool === 'file') shaft.rotateY(t * 33)
+    if (tool === 'file' || tool === 'glide') shaft.rotateY(t * 33)
+    if (tool === 'dam') shaft.quaternion.identity()
     // A section or translucent teaching view should not occlude the guide.
     if (action.overlay) renderer.clearDepth()
     const saved = new Map()
