@@ -77,6 +77,26 @@ struct Lesson: Decodable, Identifiable {
         let device: String?
         let material: String?
         let hint: String?
+        let group: String?
+        let observe: Bool
+    }
+
+    struct Chapter: Identifiable {
+        let title: String
+        let id: Int
+        var steps: [Stage]
+    }
+
+    var chapters: [Chapter] {
+        var sections: [Chapter] = []
+        for stage in stages {
+            let title = stage.group ?? (stages.last?.group == nil ? "演示步骤" : "病例概览")
+            if sections.last?.title != title {
+                sections.append(Chapter(title: title, id: stage.id, steps: []))
+            }
+            sections[sections.count - 1].steps.append(stage)
+        }
+        return sections
     }
 
     func title(for tooth: Tooth?) -> String {
@@ -161,6 +181,6 @@ struct StudioState: Decodable, Equatable {
 
     var isTeaching: Bool { module != .explore }
     var isModel: Bool { arch == nil && !touring }
-    var canPractice: Bool { module == .procedure && caseIndex < 2 }
+    var canPractice: Bool { module == .procedure && !editing }
     var editing: Bool { module == .procedure && caseIndex == 2 }
 }

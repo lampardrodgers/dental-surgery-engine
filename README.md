@@ -19,7 +19,7 @@ npm ci
 open DentalStudio.xcodeproj
 ```
 
-构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.12.0) 下载。个人开发签名和设备配置不随公开版本分发。
+构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.14.0) 下载。个人开发签名和设备配置不随公开版本分发。
 
 ## 主要功能
 
@@ -32,8 +32,14 @@ open DentalStudio.xcodeproj
 </p>
 
 - 在全口牙弓或搜索列表中选择 32 个恒牙牙位，可另选显微 CT 标本。支持七个组织图层、五种视图、三轴剖切和全屏观察。
-- 查看 8 种病变和 4 套治疗演示，可拖动时间轴、变速、查看同视角对照。支持龋齿修复、根管治疗两套动手练习和自由去除。
+- 查看 8 种病变和 4 套治疗演示，可拖动时间轴、变速、查看同视角对照。龋齿修复、根管治疗、牙冠修复、牙周洁治共 64 步，均支持动手练习，另有自由去除。
 - 恢复最近一次进度，与网页版交换 JSON 文件。可保存 PNG，或将 35 个预制 GLB 分享到其他应用。
+
+<p>
+  <img src="docs/ios-chapters.png" width="30%" alt="按章节查找治疗步骤">
+  <img src="docs/ios-observation.png" width="30%" alt="观察并确认术前评估要点">
+  <img src="docs/ios-drawer.png" width="30%" alt="跟手拖动图层栏，可停在半开位置">
+</p>
 
 ![iPad 横屏练习与步骤](docs/ios-wide.png)
 

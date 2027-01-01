@@ -20,7 +20,12 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(catalogue.teeth.map(\.id), (1...4).flatMap { q in (1...8).map { 10 * q + $0 } })
         XCTAssertEqual(catalogue.layers.count, 7)
         XCTAssertEqual(catalogue.disease.count, 8)
-        XCTAssertEqual(catalogue.procedure.map(\.stages.count), [8, 10, 1, 5, 4])
+        XCTAssertEqual(catalogue.procedure.map(\.stages.count), [16, 27, 1, 15, 10])
+        for lesson in catalogue.procedure where !lesson.manual {
+            XCTAssertEqual(lesson.chapters.flatMap(\.steps).map(\.id), lesson.stages.map(\.id))
+            XCTAssertTrue(lesson.stages.dropFirst().allSatisfy { $0.hint?.isEmpty == false && $0.group != nil })
+            XCTAssertTrue(lesson.stages.contains(where: \.observe))
+        }
         XCTAssertEqual(catalogue.disease[0].title(for: catalogue.tooth(11)), "舌面龋")
         XCTAssertEqual(catalogue.tooth(16)?.features[1], "4 根管")
         for file in catalogue.teeth.map(\.file) + ["cutaway.glb", "scan.glb", "arches.glb"] {

@@ -76,6 +76,8 @@ const catalogue = {
             device: task?.device,
             material: task?.material,
             hint: task?.hint,
+            group: task?.group,
+            observe: task?.kind === 'observe',
           }
         }),
       })),

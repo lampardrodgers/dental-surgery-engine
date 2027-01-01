@@ -178,7 +178,11 @@ extension StudioUITests {
         let procedure = canvas.frame
         let controls = button("lesson.play").frame
         tap("lesson.steps")
-        tap("stage.3")
+        tap("lesson.chapters")
+        tap("chapter.7")
+        XCTAssertTrue(button("stage.10").waitForExistence(timeout: 4))
+        try capture("Chapters")
+        tap("stage.10")
         try capture("Canal")
         XCTAssertEqual(canvas.frame, procedure)
         XCTAssertEqual(button("lesson.play").frame, controls)
@@ -208,6 +212,41 @@ extension StudioUITests {
         XCTAssertTrue(button("lesson.play").waitForExistence(timeout: 6))
         try capture("Wide")
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    func testCheckpointsAndRestorationPractice() throws {
+        tap("手术演示")
+        tap("lesson.choose")
+        tap("根管治疗")
+        tap("lesson.practice")
+        XCTAssertTrue(button("practice.confirm").waitForExistence(timeout: 5))
+        let scene = app.webViews.firstMatch
+        let work = scene.frame
+        XCTAssertFalse(button("practice.undo").isEnabled)
+        try capture("Observation")
+        tap("practice.confirm")
+        XCTAssertTrue(button("practice.undo").isEnabled)
+        XCTAssertEqual(scene.frame, work)
+        tap("practice.confirm")
+        XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 4))
+        XCTAssertEqual(scene.frame, work)
+        try capture("Isolation")
+        tap("practice.undo")
+        XCTAssertTrue(button("practice.confirm").isHittable)
+        tap("practice.exit")
+
+        for (name, id) in [("牙冠修复", "Crown"), ("牙周洁治", "Scaling")] {
+            tap("lesson.choose")
+            tap(name)
+            tap("lesson.practice")
+            XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 4))
+            let target = scene.buttons.firstMatch
+            XCTAssertTrue(target.waitForExistence(timeout: 4))
+            target.press(forDuration: 0.48)
+            XCTAssertTrue(button("practice.undo").isEnabled)
+            try capture(id)
+            tap("practice.exit")
+        }
     }
 
     func testDrillAndClinic() throws {

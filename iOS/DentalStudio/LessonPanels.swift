@@ -51,7 +51,7 @@ struct PlaybackPanel: View {
                 if studio.state.canPractice {
                     Button("动手练习") { studio.send("practice") }
                         .font(.subheadline.weight(.semibold))
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule).fixedSize()
+                        .studioButton().fixedSize()
                         .accessibilityIdentifier("lesson.practice")
                 }
             }
@@ -215,22 +215,31 @@ struct PracticePanel: View {
             if exercise.completed {
                 Label(exercise.showingBefore ? "治疗前" : "练习完成", systemImage: exercise.showingBefore ? "clock" : "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(.teal).padding(.vertical, 6)
-                Text("切换外观和解剖视图，观察修复前后的差异。").font(.footnote)
+                Text("切换外观和解剖视图，观察治疗前后的差异。").font(.footnote)
             } else if studio.state.notes {
                 CuePanel(title: stage.title, detail: exercise.guided ? stage.hint ?? stage.detail : "点「定位器械」回到操作视角。",
                          status: "\(exercise.phase + 1) / \(lesson.stages.count - 1)", spot: exercise.spot,
                          values: exercise.values, device: stage.device ?? "", material: stage.material ?? "",
-                         supply: "对象与材料", procedure: true)
+                         supply: stage.observe ? "核对" : "对象与材料", procedure: true)
                 if wide { Text(stage.detail).font(.footnote).foregroundStyle(.secondary) }
+            } else {
+                Text(stage.observe ? stage.hint ?? stage.detail : stage.title)
+                    .font(.footnote).lineLimit(2, reservesSpace: true)
             }
             HStack(spacing: 8) {
                 Button("撤销") { studio.send("stepUndo") }
                     .disabled(!exercise.canUndo).accessibilityIdentifier("practice.undo")
                 Spacer(minLength: 0)
-                Button(exercise.completed ? (exercise.showingBefore ? "看修复后" : "对比治疗前") : "定位器械") {
-                    studio.send("recenter")
+                if stage.observe && !exercise.completed {
+                    Button("确认并继续") { studio.send("confirmStep") }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("practice.confirm")
+                } else {
+                    Button(exercise.completed ? (exercise.showingBefore ? "看治疗后" : "对比治疗前") : "定位器械") {
+                        studio.send("recenter")
+                    }
+                    .buttonStyle(.borderedProminent).accessibilityIdentifier("practice.recenter")
                 }
-                .buttonStyle(.borderedProminent).accessibilityIdentifier("practice.recenter")
                 Spacer(minLength: 0)
                 Button("重练") { restarting = true }.accessibilityIdentifier("practice.restart")
                     .confirmationDialog("从头开始这次练习？", isPresented: $restarting, titleVisibility: .visible) {
@@ -289,20 +298,74 @@ struct DrillPanel: View {
 struct LessonSteps: View {
     @Environment(Studio.self) private var studio
     @Environment(\.dismiss) private var dismiss
+    @State private var detent = PresentationDetent.large
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ScrollViewReader { proxy in
                 if let lesson = studio.lesson {
-                    StageList(lesson: lesson, didChoose: { dismiss() }).padding()
+                    List {
+                        StageList(lesson: lesson, didChoose: { dismiss() })
+                    }
+                    .listStyle(.insetGrouped)
+                    .scrollContentBackground(.hidden)
+                    .background(StudioBackdrop())
+                    .onAppear {
+                        let active = studio.state.practice.map { $0.phase + 1 } ?? studio.state.playback?.section ?? 0
+                        if active > 1 {
+                            proxy.scrollTo(min(active, lesson.stages.count - 1), anchor: .center)
+                        }
+                    }
+                    .navigationTitle(lesson.title(for: studio.tooth))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        if lesson.chapters.count > 1 {
+                            ToolbarItem(placement: .topBarLeading) {
+                                Menu("章节", systemImage: "list.bullet.indent") {
+                                    ForEach(lesson.chapters) { chapter in
+                                        if chapter.id > 0 || studio.state.practice == nil {
+                                            Button(chapter.title) {
+                                                withAnimation { proxy.scrollTo(chapter.id, anchor: .center) }
+                                            }
+                                            .accessibilityIdentifier("chapter.\(chapter.id)")
+                                        }
+                                    }
+                                }
+                                .accessibilityIdentifier("lesson.chapters")
+                            }
+                        }
+                        ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                    }
                 }
             }
-            .navigationTitle(studio.lesson?.title(for: studio.tooth) ?? "演示步骤")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// The iPad sidebar keeps the controls reachable while a long course plays.
+/// Scroll only on a step transition so the user can read ahead between steps.
+struct LessonRail: View {
+    @Environment(Studio.self) private var studio
+    let lesson: Lesson
+
+    var body: some View {
+        let state = studio.state
+        let current = state.practice.map { $0.phase + 1 } ?? state.playback?.section ?? 0
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 6) {
+                    StageList(lesson: lesson)
+                }
+                .padding(.vertical, 3)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onChange(of: current, initial: true) { _, next in
+                proxy.scrollTo(min(lesson.stages.count - 1, next), anchor: .center)
+            }
+        }
+        .id(lesson.name)
     }
 }
 
@@ -314,26 +377,39 @@ struct StageList: View {
 
     var body: some View {
         let current = exercise.map { $0.phase + 1 } ?? studio.state.playback?.section
-        VStack(alignment: .leading, spacing: 5) {
-            Text(exercise == nil ? "轻点步骤跳转到对应画面" : "练习进度")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                .padding(.bottom, 6)
-            ForEach(lesson.stages) { stage in
-                if stage.id > 0 || exercise == nil {
-                    let active = current == stage.id
-                    let row = stageRow(stage, active: active, done: (current ?? -1) > stage.id)
-                    if exercise != nil {
-                        row.accessibilityElement(children: .combine)
-                            .accessibilityAddTraits(active ? .isSelected : [])
-                    } else {
-                        Button {
-                            studio.send("jump", stage.id)
-                            didChoose?()
-                        } label: { row }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("stage.\(stage.id)")
+        ForEach(lesson.chapters) { chapter in
+            let stages = chapter.steps.filter { $0.id > 0 || exercise == nil }
+            if !stages.isEmpty {
+                Section {
+                    ForEach(stages) { stage in
+                        let active = current == stage.id
+                        let row = stageRow(stage, active: active, done: (current ?? -1) > stage.id)
+                        Group {
+                            if exercise != nil {
+                                row.accessibilityElement(children: .combine)
+                            } else {
+                                Button {
+                                    studio.send("cue", stage.id)
+                                    didChoose?()
+                                } label: { row }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("stage.\(stage.id)")
+                            }
+                        }
                         .accessibilityAddTraits(active ? .isSelected : [])
+                        .id(stage.id)
+                        .listRowInsets(EdgeInsets(top: 3, leading: 7, bottom: 3, trailing: 7))
                     }
+                } header: {
+                    HStack {
+                        Text(chapter.title)
+                        Spacer()
+                        if let first = stages.first, let last = stages.last, first.id != last.id {
+                            Text("\(first.id)–\(last.id)").monospacedDigit()
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
                 }
             }
         }
@@ -347,10 +423,19 @@ struct StageList: View {
                 .frame(width: 26, height: 26)
                 .background(active ? Color.accentColor : Color.secondary.opacity(0.11), in: Circle())
             VStack(alignment: .leading, spacing: 5) {
-                Text(stage.title).font(.subheadline.weight(.semibold))
-                Text(stage.detail).font(.footnote).foregroundStyle(.secondary)
-                if let device = stage.device, let material = stage.material {
-                    Text(device + " · " + material).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(stage.title).font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 3)
+                    if stage.observe {
+                        Label("观察", systemImage: "eye").font(.caption2.weight(.medium))
+                            .foregroundStyle(.teal).fixedSize()
+                    }
+                }.frame(minHeight: 26)
+                if stage.group == nil || didChoose != nil && (active || exercise != nil) {
+                    Text(stage.detail).font(.footnote).foregroundStyle(.secondary)
+                    if let device = stage.device, let material = stage.material {
+                        Text(device + " · " + material).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

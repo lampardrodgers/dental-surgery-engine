@@ -51,7 +51,7 @@ test('Callouts follow each tooth, partial disease stage, instrument and mirrored
           const project = (contact) =>
             landmark(sites, 'procedure', 1, frame, 'xray', false, 0, contact)
           assert.equal(frame.slot, slot)
-          assert.deepEqual(project(), canalPoint(path, frame.value))
+          assert.deepEqual(project(), canalPoint(path, task.tool === 'locate' ? 0.02 : frame.value))
           const contact = canalPoint(path, frame.value - 0.03)
           assert.deepEqual(project(contact), contact)
         }

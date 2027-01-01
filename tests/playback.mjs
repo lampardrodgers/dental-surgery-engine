@@ -5,7 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { track, lead, passTime } from '../src/timeline.js'
-import { treatments } from '../src/treatment.js'
+import { phaseOf, treatments } from '../src/treatment.js'
+const wash = phaseOf(1, 'wash')
 const b = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
 try {
   const errors = []
@@ -154,7 +155,7 @@ try {
   }
   await caseAt(1)
   const line = track('procedure', 1, 3)
-  const pos = line.marks[3] + lead + passTime(treatments[1].tasks[3]) * 1.5
+  const pos = line.marks[wash] + lead + passTime(treatments[1].tasks[wash]) * 1.5
   await seek(pos)
   assert.match(await $('#channels').innerText(), /近舌/)
   assert.equal(await $('#follow').getAttribute('aria-pressed'), 'true')
@@ -175,8 +176,8 @@ try {
   }
   const file = await save()
   const raw = JSON.parse(readFileSync(file))
-  assert.equal(raw.format, 'dental-studio/3')
-  assert.ok(raw.step > 3 && raw.step < 4)
+  assert.equal(raw.format, 'dental-studio/4')
+  assert.ok(raw.step > wash && raw.step < wash + 1)
   await caseAt(0)
   await click('#download')
   await $('#importFile').setInputFiles(file)

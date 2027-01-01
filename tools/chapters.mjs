@@ -1,4 +1,4 @@
-// Export both procedures and the associated practice examples. Chapter
+// Export all four procedures and the associated practice examples. Chapter
 // boundaries in MP4 are rounded to milliseconds. Snap to whole frames before
 // trimming, and rebuild captions so a nearby keyframe cannot leak old cues.
 import { execFileSync } from 'node:child_process'
@@ -38,6 +38,8 @@ const stamp = (ms) => new Date(ms).toISOString().slice(11, 23).replace('.', ',')
 for (const [name, stem] of [
   ['龋齿修复', 'Dental-Caries'],
   ['根管治疗', 'Dental-Root-Canal'],
+  ['牙冠修复', 'Dental-Crown'],
+  ['牙周洁治', 'Dental-Scaling'],
 ]) {
   const k = chapters.findIndex((c) => c.tags.title === name)
   if (k < 0 || !chapters[k + 1]?.tags.title.includes('练习'))

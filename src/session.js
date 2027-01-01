@@ -1,4 +1,5 @@
-import { treatments, targetCount } from './treatment.js'
+import { demoFrame, track } from './timeline.js'
+import { treatments, targetCount, phaseOf, firstLayer } from './treatment.js'
 import { info, fdiCodes } from './dentition.js'
 import { initial } from './state.js'
 import { lessons } from './cases.js'
@@ -22,7 +23,7 @@ const keys = [
 export function saveSession(state, caseIndex, step, brushRadius, edits, attempt = null) {
   return JSON.stringify(
     {
-      format: 'dental-studio/3',
+      format: 'dental-studio/4',
       module: state.module || '',
       caseIndex,
       step: attempt?.phase ?? step,
@@ -40,6 +41,60 @@ export function saveSession(state, caseIndex, step, brushRadius, edits, attempt 
   )
 }
 
+// A saved integer in playback means the previous action has finished.
+// In practice the same integer denotes the next task, possibly half done.
+const legacyTools = [
+  ['bur', 'spray', 'brush', 'prime', 'inject', 'lamp', 'polish'],
+  ['bur', 'spoon', 'file', 'wash', 'dry', 'cone', 'inject', 'prepare', 'cement'],
+  [],
+  ['core', 'prepare', 'trial', 'cement'],
+  ['scaler', 'buff', 'review'],
+]
+function migrateTreatment(index, step, exercise, check) {
+  const old = legacyTools[index]
+  check(Number.isFinite(step) && step >= 0 && step <= old.length)
+  if (index === 2) return 0
+  if (step === old.length) return treatments[index].tasks.length
+  if (exercise) {
+    check(index <= 1 && Number.isInteger(step))
+    if (index === 0 && old[step] === 'inject') {
+      const amount = exercise.values?.[0]
+      check(
+        Array.isArray(exercise.values) &&
+          exercise.values.length === 1 &&
+          Number.isFinite(amount) &&
+          amount >= 0 &&
+          amount < 1,
+      )
+      const first = amount < firstLayer
+      exercise.values = [first ? amount / firstLayer : (amount - firstLayer) / (1 - firstLayer)]
+      return phaseOf(0, first ? 'base' : 'inject')
+    }
+    return phaseOf(index, old[step])
+  }
+  if (!step) return 0
+  if (Number.isInteger(step)) return phaseOf(index, old[step - 1]) + 1
+  const k = Math.floor(step)
+  if (index === 0 && old[k] === 'inject') {
+    // Old files stored a clock fraction, including instrument travel.
+    // Recover the amount, then find that level on the new two-pass curve.
+    const { intervals } = track('procedure', 0, 1)
+    const last = phaseOf(0, 'inject')
+    const frame = (phase, t) => demoFrame(0, phase, 1, intervals[phase] * t)
+    const amount = frame(last, step - k).value
+    const phase = amount < firstLayer ? phaseOf(0, 'base') : last
+    let lo = 0,
+      hi = 1
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2
+      if (frame(phase, mid).effect.resin < amount) lo = mid
+      else hi = mid
+    }
+    return phase + hi
+  }
+  return phaseOf(index, old[k]) + (step - k)
+}
+
 export function readSession(text) {
   const raw = JSON.parse(text)
   function check(ok) {
@@ -49,7 +104,9 @@ export function readSession(text) {
   const vector = (v, n, min, max) =>
     Array.isArray(v) && v.length === n && v.every((t) => num(t, min, max))
   check(
-    ['dental-studio/1', 'dental-studio/2', 'dental-studio/3'].includes(raw?.format) && raw.controls,
+    ['dental-studio/1', 'dental-studio/2', 'dental-studio/3', 'dental-studio/4'].includes(
+      raw?.format,
+    ) && raw.controls,
   )
   const { module, caseIndex, edits, brushRadius } = raw
   check(['', 'procedure', 'disease'].includes(module))
@@ -59,7 +116,7 @@ export function readSession(text) {
   let step = raw.step
   if (module) {
     check(Number.isInteger(caseIndex) && !!lessons[module][caseIndex])
-    if (raw.format !== 'dental-studio/3') {
+    if (['dental-studio/1', 'dental-studio/2'].includes(raw.format)) {
       check(Number.isInteger(step) && step >= 0)
       if (module === 'procedure') {
         // Old landmarks describe the result *after* a step. A partial
@@ -85,6 +142,9 @@ export function readSession(text) {
         step = (raw.attempt ? active : landmarks)[caseIndex]?.[step]
       }
     }
+    if (raw.format !== 'dental-studio/4' && module === 'procedure') {
+      step = migrateTreatment(caseIndex, step, raw.attempt, check)
+    }
     check(num(step, 0, lessons[module][caseIndex].stages.length - 1))
   }
   let attempt = null
@@ -93,7 +153,8 @@ export function readSession(text) {
     const phase = step
     check(
       module === 'procedure' &&
-        [0, 1].includes(index) &&
+        !!treatments[index] &&
+        (raw.format === 'dental-studio/4' || index < 2) &&
         index === caseIndex &&
         raw.attempt.phase === raw.step &&
         Number.isInteger(phase),

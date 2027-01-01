@@ -83,9 +83,29 @@ function operationPoint(data, index, sample, outer, contact) {
     if (index === 4) return [edgeSite(data, 'scaler', 0.21).point, 2]
     return lesion(site, fx.decay || 0, outer)
   }
+  if (task.tool === 'debride')
+    return [contact || data.surfaceAt(value < 0.5 ? 1.23 : -1.23, 1.94).point, 2]
+  if (task.tool === 'dam') return [contact || data.surfaceAt(0, 2.4).point, 2]
+  if (task.tool === 'bite') return [contact || data.highest, 0]
+  if (task.tool === 'scan' || task.tool === 'register' || (task.tool === 'remove' && !action)) {
+    // The original cusp is no longer part of the prepared tooth.
+    const edge = data.surfaceAt(-0.24, data.top - 2.1)
+    return [contact || along(edge.point, edge.normal, -0.93), 1]
+  }
+  if (task.tool === 'mirror' && contact) return [contact, 0]
+  if (task.kind === 'observe') {
+    if (index === 4) return [edgeSite(data, 'scaler', 0.19).point, 2]
+    if (task.tool === 'verify') return [canalPoint(data.paths[0], 0.79), 3]
+    if (task.tool === 'exam' || (index === 1 && task.tool === 'follow')) return [data.apex, 2]
+    if (task.tool === 'lab' || (index === 3 && task.tool === 'follow'))
+      return [data.surfaceAt(outer ? 0.8 : Math.PI * 0.5, 3.45).point, 0]
+    if (index === 3) return [crack(data, 2), 1]
+    if (fx.decay) return lesion(site, fx.decay, outer)
+    return [site.point, 0]
+  }
   if (task.kind === 'canals') {
     const channel = data.paths[sample.n ? slot : data.paths.length - 1]
-    const point = canalPoint(channel, sample.n ? value : 0.64)
+    const point = canalPoint(channel, task.tool === 'locate' ? 0.02 : sample.n ? value : 0.64)
     return [action?.down && contact ? contact : point, 3]
   }
   if (isSweep(task.tool))
@@ -93,7 +113,7 @@ function operationPoint(data, index, sample, outer, contact) {
       action && contact ? contact : edgeSite(data, task.tool, value).point,
       task.tool === 'prepare' ? 1 : 2,
     ]
-  if (['trial', 'crown', 'cement'].includes(task.tool)) {
+  if (['trial', 'temporary', 'remove', 'cement'].includes(task.tool)) {
     if (outer || value < 0.74) return [contact || data.highest, 0]
     // A cross-section can completely remove the highest cusp. Once seated,
     // point to the porcelain at the cut, or the thin luting line beneath it.
@@ -102,13 +122,12 @@ function operationPoint(data, index, sample, outer, contact) {
     const seat = along(edge.point, edge.normal, task.tool === 'cement' ? -0.56 : -0.42)
     return [mix(contact || data.highest, seat, smooth(value, 0.74, 0.98)), 0]
   }
-  if (task.tool === 'review') return [edgeSite(data, 'buff', 0.23).point, 2]
   if (task.tool === 'core') return [contact || crack(data, 2), 1]
   if (contact && action?.down && task.tool !== 'spray')
     return [contact, task.tool === 'spoon' ? 3 : 1]
   if (task.tool === 'spoon') return [along(site.point, site.normal, -site.length), 3]
   const depth = index === 1 ? site.length : site.cavity
-  const reach = task.tool === 'bur' ? value : task.tool === 'inject' ? 1 - value : fx.resin ? 0 : 1
+  const reach = task.tool === 'bur' ? value : 1 - (fx.resin || 0)
   return [along(site.point, site.normal, outer ? 0 : -0.8 * depth * reach), reach > 0.45 ? 1 : 0]
 }
 

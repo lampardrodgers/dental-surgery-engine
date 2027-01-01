@@ -6,7 +6,7 @@ import { resolve } from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync, unlinkSync } from 'node:fs'
 import { track } from '../src/timeline.js'
 import { diseaseCue } from '../src/pathology.js'
-import { treatments } from '../src/treatment.js'
+import { phaseOf, treatments } from '../src/treatment.js'
 mkdirSync('.work', { recursive: true })
 const b = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
 const rate = 24
@@ -106,8 +106,15 @@ try {
     if (ms > 32) await p.clock.fastForward(ms - 16)
     await tick(ms > 32 ? 16 : ms)
   }
-  const exercise = async (index, phase) => {
-    label(index ? '根管练习 · 逐管冲洗' : '修复练习 · 分区去龋')
+  const exercise = async (index) => {
+    const [tool, title] = {
+      0: ['bur', '修复练习 · 分区去龋'],
+      1: ['wash', '根管练习 · 逐管冲洗'],
+      3: ['trial', '牙冠练习 · 试戴修复冠'],
+      4: ['scaler', '洁治练习 · 龈上洁治'],
+    }[index]
+    const phase = phaseOf(index, tool)
+    label(title)
     await click('[data-case="' + index + '"]')
     await click('[data-point="' + phase + '"]')
     await click('#startPractice')
@@ -145,7 +152,7 @@ try {
     await click('[data-point="0"]')
   }
   const run = async (module, index) => {
-    const speed = module === 'disease' ? 2 : index < 2 ? 1 : 1.5
+    const speed = module === 'disease' ? 2 : 1
     await $('#rate').selectOption(String(speed))
     const max = Number(await $('#timeline').getAttribute('max'))
     await hold(0.45)
@@ -198,11 +205,9 @@ try {
     label(treatments[index].name)
     await choose(index)
     await run('procedure', index)
-    if (index < 2) {
-      await click('#tags')
-      await hold(1.25)
-      await exercise(index, index ? 3 : 0)
-    }
+    await click('#tags')
+    await hold(1.25)
+    await exercise(index)
   }
   label('牙齿实验室 · 三维诊所')
   await hold(1.25)

@@ -1423,3 +1423,10 @@
 .sideways .left #lesson.timeline:has(#startPractice) #compare {
   width: 100%;
 }
+
+.sideways .left:not(.expanded) #lesson.timeline #chapters:not(.conditions) {
+  display: flex;
+}
+.sideways .left #lesson.timeline #chapters:not(.conditions) button {
+  min-width: 33px;
+}

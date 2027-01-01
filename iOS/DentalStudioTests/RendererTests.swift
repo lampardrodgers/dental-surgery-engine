@@ -181,7 +181,8 @@ final class RendererTests: XCTestCase {
         try await studio.invoke("tooth", 16)
         try await studio.invoke("module", "procedure")
         try await studio.invoke("lesson", 1)
-        try await studio.invoke("jump", 3.4)
+        let wash = try XCTUnwrap(studio.catalogue.procedure[1].stages.first { $0.title == "冲洗根管" }).id - 1
+        try await studio.invoke("jump", Double(wash) + 0.4)
         try await waitFor("second canal") { self.studio.state.playback?.values.count == 4 }
         let partial = try XCTUnwrap(studio.state.playback?.values)
         try await studio.invoke("practice")
@@ -190,15 +191,15 @@ final class RendererTests: XCTestCase {
         try await studio.invoke("suspend")
         let export = try await studio.invoke("export")
         let json = try XCTUnwrap(export)
-        XCTAssertTrue(json.contains("dental-studio/3"))
+        XCTAssertTrue(json.contains("dental-studio/4"))
         try await waitFor("local save") { FileManager.default.fileExists(atPath: self.saveURL.path) }
         try await load()
         XCTAssertEqual(studio.state.practice?.values, partial)
         XCTAssertEqual(studio.state.tooth, 16)
-        XCTAssertEqual(studio.state.practice?.phase, 3)
+        XCTAssertEqual(studio.state.practice?.phase, wash)
         try await studio.invoke("module", "")
         try await studio.invoke("import", json)
-        try await waitFor("import") { self.studio.state.practice?.phase == 3 }
+        try await waitFor("import") { self.studio.state.practice?.phase == wash }
         XCTAssertEqual(studio.state.practice?.values, partial)
         do {
             try await studio.invoke("import", "{\"format\":\"unknown\"}")
@@ -211,9 +212,9 @@ final class RendererTests: XCTestCase {
 }
 
 extension RendererTests {
-    func testBothExercisesThroughCompletion() async throws {
+    func testAllExercisesThroughCompletion() async throws {
         try await studio.invoke("module", "procedure")
-        for index in [0, 1] {
+        for index in [0, 1, 3, 4] {
             try await studio.invoke("lesson", index)
             try await studio.invoke("practice")
             try await waitFor("begin") { self.studio.state.practice != nil }
@@ -223,6 +224,13 @@ extension RendererTests {
                 XCTAssertEqual(exercise.phase, phase)
                 let points = exercise.values.count
                 XCTAssertTrue((1...4).contains(points))
+                if studio.catalogue.procedure[index].stages[phase + 1].observe {
+                    let marks = try await studio.webView.evaluateJavaScript("document.querySelectorAll('#spots .target').length")
+                    XCTAssertEqual(marks as? Int, 0)
+                    try await studio.invoke("confirmStep")
+                    try await waitFor("confirmation") { self.studio.state.practice?.phase == phase + 1 }
+                    continue
+                }
                 // The same accessibility activation as a keyboard or VoiceOver
                 // user. Complete one numbered handle at a time, in reverse order.
                 for slot in (0..<points).reversed() {

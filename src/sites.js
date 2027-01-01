@@ -151,7 +151,7 @@ export function rootAngle(paths) {
 }
 
 // Match the moving front of the preparation or cleaning field in effects.glsl.
-export const isSweep = (tool) => ['prepare', 'scaler', 'buff'].includes(tool)
+export const isSweep = (tool) => ['prepare', 'scaler', 'buff', 'probe', 'margin'].includes(tool)
 export const sweepAngle = (t) => -1.35 + 2 * Math.PI * t
 export function edgeSite(sites, tool, t) {
   const angle = sweepAngle(t)
@@ -160,6 +160,7 @@ export function edgeSite(sites, tool, t) {
     const { point, normal } = sites.surfaceAt(angle, height)
     return { point: along(point, normal, -0.24), normal }
   }
+  if (tool === 'margin') return sites.surfaceAt(angle, 2.22 + 0.054 * Math.sin(8 * angle))
   let y = 2.88,
     edge
   for (let i = 0; i < 3; i++) {
@@ -169,7 +170,11 @@ export function edgeSite(sites, tool, t) {
       2.88 +
       0.22 * Math.cos(1.34 * x + 0.15 * z) +
       0.06 * z +
-      (tool === 'buff' ? 0.45 + 0.2 * Math.sin(8 * angle) : 0)
+      (tool === 'buff'
+        ? 0.45 + 0.2 * Math.sin(8 * angle)
+        : tool === 'probe'
+          ? -0.4 + 0.21 * Math.cos(6 * angle)
+          : 0)
   }
   return {
     point: along(edge.point, edge.normal, tool === 'scaler' ? 0.16 : 0.025),

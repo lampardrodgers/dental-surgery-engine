@@ -64,7 +64,7 @@ export function demoFrame(index, phase, channels, time) {
     slot === n - 1
       ? smooth(time, duration - tail - 0.155 * span, departure)
       : smooth(local, 0.845, 1)
-  const visible = time > arrival && time < departure && task.tool !== 'review'
+  const visible = time > arrival && time < departure && task.kind !== 'observe'
   // On adjacent passes, the same tool lifts, travels across the opening and
   // returns to contact. It leaves the shot only when the instrument changes.
   const transfer = (slot > 0 && local < 0.155) || (slot < n - 1 && local > 0.845)
@@ -101,6 +101,14 @@ export function demoFrame(index, phase, channels, time) {
     duration,
     done: time >= duration,
   }
+}
+
+// Jump to a ready instrument rather than an already-completed action.
+// The first contact still starts at zero when entering practice from here.
+export function cueStart(index, section, line) {
+  if (!section) return 0
+  const task = treatments[index].tasks[section - 1]
+  return section - 1 + (lead + 0.14 * passTime(task)) / line.intervals[section - 1]
 }
 
 export function sampleLesson(module, index, position, sites, line) {
@@ -184,12 +192,23 @@ function primary(index, sites) {
   if (index === 4) return shot('whole', -0.32, 0.15, 0.93)
   return shot('anatomy', sites.front ? 1.37 : -0.31, sites.front ? 0.13 : 0.24)
 }
-function target(index, phase, sites) {
+export function taskShot(index, phase, sites) {
   const task = treatments[index]?.tasks[phase]
   if (!task) return primary(index, sites)
   const { tool, kind } = task
-  if (kind === 'canals') return shot('xray', rootAngle(sites.paths), 0.128, 0.826, 0, 1.56)
-  if (['crown', 'trial'].includes(tool)) return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
+  if (tool === 'debride') return shot('anatomy', 0.06, 0.13, 1.21, 0, 0.43)
+  if (tool === 'mirror' || tool === 'hygiene' || tool === 'home' || tool === 'maintenance')
+    return primary(index, sites)
+  if (tool === 'comfort') return shot('whole', 0.19, 0.195, 0.98, 0, 0.5)
+  if (tool === 'dam') return shot('whole', -0.26, 0.55, 0.92, 0, 2.12)
+  if (tool === 'scan' || tool === 'register') return shot('whole', -0.33, 0.56, 0.99, 0, 2.76)
+  if (tool === 'lab') return shot('whole', 0.21, 0.22, 1.04, 0, 1.78)
+  if (tool === 'bite') return shot('whole', -0.14, 0.31, 0.97, 0, 2.36)
+  if (tool === 'follow') return primary(index, sites)
+  if (kind === 'canals' || tool === 'verify' || tool === 'exam')
+    return shot('xray', rootAngle(sites.paths), 0.128, 0.826, 0, 1.56)
+  if (['temporary', 'remove', 'trial'].includes(tool))
+    return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
   if (tool === 'cement') return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
   if (isSweep(tool))
     return shot('whole', sweepAngle(0) + 0.64, tool === 'prepare' ? 0.39 : 0.21, 1.01, 0, 1.78)
@@ -214,22 +233,33 @@ export function lessonCamera(index, pos, sites, line) {
   const phase = Math.min(Math.floor(pos), count - 1)
   const duration = line.intervals[phase],
     ms = (pos - phase) * duration
-  const current = target(index, phase, sites)
-  const prior = target(index, phase - 1, sites)
+  const current = taskShot(index, phase, sites)
+  const sealed = shot('anatomy', -0.28, 0.16, 0.96)
+  const prior =
+    treatments[index].tasks[phase - 1]?.tool === 'cement'
+      ? sealed
+      : taskShot(index, phase - 1, sites)
   const task = treatments[index].tasks[phase]
   if (task.tool === 'cement') {
     const { value } = demoFrame(index, phase, sites.paths.length, ms)
-    const end = shot('anatomy', -0.28, 0.16, 0.96)
-    return blendShot(current, end, smooth(value, 0.63, 0.99))
+    return blendShot(current, sealed, smooth(value, 0.63, 0.99))
   }
   if (isSweep(task.tool)) {
     const { value } = demoFrame(index, phase, sites.paths.length, ms)
     current.yaw = sweepAngle(value) + 0.64
   }
+  // Inspection is a short change of vantage, never a cut or an injection.
+  if (task.kind === 'observe' && ms > lead && ms < duration - tail) {
+    const angle = Math.sin((Math.PI * (ms - lead)) / (duration - lead - tail)) ** 2
+    current.zoom *= 1 + 0.065 * angle
+    current.yaw += 0.12 * angle
+  }
   if (ms < lead) return blendShot(prior, current, smooth(ms, 0, lead))
   if (phase === count - 1 && ms > duration - tail) {
     const end =
-      index === 4 ? primary(index, sites) : shot('anatomy', sites.front ? 1.36 : -0.28, 0.16, 0.96)
+      index === 4
+        ? primary(index, sites)
+        : shot('anatomy', sites.front && index !== 3 ? 1.36 : -0.28, 0.16, 0.96)
     return blendShot(current, end, smooth(ms, duration - tail, duration))
   }
   return current

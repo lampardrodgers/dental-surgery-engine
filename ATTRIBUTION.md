@@ -26,7 +26,12 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 - 根管内器械、牙胶尖与封闭剂参考 [AAE 分步说明](https://www.aae.org/patients/root-canal-treatment/what-is-a-root-canal/root-canal-explained/)。冲洗用液参考 [AAE 冲洗与消毒资料](https://www.aae.org/specialty/update-on-irrigation-disinfection/)。吸潮纸尖的材料示例见[根管充填研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC9469406/)。画面将清理、冲洗和吸干分段呈现，实际清理、成形与冲洗可交替进行。
 - 修复冠的材料、预备、试戴和固定参考 [Cleveland Clinic 牙冠介绍](https://my.clevelandclinic.org/health/treatments/10923-dental-crowns)，洁治和抛光参考[牙齿清洁说明](https://my.clevelandclinic.org/health/diagnostics/11187-dental-check-up)。
 
-病损、去除和充填均由几何函数生成。器械、牙槽骨与牙龈使用简化造型。三处去龋目标、根管引线、动画时长和颜色仅用于交互，不能作为操作顺序、角度、剂量、工作长度或疗效的依据。练习不包含临床诊断、麻醉、隔离、测量、影像确认或复诊。每颗牙的治疗过程是一个示范，不代表该牙位都需要或适合同一种修复方式。
+- 分层充填与分别光固化参考[复合树脂临床操作指南](https://pmc.ncbi.nlm.nih.gov/articles/PMC11748045/)和[直接修复分层技术综述](https://pmc.ncbi.nlm.nih.gov/articles/PMC5799982/)。本例用两层帮助辨认变化，并不限定实际层数或材料。
+- 橡皮障隔离、根管探查、工作长度和影像核对参考 [AAE 治疗标准](https://www.aae.org/specialty/wp-content/uploads/sites/2/2019/11/TreatmentStandards_2019.pdf)，滑行通道和试尖参考[根管治疗临床研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC10453118/)及[根管充填综述](https://pmc.ncbi.nlm.nih.gov/articles/PMC11991912/)。本例在根充后做全冠，其他牙齿的修复选择可能不同。
+- 数字取模、临时冠和最终修复参考 Cleveland Clinic 的[牙列印模](https://my.clevelandclinic.org/health/diagnostics/22671-dental-impressions)和[分次牙冠修复](https://my.clevelandclinic.org/health/treatments/10923-dental-crowns)。口扫与咬合纸仅展示单牙位置。
+- 龈上、龈下处理和复评的区别参考 [ADA 牙周清洁说明](https://www.mouthhealthy.org/all-topics-a-z/scaling-and-root-planing)与 [EFP 牙周治疗阶段说明](https://www.efp.org/publications-hub/what-are-the-choices-for-clinicians-when-moving-to-step-3-of-periodontal-therapy/)。龈下清创适用于本例，不是每次洁牙的固定步骤。牙龈变化用于说明复评时点，不代表治疗后立即消肿或牙槽骨再生。
+
+病损、去除和充填均由几何函数生成。器械、牙槽骨与牙龈使用简化造型。三处去龋目标、根管引线、动画时长和颜色仅用于交互，不能作为操作顺序、角度、剂量、工作长度或疗效的依据。检查、疼痛管理、测长、影像复核和随访均为教学提示或模型动画。没有真实病历、诊断功能或可用的临床测量值。每颗牙的治疗过程是一个示范，不代表该牙位都需要或适合同一种修复方式。
 
 ## 原创恒牙系列与全口模型
 

@@ -26,6 +26,16 @@ struct ControlPanel: View {
                         }
                     }
                     .padding(.horizontal, 13)
+                } else if wide && !compact && available.height >= 650 && !typeSize.isAccessibilitySize,
+                          state.isModel && state.isTeaching, let lesson = studio.lesson, !lesson.manual {
+                    VStack(spacing: 9) {
+                        transport(lesson)
+                        if adjustments { SectionControls() }
+                        Divider()
+                        LessonRail(lesson: lesson)
+                    }
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 12)
                 } else {
                     panelContent
                 }
@@ -46,6 +56,16 @@ struct ControlPanel: View {
         return max(86, available.height - 447 - settings - (typeSize > .large ? 18 : 0))
     }
 
+    @ViewBuilder private func transport(_ lesson: Lesson) -> some View {
+        if let exercise = state.practice {
+            PracticePanel(lesson: lesson, exercise: exercise, wide: wide && !compact)
+        } else if state.editing {
+            DrillPanel()
+        } else if let playback = state.playback {
+            PlaybackPanel(lesson: lesson, playback: playback, compact: compact)
+        }
+    }
+
     private var panelContent: some View {
         let maxHeight = max(138, available.height - (state.isModel ? 365 : 284))
         return ScrollView(.vertical) {
@@ -62,13 +82,7 @@ struct ControlPanel: View {
                     if !state.isTeaching {
                         LayerPanel(wide: wide, tablet: !wide, narrow: compact, limit: .infinity)
                     } else if let lesson = studio.lesson {
-                        if let exercise = state.practice {
-                            PracticePanel(lesson: lesson, exercise: exercise, wide: wide && !compact)
-                        } else if state.editing {
-                            DrillPanel()
-                        } else if let playback = state.playback {
-                            PlaybackPanel(lesson: lesson, playback: playback, compact: compact)
-                        }
+                        transport(lesson)
                     }
                     if !compact && adjustments {
                         Divider()

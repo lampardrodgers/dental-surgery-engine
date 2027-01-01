@@ -25,6 +25,8 @@ const images = [
   'endo.png',
   'irrigation.png',
   'endo-result.png',
+  'temporary.png',
+  'debridement.png',
   'periodontitis.png',
   'mobile-home.png',
   'mobile-layers.png',

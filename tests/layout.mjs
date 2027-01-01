@@ -4,6 +4,7 @@ import { chromium } from 'playwright'
 import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { phaseOf } from '../src/treatment.js'
 import { track } from '../src/timeline.js'
 
 const output = '.work/layout-check'
@@ -123,7 +124,7 @@ try {
     }
     await click('[data-module=procedure]')
     await click('[data-case="1"]')
-    await seek(track('procedure', 1, 3).timeAt(3.52))
+    await seek(track('procedure', 1, 3).timeAt(phaseOf(1, 'wash') + 0.52))
     const wash = await check('canals-' + width, '冲洗根管', dock)
     assert.match(await $('#miniSpot').textContent(), /近舌 2\/3/)
     await click('#compare')

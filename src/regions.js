@@ -65,6 +65,8 @@ export function changedRegion(prev, next, sites) {
       'cuts',
       'access',
       'bond',
+      'air',
+      'baseCure',
       'primer',
       'polish',
       'cure',
@@ -79,9 +81,9 @@ export function changedRegion(prev, next, sites) {
   }
   if (changesOnly(keys, ['apical'])) return bounds([sites.apex], 3.32)
   if (changesOnly(keys, ['wear'])) return { lo: [-7.6, 4, -6.6], hi: [7.6, 11, 6.6] }
-  if (changesOnly(keys, ['core', 'reduction', 'crown', 'trial', 'cement']))
+  if (changesOnly(keys, ['core', 'reduction', 'crown', 'trial', 'temporary', 'cement']))
     return { lo: [-8, 1, -8.65], hi: [11.3, 11.6, 8.65] }
-  if (changesOnly(keys, ['gum', 'calculus', 'buff']))
+  if (changesOnly(keys, ['gum', 'calculus', 'subgingival', 'buff']))
     return { lo: [-8.3, -9.3, -7.2], hi: [8.3, 6.2, 7.2] }
   // Unknown or global changes intentionally invalidate the whole volume.
   return null

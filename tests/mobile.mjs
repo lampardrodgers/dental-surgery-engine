@@ -4,7 +4,8 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mkdirSync } from 'node:fs'
 import { track, lead, passTime } from '../src/timeline.js'
-import { treatments } from '../src/treatment.js'
+import { phaseOf, treatments } from '../src/treatment.js'
+const wash = phaseOf(1, 'wash')
 
 const output = '.work/phone'
 mkdirSync(output, { recursive: true })
@@ -203,14 +204,14 @@ try {
   await tap('[data-module=procedure]')
   await tap('[data-case="1"]')
   await tap('#next')
-  assert.equal(await $('#topic').innerText(), '打开髓室')
+  assert.equal(await $('#topic').innerText(), treatments[1].tasks[0].title)
   await tap('#back')
   assert.equal(await $('#timeline').inputValue(), '0')
   await tap('#play')
   await page.waitForFunction(() => Number(document.querySelector('#timeline').value) > 290)
   await tap('#play')
   const line = track('procedure', 1, 3)
-  const stage = line.marks[3] + lead + passTime(treatments[1].tasks[3]) * 1.57
+  const stage = line.marks[wash] + lead + passTime(treatments[1].tasks[wash]) * 1.57
   await seek(stage)
   assert.match(await $('#noteContext').innerText(), /近舌/)
   assert.match(await $('#noteMaterial').innerText(), /次氯酸钠/)
@@ -256,6 +257,10 @@ try {
         r.bottom <= innerHeight + 0.5 &&
         r.height > 0
       return {
+        stepInView:
+          !bounds('#chapters').width ||
+          (bounds('#chapters [aria-current]').left >= bounds('.chapterMenu').right - 0.5 &&
+            bounds('#chapters [aria-current]').right <= bounds('#chapters').right + 0.5),
         practiceFits:
           inside(bounds('#startPractice')) &&
           practice.clientWidth >= 40 &&
@@ -318,7 +323,7 @@ try {
   await tap('[data-module=procedure]')
   await tap('[data-case="1"]')
   const four = track('procedure', 1, 4)
-  await seek(four.marks[3] + lead + passTime(treatments[1].tasks[3]) * 3.5)
+  await seek(four.marks[wash] + lead + passTime(treatments[1].tasks[wash]) * 3.5)
   assert.match(await $('#noteContext').innerText(), /4\/4/)
   await tap('#play')
   await tap('#archOpen')
