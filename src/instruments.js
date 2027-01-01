@@ -371,31 +371,32 @@ export function instruments(invalidate) {
     const taper = alias[tool] === 'cone' || tool === 'cone'
     const body = new T.TubeGeometry(
       route,
-      172,
+      140,
       taper ? 0.17 : tool === 'file' ? 0.087 : 0.063,
       9,
       false,
     )
     if (taper) {
       const attr = body.getAttribute('position')
-      for (let i = 0; i <= 172; i++) {
-        const center = route.getPointAt(i / 172)
+      for (let i = 0; i <= 140; i++) {
+        const center = route.getPointAt(i / 140)
         for (let j = 0; j < 10; j++) {
           const k = i * 10 + j
           const q = v()
             .fromBufferAttribute(attr, k)
-            .lerp(center, (0.53 * i) / 172)
+            .lerp(center, (0.53 * i) / 140)
           attr.setXYZ(k, q.x, q.y, q.z)
         }
       }
     }
     tubes.push(mesh(canal, body, tool === 'dry' ? 0xfff6cd : taper ? 0xff8e2e : silver))
     if (tool === 'file' || tool === 'glide') {
+      const segs = 240
       const points = []
-      const frames = route.computeFrenetFrames(516, false)
-      for (let j = 0; j <= 516; j++) {
-        const a = j * 0.36
-        const t = j / 516
+      const frames = route.computeFrenetFrames(segs, false)
+      for (let j = 0; j <= segs; j++) {
+        const a = j * 0.774
+        const t = j / segs
         const r = (tool === 'glide' ? 0.086 : 0.135) - t * 0.041
         const point = route
           .getPointAt(t)
@@ -403,15 +404,14 @@ export function instruments(invalidate) {
           .addScaledVector(frames.binormals[j], r * Math.cos(a))
         points.push(point)
       }
-      tubes.push(
-        mesh(
-          canal,
-          new T.TubeGeometry(new T.CatmullRomCurve3(points), 516, 0.037, 7, false),
-          alloy,
-        ),
-      )
+      const helix = new T.CatmullRomCurve3(points)
+      helix.arcLengthDivisions = 1
+      tubes.push(mesh(canal, new T.TubeGeometry(helix, segs, 0.037, 7, false), alloy))
     }
   }
+  const basisMat = new T.Matrix4()
+  const thirdVec = new T.Vector3()
+  const sideVec = new T.Vector3()
   function draw(renderer, lens, cam, sites, action, highlighted = false) {
     if (!action) return
     const { task, slot, value: t, down } = action
@@ -657,11 +657,11 @@ export function instruments(invalidate) {
       scale *= action.opacity
     }
     // A local coordinate frame keeps the handpiece on the camera-right side.
-    let third = v().crossVectors(cam.right, direction)
-    if (third.length() < 0.1) third.crossVectors(cam.up, direction)
-    third.normalize()
-    const side = v().crossVectors(direction, third).normalize()
-    shaft.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(side, direction, third))
+    thirdVec.crossVectors(cam.right, direction)
+    if (thirdVec.lengthSq() < 0.01) thirdVec.crossVectors(cam.up, direction)
+    thirdVec.normalize()
+    sideVec.crossVectors(direction, thirdVec).normalize()
+    shaft.quaternion.setFromRotationMatrix(basisMat.makeBasis(sideVec, direction, thirdVec))
     shaft.position.copy(pos)
     shaft.scale.setScalar(scale)
     if (tool === 'file' || tool === 'glide') shaft.rotateY(t * 33)

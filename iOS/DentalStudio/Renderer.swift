@@ -84,6 +84,7 @@ final class Studio: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var startupTask: Task<Void, Never>?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let saveURL: URL?
+    @ObservationIgnored private let saveQueue = DispatchQueue(label: "studio.checkpoint", qos: .utility)
     @ObservationIgnored private var lastCheckpoint: String?
     private struct Command {
         let name: String
@@ -221,11 +222,16 @@ final class Studio: NSObject, WKNavigationDelegate {
         case "checkpoint":
             lastCheckpoint = value
             guard let url = saveURL else { return }
-            do {
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                        withIntermediateDirectories: true)
-                try Data(value.utf8).write(to: url, options: [.atomic])
-            } catch { show("无法自动保存，请导出演示文件。") }
+            let data = Data(value.utf8)
+            saveQueue.async { [weak self] in
+                do {
+                    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                            withIntermediateDirectories: true)
+                    try data.write(to: url, options: [.atomic])
+                } catch {
+                    Task { @MainActor in self?.show("无法自动保存，请导出演示文件。") }
+                }
+            }
         case "notice": show(value)
         case "error":
             failure = "三维引擎遇到问题。\n" + value

@@ -121,7 +121,7 @@ export function connectStudio(controller) {
       face: s.face,
       tags: s.tags,
       rotate: s.rotate,
-      zoom: s.zoom,
+      zoom: s.zoom >= 5 ? 5 : s.zoom <= 0.56 ? 0.56 : 1,
       axis: s.normal[0] ? 1 : s.normal[1] ? 2 : 0,
       amount:
         s.view === 'section' ? s.cut / (s.normal[0] ? 7.5 : s.normal[1] ? 10 : 6.5) : s.explode,
@@ -144,7 +144,8 @@ export function connectStudio(controller) {
       previous = json
     }
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(save, Math.max(0, Math.min(380, 2200 - (now - lastWrite))))
+    const delay = state.playback?.playing ? 2400 : 450
+    saveTimer = setTimeout(save, Math.max(0, Math.min(delay, 2600 - (now - lastWrite))))
   }
   // The same handlers are used for simple controls on both platforms.
   // Never accept a selector, path, or script from a document or from Swift.

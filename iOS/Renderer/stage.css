@@ -37,16 +37,16 @@ main:not(.tour):not(.plain)::before {
 main:not(.tour) #room {
   filter: blur(7px) saturate(0.92);
   opacity: 0.17;
+  transform: translateZ(0);
+  will-change: transform;
+  contain: strict;
   mask-image: radial-gradient(ellipse 65% 48% at 50% 48%, black 32%, #000a 72%, transparent);
 }
 #floor {
   top: 87%;
   width: 50%;
   left: 25%;
-  background: radial-gradient(ellipse closest-side, #5778c85e, transparent);
-}
-main:not(.plain) #viewport.whole canvas {
-  filter: drop-shadow(0 10px 11px #476bab29);
+  background: radial-gradient(ellipse closest-side, #4f72c26e, #4f72c222 58%, transparent);
 }
 #loading {
   background: #f5faff;
@@ -185,11 +185,6 @@ main:not(.plain) #sparkles::after {
   }
   main:not(.tour) #room {
     opacity: 0.07;
-  }
-  /* A light backing only under translucent pixels keeps the canals visible
-     against the dark room without brightening the instrument or labels. */
-  main:not(.plain) #viewport.xray canvas {
-    filter: drop-shadow(0 0 0 #d5ecff);
   }
   #atlas #mouth {
     background: radial-gradient(ellipse, #324d6c, #101923 80%);

@@ -675,7 +675,9 @@ dialog a {
 #room {
   z-index: -2;
   filter: blur(2.8px) saturate(1.12);
-  transform: scale(1.014);
+  transform: translateZ(0) scale(1.014);
+  will-change: transform;
+  contain: strict;
   pointer-events: none;
 }
 main::before {
