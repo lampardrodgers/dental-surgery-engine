@@ -82,7 +82,7 @@ function field(bytes, size, format) {
   map.needsUpdate = true
   return map
 }
-export async function engine(canvas, invalidate = () => {}) {
+export async function engine(canvas, invalidate = () => {}, mobileVolumes = false) {
   const renderer = new WebGLRenderer({
     canvas,
     alpha: true,
@@ -94,6 +94,7 @@ export async function engine(canvas, invalidate = () => {}) {
   // Choose the source once. Rotating the phone, dragging and zooming must
   // never trigger a texture swap or a temporary resolution change.
   const compact =
+    mobileVolumes ||
     gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth ||
     matchMedia('(pointer:coarse) and (max-width: 940px), (pointer:coarse) and (max-height:585px)')
       .matches

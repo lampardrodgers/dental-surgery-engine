@@ -33,7 +33,7 @@ function toothEdges(cam, data, s, center) {
 
 // This overlay is projected through the very same camera used for the last
 // completed draw, including the instrument contact from that draw.
-export function callouts(s, render) {
+export function callouts(s, render, statusLeader) {
   const viewport = $('#viewport'),
     card = $('#callout'),
     status = $('#mini'),
@@ -99,6 +99,17 @@ export function callouts(s, render) {
     frame = null
     const rect = viewport.getBoundingClientRect()
     const { width: w, height: h } = rect
+    if (statusLeader) {
+      // The full explanation lives outside this canvas. Keep the compact
+      // stage title centred between the native controls, even while panning.
+      const tags = s.tags && s.view !== 'explode'
+      badgeBounds = [w / 2, w / 2]
+      s.framePadding = [0, 0, 36, tags ? 36 : 6]
+      if (visible) {
+        frame = { x: 0, y: h, w, h, cw: w, ch: 0, bottom: true, strip: true, tagRow: h - 16 }
+      }
+      return
+    }
     const wideMenu = !document.documentElement.classList.contains('handheld')
     const bottom = getComputedStyle(card).getPropertyValue('--below').trim() === '1'
     const top = wideMenu ? 46 : bottom ? 32 : 26
@@ -149,7 +160,9 @@ export function callouts(s, render) {
     if (!sample || !badgeBounds) return
     const center = cam.project([0, 0, 0])[0]
     const halfBadge = status.offsetWidth / 2
-    const badgeX = clamp(center, badgeBounds[0] + halfBadge, badgeBounds[1] - halfBadge)
+    const badgeX = statusLeader
+      ? badgeBounds[0]
+      : clamp(center, badgeBounds[0] + halfBadge, badgeBounds[1] - halfBadge)
     status.style.left = badgeX + 'px'
     if (!frame) return
     const { w, h, cw, ch, bottom } = frame
@@ -246,7 +259,27 @@ export function callouts(s, render) {
       'd',
       off || d <= radius
         ? ''
-        : 'M' + pt(start) + 'L' + pt(lead) + 'Q' + pt(elbow) + ' ' + pt(turn) + 'L' + pt([ex, ey]),
+        : statusLeader
+          ? statusLeader({
+              u,
+              v,
+              badgeX,
+              halfBadge,
+              sample,
+              radius,
+              width: w,
+              span: cam.unit * data.profile.radii[0],
+            })
+          : 'M' +
+            pt(start) +
+            'L' +
+            pt(lead) +
+            'Q' +
+            pt(elbow) +
+            ' ' +
+            pt(turn) +
+            'L' +
+            pt([ex, ey]),
     )
     const active =
       !sample.practice && sample.task?.kind === 'canals' && sample.spot && s.view !== 'explode'

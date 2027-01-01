@@ -6,3 +6,15 @@ dist/
 __pycache__/
 .ruff_cache/
 Dental-Studio/
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcresult
+*.xcuserstate
+*.xcarchive
+iOS/build/
+iOS/Local.xcconfig
+*.ipa
+*.mobileprovision
+*.p12

@@ -131,7 +131,7 @@ export function pose(jaw, upper, a, both) {
 }
 const $ = (s) => document.querySelector(s)
 const dialog = () => $('#atlas')
-export async function createAtlas(openTooth) {
+export async function createAtlas(openTooth, onChange = () => {}) {
   const geometry = meshes(await readVolume('arch'))
   const canvas = $('#dentition')
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -194,6 +194,7 @@ export async function createAtlas(openTooth) {
       obj.material = current === n ? selected : hover === n ? glow : ivory
     }
     renderer.render(scene, lens)
+    onChange({ current, mode, showNumbers, showGums, angle: Number($('#jawAngle').value) })
     for (const obj of all) {
       const n = obj.userData.code
       const { label, anchor } = marks.get(n)

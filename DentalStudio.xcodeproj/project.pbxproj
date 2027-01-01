@@ -1,0 +1,474 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		D30A1E000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					D30A1E00000000000000000A = { CreatedOnToolsVersion = 16.0; };
+					D30A1E00000000000000000B = { CreatedOnToolsVersion = 16.0; TestTargetID = D30A1E00000000000000000A; };
+					D30A1E00000000000000000C = { CreatedOnToolsVersion = 16.0; TestTargetID = D30A1E00000000000000000A; };
+				};
+			};
+			buildConfigurationList = D30A1E000000000000000014;
+			developmentRegion = "zh-Hans";
+			knownRegions = ("zh-Hans", en, Base,);
+			mainGroup = D30A1E000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D30A1E000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D30A1E00000000000000000A,
+				D30A1E00000000000000000B,
+				D30A1E00000000000000000C,
+			);
+		};
+		D30A1E000000000000000002 /* Root */ = {
+			isa = PBXGroup;
+			children = (
+				D30A1E000000000000000004,
+				D30A1E000000000000000003,
+			);
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				D30A1E00000000000000001E,
+				D30A1E00000000000000001F,
+				D30A1E000000000000000020,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000004 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				D30A1E000000000000000028,
+				D30A1E000000000000000029,
+				D30A1E00000000000000002A,
+				D30A1E000000000000000005,
+				D30A1E000000000000000006,
+				D30A1E000000000000000007,
+				D30A1E000000000000000008,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000005 /* Renderer */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = "Renderer";
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000006 /* build-renderer.mjs */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.javascript;
+			path = "build-renderer.mjs";
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000007 /* build-renderer.sh */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.script.sh;
+			path = "build-renderer.sh";
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000008 /* Build.xcconfig */ = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = Build.xcconfig;
+			sourceTree = "<group>";
+		};
+		D30A1E00000000000000000A /* DentalStudio */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D30A1E000000000000000015;
+			buildPhases = (
+				D30A1E000000000000000032,
+				D30A1E00000000000000003C,
+				D30A1E000000000000000046,
+				D30A1E000000000000000050,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				D30A1E000000000000000028,
+			);
+			name = DentalStudio;
+			packageProductDependencies = ();
+			productName = DentalStudio;
+			productReference = D30A1E00000000000000001E;
+			productType = "com.apple.product-type.application";
+		};
+		D30A1E00000000000000001E /* DentalStudio.app */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = DentalStudio.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		D30A1E000000000000000028 /* DentalStudio */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DentalStudio;
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000032 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000003C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E000000000000000046 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000000B /* DentalStudioTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D30A1E000000000000000016;
+			buildPhases = (
+				D30A1E000000000000000033,
+				D30A1E00000000000000003D,
+				D30A1E000000000000000047,
+			);
+			buildRules = ();
+			dependencies = (
+				D30A1E00000000000000005B,
+			);
+			fileSystemSynchronizedGroups = (
+				D30A1E000000000000000029,
+			);
+			name = DentalStudioTests;
+			packageProductDependencies = ();
+			productName = DentalStudioTests;
+			productReference = D30A1E00000000000000001F;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		D30A1E00000000000000001F /* DentalStudioTests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = DentalStudioTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		D30A1E000000000000000029 /* DentalStudioTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DentalStudioTests;
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000033 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000003D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E000000000000000047 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000005B /* DentalStudioTests */ = {
+			isa = PBXTargetDependency;
+			target = D30A1E00000000000000000A;
+			targetProxy = D30A1E000000000000000060;
+		};
+		D30A1E000000000000000060 /* Application */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D30A1E000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = D30A1E00000000000000000A;
+			remoteInfo = DentalStudio;
+		};
+		D30A1E00000000000000000C /* DentalStudioUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D30A1E000000000000000017;
+			buildPhases = (
+				D30A1E000000000000000034,
+				D30A1E00000000000000003E,
+				D30A1E000000000000000048,
+			);
+			buildRules = ();
+			dependencies = (
+				D30A1E00000000000000005C,
+			);
+			fileSystemSynchronizedGroups = (
+				D30A1E00000000000000002A,
+			);
+			name = DentalStudioUITests;
+			packageProductDependencies = ();
+			productName = DentalStudioUITests;
+			productReference = D30A1E000000000000000020;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		D30A1E000000000000000020 /* DentalStudioUITests.xctest */ = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = DentalStudioUITests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		D30A1E00000000000000002A /* DentalStudioUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DentalStudioUITests;
+			sourceTree = "<group>";
+		};
+		D30A1E000000000000000034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000003E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E000000000000000048 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30A1E00000000000000005C /* DentalStudioUITests */ = {
+			isa = PBXTargetDependency;
+			target = D30A1E00000000000000000A;
+			targetProxy = D30A1E000000000000000061;
+		};
+		D30A1E000000000000000061 /* Application */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D30A1E000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = D30A1E00000000000000000A;
+			remoteInfo = DentalStudio;
+		};
+		D30A1E000000000000000050 /* Bundle offline 3D renderer */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Bundle offline 3D renderer";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh \"$SRCROOT/iOS/build-renderer.sh\"";
+		};
+		D30A1E000000000000000014 /* Project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D30A1E000000000000000064,
+				D30A1E000000000000000065,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D30A1E000000000000000064 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D30A1E000000000000000008 /* Build.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		D30A1E000000000000000065 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D30A1E000000000000000008 /* Build.xcconfig */;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		D30A1E000000000000000015 /* DentalStudio */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D30A1E000000000000000066,
+				D30A1E000000000000000067,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D30A1E000000000000000066 /* DentalStudio Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 2;
+				MARKETING_VERSION = 0.11.0;
+				INFOPLIST_KEY_CFBundleDisplayName = "牙齿实验室";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "将你选择的牙齿或诊所截图保存到照片。";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Debug;
+		};
+		D30A1E000000000000000067 /* DentalStudio Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CURRENT_PROJECT_VERSION = 2;
+				MARKETING_VERSION = 0.11.0;
+				INFOPLIST_KEY_CFBundleDisplayName = "牙齿实验室";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "将你选择的牙齿或诊所截图保存到照片。";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				ENABLE_PREVIEWS = YES;
+			};
+			name = Release;
+		};
+		D30A1E000000000000000016 /* DentalStudioTests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D30A1E000000000000000068,
+				D30A1E000000000000000069,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D30A1E000000000000000068 /* DentalStudioTests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudioTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DentalStudio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DentalStudio";
+			};
+			name = Debug;
+		};
+		D30A1E000000000000000069 /* DentalStudioTests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudioTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DentalStudio.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DentalStudio";
+			};
+			name = Release;
+		};
+		D30A1E000000000000000017 /* DentalStudioUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D30A1E00000000000000006A,
+				D30A1E00000000000000006B,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D30A1E00000000000000006A /* DentalStudioUITests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudioUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TEST_TARGET_NAME = DentalStudio;
+			};
+			name = Debug;
+		};
+		D30A1E00000000000000006B /* DentalStudioUITests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.lampardrodgers.DentalStudioUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TEST_TARGET_NAME = DentalStudio;
+			};
+			name = Release;
+		};
+	};
+	rootObject = D30A1E000000000000000001;
+}

@@ -22,7 +22,7 @@ const landmarks = [
   ['正常', '髓病变', '根尖周', '扩大'],
   ['健康', '红肿', '骨丧失', '退缩'],
 ]
-export function makePlayer({ s, sites, render, svg, slider, begin }) {
+export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader }) {
   let line,
     course,
     index = 0,
@@ -39,7 +39,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     sample = null
   const clinic = () => module === 'procedure'
   const enabled = () => !!line && s.module === module && !$('main.working')
-  const note = callouts(s, render)
+  const note = callouts(s, render, statusLeader)
   const due = frameClock()
   let cueKey = ''
   function pause() {
@@ -307,9 +307,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     )
     $('#chapters').classList.toggle('conditions', !clinic())
     $('#rate').value = String(speed)
-    $('#rate').onchange = (e) => {
-      speed = Number(e.target.value)
-    }
+    $('#rate').onchange = (e) => setRate(Number(e.target.value))
     $('#timeline').onpointerdown = pause
     $('#timeline').oninput = (e) => seek(line.positionAt(Number(e.target.value)))
     $('#timeline').onkeydown = (e) => {
@@ -328,16 +326,20 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
       const point = e.target.closest('[data-point]')
       if (point) seek(Number(point.dataset.point))
     }
-    if (actions)
-      $('#startPractice').onclick = () => {
-        const inProgress = !before && cursor > 0 && cursor < line.last
-        const attempt = inProgress
-          ? sample.attempt || newAttempt(index, sites().paths.length, Math.floor(cursor))
-          : null
-        begin(index, attempt)
-      }
+    if (actions) $('#startPractice').onclick = startPractice
     seek(0)
     if (autoplay && !clinic() && !reduce()) play()
+  }
+  function setRate(value) {
+    speed = value
+  }
+  function startPractice() {
+    if (!enabled() || !clinic() || index >= 2) return
+    const inProgress = !before && cursor > 0 && cursor < line.last
+    const attempt = inProgress
+      ? sample.attempt || newAttempt(index, sites().paths.length, Math.floor(cursor))
+      : null
+    begin(index, attempt)
   }
   let displayed = null
   function prepare(exercise, lastCut) {
@@ -402,6 +404,41 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     bind,
     close,
     pause,
+    toggle,
+    compare,
+    startPractice,
+    setRate,
+    toggleFollow: () => follow(!wantsFollow),
+    step: (direction) => {
+      if (!enabled()) return
+      play(
+        direction < 0
+          ? Math.max(0, Math.ceil(cursor) - 1)
+          : Math.min(line.last, Math.floor(cursor) + 1),
+      )
+    },
+    scrub: (time) => line && seek(line.positionAt(time)),
+    get playback() {
+      if (!enabled() || !sample) return null
+      const { title, description, spot, slot, n, section, values, task } = sample
+      const device = task || (clinic() ? treatments[index].tasks[0] : null)
+      return {
+        title,
+        description,
+        section,
+        playing,
+        speed,
+        before,
+        follows: wantsFollow,
+        elapsed: line.timeAt(cursor),
+        duration: line.total,
+        spot: spot ? spot + ' ' + (slot + 1) + '/' + n : '',
+        values: values || [],
+        device: device?.device || '',
+        material: device?.material || '',
+        supply: task ? materialTitle(task.tool) : '首先观察',
+      }
+    },
     seek,
     prepare,
     position,

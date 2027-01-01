@@ -505,5 +505,18 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     get attempt() {
       return attempt
     },
+    get status() {
+      if (!attempt) return null
+      const { phase, values } = attempt
+      return {
+        phase,
+        values,
+        guided,
+        showingBefore,
+        progress: progress(attempt),
+        canUndo: !!(undo.length || phase || values.some(Boolean)),
+        spot: marks.length > 1 ? marks[activeSlot].name : '',
+      }
+    },
   }
 }

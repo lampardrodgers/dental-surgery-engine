@@ -1,0 +1,83 @@
+# 牙齿实验室 · iOS 和 iPadOS
+
+支持 iOS / iPadOS 17 及以上。App 随包安装全部模型和教学内容。第一次启动也能离线选牙、观察、播放和练习，无需启动网页服务。
+
+<p>
+  <img src="../docs/ios-home.png" width="30%" alt="从左上角选择牙位，从底部展开图层">
+  <img src="../docs/ios-arch.png" width="30%" alt="在双颌视图中选择牙位">
+  <img src="../docs/ios-practice.png" width="30%" alt="按住蓝色编号练习根管冲洗">
+</p>
+
+## 使用本机构建包
+
+若已有 `iOS/build/DentalStudio-Simulator.zip`，在 Apple 芯片的 Mac 上解压。在 Xcode 的 Device Hub 或 Simulator 中启动一台 iPhone 或 iPad 模拟器，将 `DentalStudio.app` 拖到模拟器窗口，再点「牙齿实验室」。也可以将 `SIMULATOR_ID` 设为已启动的模拟器 UDID，使用下列命令安装。
+
+```sh
+xcrun simctl list devices booted
+xcrun simctl install "${SIMULATOR_ID}" /path/to/DentalStudio.app
+xcrun simctl launch "${SIMULATOR_ID}" com.lampardrodgers.DentalStudio
+```
+
+`iOS/build/DentalStudio-Development.ipa` 是真机开发包，只适用于签名描述文件登记的设备。请使用 Xcode 的设备管理窗口安装。也可以在仓库根目录按下面的方式解包并安装到已连接、已信任且已启用开发者模式的设备。将 `DEVICE_ID` 设为目标设备的标识符。
+
+```sh
+xcrun devicectl list devices
+APP_DIR="$(mktemp -d)"
+ditto -xk iOS/build/DentalStudio-Development.ipa "$APP_DIR"
+xcrun devicectl device install app --device "${DEVICE_ID}" "$APP_DIR/Payload/DentalStudio.app"
+```
+
+描述文件过期或设备未登记时，请用自己的签名重新构建。构建包和个人签名配置均不纳入版本控制。
+
+## 在 Mac 上运行
+
+准备 Xcode 26 或更新版本、iOS 模拟器和 Node.js 22.12+ 或 24。在仓库根目录执行以下命令。
+
+```sh
+npm ci
+open DentalStudio.xcodeproj
+```
+
+1. 在 Xcode 顶部选择 **DentalStudio** 和一个 iPhone 或 iPad 模拟器，按 **⌘R**。构建时会自动生成三维资源，无需另行运行 Vite。
+2. 要在真机上调试，连接并信任设备，打开设备的开发者模式。在 **DentalStudio → Signing & Capabilities** 选择自己的 Team，按需调整 Bundle Identifier，再选中设备运行。
+
+如果 Xcode 找不到 Node，先在终端执行 `command -v node`。可在本机的 `iOS/Local.xcconfig` 设置 `NODE_BINARY` 为返回的绝对路径。此文件也可设置 `DEVELOPMENT_TEAM`，已从版本控制中排除。
+
+## 操作
+
+- **选择牙位**。点左上角的牙名，按 FDI 牙号、名称或「智齿」搜索。列表下方还有三根磨牙显微 CT 标本，供结构观察。也可点「牙弓」调整开合、切换单颌或隐藏牙龈和编号，点选牙齿后打开外观或解剖视图。
+- **移动模型**。单指拖动旋转，双指捏合缩放，双指同向拖动平移。点左上方双箭头全屏观察，点右下方回转箭头复位。右上角的「…」可打开三维诊所、切换白底和查阅说明。
+- **查看组织**。iPhone 竖屏上滑底部把手或点「组织图层」，横屏时在右侧操作。轻点组织或标注可固定高亮并调透明度。准星用于独显，眼睛控制显隐。再点同一组织或点空白处解除选择。底栏提供外观、解剖、剖切、透视和拆解五种视图。
+- **观看演示**。切到病变或手术模式，点示例名称切换病例。拖动进度条或打开「步骤」跳转，可变速、切换治疗前或健康对照。手动移动镜头后，点播放区的准星恢复跟随。气泡和标签分别控制实时说明和模型标注。
+- **动手练习**。龋齿修复和根管治疗均可从当前进度接手。按住蓝色编号或对应光点操作，松手暂停，完成一个位置再换下一个。切换视角后，点「定位器械」返回操作位置。手术菜单中的「自由去除」支持点按、连续拖动、调整半径和按笔撤销。
+
+<p>
+  <img src="../docs/ios-ipad.png" width="38%" alt="iPad 竖屏观察牙髓和七个组织图层">
+  <img src="../docs/ios-wide.png" width="60%" alt="iPad 横屏将练习步骤放在模型右侧">
+</p>
+
+## 文件与隐私
+
+- 最近一个牙位的视角、图层、演示位置、练习进度和自由去除记录自动保存在 App 沙盒的 `Library/Application Support/Recent.json`。重新启动时恢复并暂停。需要保留多个进度时，在切换牙位或退出练习前，点「… → 保存当前演示」。
+- 「载入演示」支持网页版与 App 共用的 JSON 文件，单个文件上限为 1 MB。每份文件保存当前牙位。独立的牙弓和诊所镜头不写入演示文件。
+- 「保存图片」生成不含控制面板的 PNG，可分享或存到「文件」。只有选择「存储到照片」时才申请添加照片的权限。
+- 「导出模型」可分享 32 颗恒牙、全口牙弓、彩色剖面和三根磨牙标本，共 35 个预制 GLB。要保存自定义的病变状态、练习或去除记录，请使用 JSON。
+- 界面内的「操作说明与资料」包含教学限制、标本来源和第三方许可。标本的再分发要求见 [ATTRIBUTION.md](../ATTRIBUTION.md)。模型和流程仅供教学演示。
+
+## 代码与测试
+
+SwiftUI 管理界面和系统文件操作，WebKit 负责绘制 Three.js 场景、处理画布触摸和定位标注。[构建脚本](build-renderer.mjs) 从网页项目读取教学目录和模型，随 App 打包 18 份移动端体数据及全尺寸导出文件。[本地资源处理器](DentalStudio/Renderer.swift) 仅向三维页面开放渲染所需的文件。[控制接口](Renderer/bridge.js) 把 SwiftUI 的操作交给共用引擎，并把当前状态传回 SwiftUI。
+
+选定模拟器后按 **⌘U**，或在仓库根目录运行以下命令。把 `SIMULATOR_ID` 设置为已安装的模拟器 UDID。
+
+```sh
+xcrun simctl list devices available
+xcodebuild -project DentalStudio.xcodeproj -scheme DentalStudio \
+  -destination "platform=iOS Simulator,id=${SIMULATOR_ID}" \
+  -parallel-testing-enabled NO test
+npm test
+```
+
+- [资源和文件测试](DentalStudioTests/StudioTests.swift) 检查目录、GLB、本地加载边界与文件大小限制。
+- [渲染集成测试](DentalStudioTests/RendererTests.swift) 在 WebKit 中加载所有牙位和标本，轮流检查 8 种病变、4 套治疗、自由牙钻与诊所，走完 7 步和 9 步练习，并验证演示存取和中途恢复。
+- [界面测试](DentalStudioUITests/StudioUITests.swift) 通过真实界面控件操作选牙、图层、手势、横竖屏、播放、练习、诊所与系统文件面板。主要画面会作为附件保存到 Xcode 测试报告。

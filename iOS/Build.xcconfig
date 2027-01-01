@@ -1,0 +1,4 @@
+// Keep personal signing and Node paths out of the shared project.
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
+SWIFT_VERSION = 6.0
+#include? "Local.xcconfig"

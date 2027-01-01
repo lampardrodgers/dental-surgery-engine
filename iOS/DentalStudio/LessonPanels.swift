@@ -1,0 +1,356 @@
+import SwiftUI
+
+private struct LessonPicker: View {
+    @Environment(Studio.self) private var studio
+    var body: some View {
+        Menu {
+            Picker("选择示例", selection: Binding(
+                get: { studio.state.caseIndex }, set: { studio.send("lesson", $0) }
+            )) {
+                ForEach(studio.lessons.sorted { !$0.manual && $1.manual }) { lesson in
+                    Text(lesson.title(for: studio.tooth)).tag(lesson.id)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text(studio.lesson?.title(for: studio.tooth) ?? "选择示例").font(.headline)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
+            }.lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 37)
+        }
+        .accessibilityIdentifier("lesson.choose")
+    }
+}
+
+private struct StepsButton: View {
+    @Environment(Studio.self) private var studio
+    @Environment(Workspace.self) private var workspace
+
+    var body: some View {
+        Button("步骤", systemImage: "list.number") {
+            workspace.present(.steps, studio: studio)
+        }
+        .font(.subheadline.weight(.medium)).fixedSize()
+        .accessibilityIdentifier("lesson.steps")
+    }
+}
+
+struct PlaybackPanel: View {
+    @Environment(Studio.self) private var studio
+    let lesson: Lesson
+    let playback: Playback
+    let compact: Bool
+    private var procedure: Bool { studio.state.module == .procedure }
+    private var finished: Bool { playback.elapsed >= playback.duration }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 14) {
+                LessonPicker()
+                Spacer(minLength: 0)
+                StepsButton()
+                if studio.state.canPractice {
+                    Button("动手练习") { studio.send("practice") }
+                        .font(.subheadline.weight(.semibold))
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).fixedSize()
+                        .accessibilityIdentifier("lesson.practice")
+                }
+            }
+            if studio.state.notes {
+                let phase = procedure
+                    ? "\(playback.section) / \(lesson.stages.count - 1)"
+                    : "\(Int((100 * playback.elapsed / playback.duration).rounded()))%"
+                CuePanel(title: playback.title, detail: playback.description,
+                         status: playback.before ? (procedure ? "治疗前" : "健康对照") : phase,
+                         spot: playback.spot, values: playback.values, device: playback.device,
+                         material: playback.material, supply: playback.supply, procedure: procedure)
+            }
+            HStack(spacing: 10) {
+                Text(timestamp(playback.elapsed))
+                ControlSlider("连续演示进度", value: playback.elapsed, action: "time",
+                              range: 0...max(1, playback.duration), step: 1)
+                Text(timestamp(playback.duration))
+            }
+            .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.secondary)
+            transport
+        }
+    }
+
+    private func timestamp(_ ms: Double) -> String {
+        let seconds = Int(ms / 1000)
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var transport: some View {
+        HStack(spacing: 2) {
+            Menu {
+                Picker("播放速度", selection: Binding(
+                    get: { playback.speed }, set: { studio.send("rate", $0) }
+                )) {
+                    ForEach([0.5, 1, 1.5, 2], id: \.self) { n in
+                        Text(n.formatted() + "×").tag(n)
+                    }
+                }
+            } label: {
+                Text(playback.speed.formatted() + "×").font(.subheadline.weight(.semibold))
+                    .monospacedDigit().frame(minWidth: 40, minHeight: 44)
+            }
+            .accessibilityIdentifier("lesson.rate")
+            Spacer(minLength: 0)
+            action("上一步", "backward.end.fill", id: "previous") { studio.send("step", -1) }
+                .disabled(playback.elapsed <= 0)
+            Button { studio.send("play") } label: {
+                Image(systemName: playback.playing ? "pause.fill" : finished ? "arrow.counterclockwise" : "play.fill")
+                    .font(.system(size: 19, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(Color.accentColor.gradient, in: Circle())
+            }
+            .accessibilityLabel(playback.playing ? "暂停" : finished ? "重播" : "播放")
+            .accessibilityIdentifier("lesson.play")
+            action("下一步", "forward.end.fill", id: "next") { studio.send("step", 1) }
+                .disabled(finished)
+            Spacer(minLength: 0)
+            if procedure {
+                action("跟随器械", "scope", id: "follow", selected: playback.follows) {
+                    studio.send("follow")
+                }
+            }
+            action(playback.before ? "返回当前画面" : procedure ? "对比治疗前" : "对比健康牙",
+                   "rectangle.split.2x1", id: "compare", selected: playback.before) { studio.send("compare") }
+                .disabled(playback.elapsed <= 0)
+        }
+        .padding(.bottom, compact ? 0 : 3)
+    }
+
+    private func action(_ name: String, _ icon: String, id: String, selected: Bool = false,
+                        perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            Image(systemName: icon)
+                .font(.system(size: 18, weight: .medium))
+                .frame(width: compact ? 38 : 44, height: 44)
+                .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: Circle())
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(name).accessibilityIdentifier("lesson." + id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct CuePanel: View {
+    let title, detail, status, spot: String
+    let values: [Double]
+    let device, material, supply: String
+    let procedure: Bool
+
+    var body: some View {
+        let color = procedure ? Color.teal : .orange
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 8, height: 8)
+                Text(title).font(.subheadline.weight(.semibold)).accessibilityIdentifier("lesson.title")
+                Spacer(minLength: 2)
+                if !spot.isEmpty { Text(spot).font(.caption).foregroundStyle(.secondary) }
+                Text(status).font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.secondary)
+            }.lineLimit(1).minimumScaleFactor(0.7)
+            Text(detail)
+                .font(.footnote)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !device.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) { supplies }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 2) { supplies }
+                }
+                .font(.caption.weight(.medium))
+            }
+            if values.count > 1 {
+                HStack(spacing: 4) {
+                    ForEach(values.indices, id: \.self) { i in
+                        ProgressView(value: values[i])
+                            .tint(color)
+                            .accessibilityLabel("操作点 \(i + 1)")
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(color.opacity(0.075), in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    @ViewBuilder private var supplies: some View {
+        Text(device).foregroundStyle(.secondary)
+        Text(supply + "  " + material).foregroundStyle(.primary)
+    }
+}
+
+struct PracticePanel: View {
+    @Environment(Studio.self) private var studio
+    @State private var restarting = false
+    let lesson: Lesson
+    let exercise: Exercise
+    let wide: Bool
+
+    var body: some View {
+        let stage = lesson.stages[min(exercise.phase + 1, lesson.stages.count - 1)]
+        VStack(spacing: 7) {
+            HStack(spacing: 12) {
+                Text(lesson.name + "练习").font(.headline)
+                Spacer(minLength: 0)
+                StepsButton()
+                Button(exercise.completed ? "查看结果" : "退出练习") { studio.send("leaveAction") }
+                    .font(.subheadline.weight(.semibold)).fixedSize()
+                    .accessibilityIdentifier("practice.exit")
+            }.frame(minHeight: 34)
+            HStack {
+                ProgressView(value: exercise.progress).tint(.teal).accessibilityIdentifier("practice.progress")
+                PercentLabel(value: exercise.progress)
+            }
+            if exercise.completed {
+                Label(exercise.showingBefore ? "治疗前" : "练习完成", systemImage: exercise.showingBefore ? "clock" : "checkmark.circle.fill")
+                    .font(.headline).foregroundStyle(.teal).padding(.vertical, 6)
+                Text("切换外观和解剖视图，观察修复前后的差异。").font(.footnote)
+            } else if studio.state.notes {
+                CuePanel(title: stage.title, detail: exercise.guided ? stage.hint ?? stage.detail : "点「定位器械」回到操作视角。",
+                         status: "\(exercise.phase + 1) / \(lesson.stages.count - 1)", spot: exercise.spot,
+                         values: exercise.values, device: stage.device ?? "", material: stage.material ?? "",
+                         supply: "对象与材料", procedure: true)
+                if wide { Text(stage.detail).font(.footnote).foregroundStyle(.secondary) }
+            }
+            HStack(spacing: 8) {
+                Button("撤销") { studio.send("stepUndo") }
+                    .disabled(!exercise.canUndo).accessibilityIdentifier("practice.undo")
+                Spacer(minLength: 0)
+                Button(exercise.completed ? (exercise.showingBefore ? "看修复后" : "对比治疗前") : "定位器械") {
+                    studio.send("recenter")
+                }
+                .buttonStyle(.borderedProminent).accessibilityIdentifier("practice.recenter")
+                Spacer(minLength: 0)
+                Button("重练") { restarting = true }.accessibilityIdentifier("practice.restart")
+                    .confirmationDialog("从头开始这次练习？", isPresented: $restarting, titleVisibility: .visible) {
+                        Button("重新练习", role: .destructive) { studio.send("restart") }
+                    }
+            }
+            .font(.subheadline.weight(.medium)).buttonStyle(.bordered)
+            .padding(.vertical, 3)
+        }
+    }
+}
+
+struct DrillPanel: View {
+    @Environment(Studio.self) private var studio
+    @State private var clearing = false
+    private var state: StudioState { studio.state }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                LessonPicker()
+                Spacer()
+                Toggle("连续牙钻", isOn: Binding(get: { state.dragBur }, set: { _ in studio.send("dragBur") }))
+                    .font(.subheadline).fixedSize()
+                    .accessibilityIdentifier("drill.continuous")
+            }
+            if state.notes {
+                Text(state.view == .explode ? "切回外观或剖切视图后可继续去除。" :
+                     state.dragBur ? "按住牙体拖动去除，抬手完成一笔。关闭牙钻可旋转。" : "轻点牙体做球形去除，拖动旋转。开启连续牙钻可沿表面移动。")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack {
+                Text("去除半径").font(.subheadline)
+                ControlSlider("去除半径", value: state.brushRadius, action: "radius", range: 0.3...1.8, step: 0.1)
+                Text(state.brushRadius.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
+            }
+            HStack {
+                Text("已去除 \(state.strokes) 笔").monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityIdentifier("drill.strokes")
+                Spacer()
+                Button("撤销", systemImage: "arrow.uturn.backward") { studio.send("undo") }
+                    .accessibilityIdentifier("drill.undo").disabled(state.strokes == 0)
+                Button("清空", role: .destructive) { clearing = true }
+                    .disabled(state.strokes == 0)
+                    .confirmationDialog("清空这颗牙的全部去除记录？", isPresented: $clearing, titleVisibility: .visible) {
+                        Button("清空记录", role: .destructive) { studio.send("clear") }
+                    }
+            }
+            .buttonStyle(.bordered).font(.subheadline).padding(.bottom, 4)
+        }
+    }
+}
+
+struct LessonSteps: View {
+    @Environment(Studio.self) private var studio
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let lesson = studio.lesson {
+                    StageList(lesson: lesson, didChoose: { dismiss() }).padding()
+                }
+            }
+            .navigationTitle(studio.lesson?.title(for: studio.tooth) ?? "演示步骤")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+struct StageList: View {
+    @Environment(Studio.self) private var studio
+    let lesson: Lesson
+    var didChoose: (() -> Void)?
+    private var exercise: Exercise? { studio.state.practice }
+
+    var body: some View {
+        let current = exercise.map { $0.phase + 1 } ?? studio.state.playback?.section
+        VStack(alignment: .leading, spacing: 5) {
+            Text(exercise == nil ? "轻点步骤跳转到对应画面" : "练习进度")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .padding(.bottom, 6)
+            ForEach(lesson.stages) { stage in
+                if stage.id > 0 || exercise == nil {
+                    let active = current == stage.id
+                    let row = stageRow(stage, active: active, done: (current ?? -1) > stage.id)
+                    if exercise != nil {
+                        row.accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                    } else {
+                        Button {
+                            studio.send("jump", stage.id)
+                            didChoose?()
+                        } label: { row }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("stage.\(stage.id)")
+                        .accessibilityAddTraits(active ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
+    private func stageRow(_ stage: Lesson.Stage, active: Bool, done: Bool) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Text(done ? "✓" : stage.id == 0 ? "始" : String(stage.id))
+                .font(.caption.weight(.bold))
+                .foregroundStyle(done ? Color.teal : active ? .white : .secondary)
+                .frame(width: 26, height: 26)
+                .background(active ? Color.accentColor : Color.secondary.opacity(0.11), in: Circle())
+            VStack(alignment: .leading, spacing: 5) {
+                Text(stage.title).font(.subheadline.weight(.semibold))
+                Text(stage.detail).font(.footnote).foregroundStyle(.secondary)
+                if let device = stage.device, let material = stage.material {
+                    Text(device + " · " + material).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
+        .padding(10)
+        .background(active ? Color.accentColor.opacity(0.09) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 13))
+        .contentShape(Rectangle())
+    }
+}

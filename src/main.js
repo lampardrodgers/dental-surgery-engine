@@ -1,3 +1,4 @@
+import { connectStudio, statusLeader } from '../iOS/Renderer/bridge.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
@@ -86,6 +87,8 @@ const icons = {
   Activity,
   Drill,
 }
+const isIOS = import.meta.env.MODE === 'ios'
+let studio
 const $ = (s) => document.querySelector(s)
 const svg = (icon) => createElement(icons[icon], { 'aria-hidden': 'true' }).outerHTML
 const click = (selector, fn) => ($(selector).onclick = fn)
@@ -160,6 +163,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && main.classList.contains('tour') && !dialog.open) showRoom(false)
 })
 function toast(text) {
+  if (studio) return studio.notice(text)
   $('#toast').textContent = text
   $('#toast').classList.add('show')
   clearTimeout(timer)
@@ -430,6 +434,12 @@ function draw() {
   if (!app) return
   const exercise = practice.prepare()
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
+  if (isIOS && !s.module) {
+    // The native inspector can make the canvas shorter than a full web page.
+    // Keep the two rows of tap targets clear of roots in the compact legend.
+    s.framePadding =
+      s.tags && canvas.clientWidth < 620 && s.view !== 'explode' ? [0, 0, 0, 44] : null
+  }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s)
   gestureZoom = s.zoom
@@ -455,6 +465,7 @@ function draw() {
     s.explode > 0 ||
     Math.abs(s.pan[0]) + Math.abs(s.pan[1]) > 1
   updateLabels()
+  studio?.update()
 }
 function render() {
   if (!frame) frame = requestAnimationFrame(draw)
@@ -637,26 +648,30 @@ async function loadTooth(key, mode) {
     $('#loading').hidden = true
   }
 }
-model.onchange = async () => {
+async function selectModel(key) {
   stop()
   const savedStep = player.cursor
-  if ((await loadTooth(model.value)) && s.module) {
+  if ((await loadTooth(key)) && s.module) {
     changeCase(caseIndex)
     stage(savedStep)
   }
 }
+model.onchange = () => selectModel(model.value)
 click('#atlasClose', () => $('#atlas').close())
-click('#archOpen', async () => {
+async function openAtlas() {
   if (busy || !app) return
   stop()
   $('#archOpen').disabled = true
   try {
-    atlas ??= await createAtlas((code, mode) => {
-      $('#atlas').close()
-      $('.left').classList.remove('expanded')
-      if (s.module) enterModule('')
-      loadTooth(modelKey({ tooth: code }), mode)
-    })
+    atlas ??= await createAtlas(
+      async (code, mode) => {
+        $('#atlas').close()
+        $('.left').classList.remove('expanded')
+        if (s.module) await enterModule('')
+        await loadTooth(modelKey({ tooth: code }), mode)
+      },
+      (arch) => studio?.arch(arch),
+    )
     atlas(s.tooth)
   } catch (err) {
     toast(err.message)
@@ -664,7 +679,8 @@ click('#archOpen', async () => {
   } finally {
     $('#archOpen').disabled = false
   }
-})
+}
+click('#archOpen', openAtlas)
 click('#face', () => {
   s.face = !s.face
   on('#face', s.face)
@@ -686,7 +702,7 @@ click('#reset', () => {
   on('#orbit', false)
   render()
 })
-const mobile = mobileControls(render)
+const mobile = isIOS ? { refresh() {} } : mobileControls(render)
 click('#full', async () => {
   try {
     if (document.fullscreenElement) await document.exitFullscreen()
@@ -806,6 +822,7 @@ canvas.onkeydown = (e) => {
 }
 const player = makePlayer({
   s,
+  statusLeader: isIOS ? statusLeader : null,
   sites: () => app.sites,
   render,
   slider,
@@ -858,6 +875,31 @@ click('#about', () => {
       '<p>三根标本改编自 Vera Haponava（2026）的显微 CT 样例。牙骨质、血管、神经为示意。尺寸未经临床标定。</p><a href="https://doi.org/10.7488/ds/8085" target="_blank" rel="noopener">原始资料 · CC BY 4.0</a>',
   )
 })
+function currentSession() {
+  return saveSession(s, caseIndex, player.cursor, brushRadius, app.cuts.history, practice.attempt)
+}
+async function restoreSession(text) {
+  const session = readSession(text)
+  const { state, module, edits } = session
+  if (state.worn && module) throw Error('显微 CT 标本仅支持结构探索')
+  practice.close()
+  stop()
+  if (modelKey(state) !== modelKey(s)) {
+    if (!(await loadTooth(modelKey(state)))) throw Error('模型载入失败')
+  }
+  app.cuts.restore(edits)
+  brushRadius = session.brushRadius
+  await enterModule(module)
+  if (module) {
+    changeCase(session.caseIndex)
+    stage(session.step)
+    player.manualCamera()
+  }
+  Object.assign(s, state)
+  if (session.attempt) practice.begin(session.caseIndex, session.attempt)
+  $('.left').classList.remove('expanded')
+  sync()
+}
 click('#download', () => {
   modal(
     '<h2>模型与演示</h2><div class="steps"><button class="primary" id="saveCase">保存当前演示</button><button id="loadCase">载入演示</button></div><input id="importFile" type="file" accept=".json" hidden><p>演示文件记录牙位、视角、图层、时间轴位置、练习进度和自由去除历史，可在本工作台继续演示。</p><h3>彩色模型 · GLB</h3><p>以下是预制版本，可导入 Blender。不会写入当前演示效果。</p>' +
@@ -886,14 +928,7 @@ click('#download', () => {
   )
   click('#saveCase', () => {
     if (!app || busy) return
-    const body = saveSession(
-      s,
-      caseIndex,
-      player.cursor,
-      brushRadius,
-      app.cuts.history,
-      practice.attempt,
-    )
+    const body = currentSession()
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
     link.download = 'Dental-Studio-' + s.view + '.json'
@@ -908,33 +943,14 @@ click('#download', () => {
     dialog.close()
     try {
       if (file.size > 1024 * 1024) throw Error('演示文件过大')
-      const session = readSession(await file.text())
-      const { state, module, edits } = session
-      practice.close()
-      stop()
-      if (modelKey(state) !== modelKey(s)) {
-        if (!(await loadTooth(modelKey(state)))) throw Error('模型载入失败')
-      }
-      app.cuts.restore(edits)
-      brushRadius = session.brushRadius
-      await enterModule(module)
-      if (module) {
-        changeCase(session.caseIndex)
-        stage(session.step)
-        player.manualCamera()
-      }
-      Object.assign(s, state)
-      if (session.attempt) practice.begin(session.caseIndex, session.attempt)
-      $('.left').classList.remove('expanded')
-      sync()
+      await restoreSession(await file.text())
       toast('已载入演示')
     } catch (err) {
       toast('无法载入，请选择牙齿实验室导出的演示文件')
     }
   }
 })
-click('#shot', () => {
-  if (!app) return
+function captureImage() {
   const touring = main.classList.contains('tour')
   if (touring) room.draw()
   else app.render(s, Math.min(3, 2600 / canvas.clientWidth))
@@ -946,11 +962,17 @@ click('#shot', () => {
   ctx.fillStyle = '#f7fbff'
   ctx.fillRect(0, 0, out.width, out.height)
   ctx.drawImage(source, 0, 0)
+  const data = out.toDataURL()
+  render()
+  return data
+}
+click('#shot', () => {
+  if (!app) return
+  const touring = main.classList.contains('tour')
   const a = document.createElement('a')
-  a.href = out.toDataURL()
+  a.href = captureImage()
   a.download = touring ? '牙医诊所.png' : '牙齿-' + s.view + '.png'
   a.click()
-  render()
 })
 let caseIndex = 0,
   brushRadius = 0.9
@@ -1182,7 +1204,7 @@ canvas.addEventListener('pointerup', (e) => {
 new ResizeObserver(() => render()).observe(viewport)
 $('#model').disabled = true
 sync()
-engine(canvas, render)
+engine(canvas, render, isIOS)
   .then((instance) => {
     app = instance
     $('#archOpen').disabled = false
@@ -1196,8 +1218,31 @@ engine(canvas, render)
     draw()
     $('#loading').hidden = true
     $('#model').disabled = false
+    if (isIOS) {
+      studio = connectStudio({
+        s,
+        app,
+        player,
+        practice,
+        captureImage,
+        currentSession,
+        restoreSession,
+        openAtlas,
+        selectModel,
+        switchView,
+        enterModule,
+        changeCase,
+        showRoom,
+        render,
+        endBrush,
+        get settings() {
+          return { caseIndex, brushRadius, dragBur, lights, clinic: !!room, busy }
+        },
+      })
+    }
   })
   .catch((e) => {
+    if (isIOS) window.webkit.messageHandlers.studio.postMessage({ type: 'error', value: e.message })
     $('#loading').textContent = e.message
     console.error(e)
   })

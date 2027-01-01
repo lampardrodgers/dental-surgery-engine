@@ -1,0 +1,194 @@
+import WebKit
+import XCTest
+@testable import DentalStudio
+
+/// Run the bundled renderer in an on-screen view so WebKit schedules the
+/// same WebGL frames and user-script callbacks as in the real application.
+@MainActor
+final class RendererTests: XCTestCase {
+    private var studio: Studio!
+    private var window: UIWindow!
+    private var saveURL: URL!
+
+    override func setUp() async throws {
+        continueAfterFailure = false
+        saveURL = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".json")
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        try await load()
+    }
+
+    private func load() async throws {
+        studio?.webView.removeFromSuperview()
+        studio = Studio(saveURL: saveURL)
+        studio.webView.frame = CGRect(x: 0, y: 0, width: 360, height: 450)
+        window.rootViewController?.view.addSubview(studio.webView)
+        studio.startIfNeeded()
+        try await waitFor("load", timeout: 32) { self.studio.ready }
+    }
+
+    override func tearDown() async throws {
+        studio?.webView.removeFromSuperview()
+        studio = nil
+        window?.isHidden = true
+        window = nil
+        if let saveURL { try? FileManager.default.removeItem(at: saveURL) }
+    }
+
+    private func waitFor(_ label: String, timeout: Int = 5, until condition: () -> Bool) async throws {
+        let end = ContinuousClock.now + .seconds(timeout)
+        while !condition(), studio.failure == nil, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        XCTAssertNil(studio.failure, label)
+        XCTAssertTrue(condition(), "Timed out during \(label)")
+    }
+
+    private func screenshot() async throws {
+        let result = try await studio.invoke("image")
+        let bytes = try XCTUnwrap(Data(base64Encoded: result ?? ""))
+        let image = try XCTUnwrap(UIImage(data: bytes)?.cgImage)
+        XCTAssertGreaterThan(image.width, 350)
+        XCTAssertGreaterThan(image.height, 440)
+        // Quantize to a small sample and verify the rendered subject is visible.
+        let side = 48
+        var rgba = [UInt8](repeating: 0, count: side * side * 4)
+        try rgba.withUnsafeMutableBytes { buffer in
+            let ctx = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                              bytesPerRow: 4 * side, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        let colored = stride(from: 0, to: rgba.count, by: 4).filter { rgba[$0] < 231 || rgba[$0+1] < 230 }
+        XCTAssertGreaterThan(colored.count, 50, "Empty frame for \(studio.state)")
+    }
+
+    func testAllTeethAndSpecimen() async throws {
+        for tooth in studio.catalogue.teeth {
+            try await studio.invoke("tooth", tooth.id)
+            try await waitFor("tooth \(tooth.id)") { self.studio.state.tooth == tooth.id }
+            XCTAssertEqual(studio.tooth?.id, tooth.id)
+            XCTAssertFalse(studio.state.worn)
+        }
+        try await studio.invoke("tooth", 0)
+        try await waitFor("specimen") { self.studio.state.worn }
+        XCTAssertEqual(studio.state.view, .anatomy)
+        try await screenshot()
+        try await studio.invoke("module", "disease")
+        try await waitFor("switch from CT") { self.studio.state.module == .disease }
+        XCTAssertFalse(studio.state.worn)
+        XCTAssertEqual(studio.state.tooth, 37)
+    }
+
+    func testLessonsAndControls() async throws {
+        for mode in [StudioMode.disease, .procedure] {
+            try await studio.invoke("module", mode.rawValue)
+            for lesson in studio.catalogue.lessons(for: mode) {
+                try await studio.invoke("lesson", lesson.id)
+                try await waitFor(lesson.name) { self.studio.state.caseIndex == lesson.id }
+                if lesson.manual {
+                    try await studio.invoke("radius", 1.4)
+                    try await studio.invoke("dragBur")
+                    try await waitFor("bur") { self.studio.state.dragBur && self.studio.state.brushRadius == 1.4 }
+                } else {
+                    let final = lesson.stages.count - 1
+                    try await studio.invoke("jump", final)
+                    try await waitFor("end \(lesson.name)") { self.studio.state.playback?.section == final }
+                    XCTAssertFalse(studio.state.playback?.playing ?? true)
+                    try await studio.invoke("compare")
+                    try await waitFor("compare") { self.studio.state.playback?.before == true }
+                    try await studio.invoke("compare")
+                    try await studio.invoke("jump", 0.5)
+                    try await waitFor("scrub") { self.studio.state.playback?.section == 1 }
+                }
+            }
+            try await screenshot()
+        }
+        try await studio.invoke("tour")
+        try await waitFor("clinic") { self.studio.state.touring }
+        try await studio.invoke("roomLight")
+        try await screenshot()
+        try await studio.invoke("plain")
+        try await waitFor("clinic background") { !self.studio.state.touring && self.studio.state.plain }
+        XCTAssertFalse(studio.state.lights)
+    }
+
+    func testPracticeRoundTripAndRecovery() async throws {
+        try await studio.invoke("tooth", 16)
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("lesson", 1)
+        try await studio.invoke("jump", 3.4)
+        try await waitFor("second canal") { self.studio.state.playback?.values.count == 4 }
+        let partial = try XCTUnwrap(studio.state.playback?.values)
+        try await studio.invoke("practice")
+        try await waitFor("handoff") { self.studio.state.practice != nil }
+        XCTAssertEqual(studio.state.practice?.values, partial)
+        try await studio.invoke("suspend")
+        let export = try await studio.invoke("export")
+        let json = try XCTUnwrap(export)
+        XCTAssertTrue(json.contains("dental-studio/3"))
+        try await waitFor("local save") { FileManager.default.fileExists(atPath: self.saveURL.path) }
+        try await load()
+        XCTAssertEqual(studio.state.practice?.values, partial)
+        XCTAssertEqual(studio.state.tooth, 16)
+        XCTAssertEqual(studio.state.practice?.phase, 3)
+        try await studio.invoke("module", "")
+        try await studio.invoke("import", json)
+        try await waitFor("import") { self.studio.state.practice?.phase == 3 }
+        XCTAssertEqual(studio.state.practice?.values, partial)
+        do {
+            try await studio.invoke("import", "{\"format\":\"unknown\"}")
+            XCTFail("Invalid document accepted")
+        } catch { }
+        let after = try await studio.invoke("export")
+        XCTAssertEqual(json, after)
+        try await screenshot()
+    }
+}
+
+extension RendererTests {
+    func testBothExercisesThroughCompletion() async throws {
+        try await studio.invoke("module", "procedure")
+        for index in [0, 1] {
+            try await studio.invoke("lesson", index)
+            try await studio.invoke("practice")
+            try await waitFor("begin") { self.studio.state.practice != nil }
+            let count = studio.catalogue.procedure[index].stages.count - 1
+            for phase in 0..<count {
+                let exercise = try XCTUnwrap(studio.state.practice)
+                XCTAssertEqual(exercise.phase, phase)
+                let points = exercise.values.count
+                XCTAssertTrue((1...4).contains(points))
+                // The same accessibility activation as a keyboard or VoiceOver
+                // user. Complete one numbered handle at a time, in reverse order.
+                for slot in (0..<points).reversed() {
+                    let activated = try await studio.webView.callAsyncJavaScript("""
+                        const mark = document.querySelector('#spots [data-slot="' + slot + '"]')
+                        if (!mark || mark.hidden) return false
+                        for (let i = 0; i < 4; ++i) mark.click()
+                        return true
+                        """, arguments: ["slot": slot], in: nil, contentWorld: .page)
+                    XCTAssertEqual(activated as? Bool, true)
+                    try await waitFor("phase \(phase) slot \(slot)") {
+                        guard let next = self.studio.state.practice else { return false }
+                        return next.phase > phase || next.values[slot] == 1
+                    }
+                }
+            }
+            XCTAssertEqual(studio.state.practice?.phase, count)
+            XCTAssertEqual(studio.state.practice?.progress, 1)
+            try await studio.invoke("recenter")
+            try await waitFor("show comparison") { self.studio.state.practice?.showingBefore == true }
+            try await studio.invoke("recenter")
+            try await screenshot()
+            try await studio.invoke("stepUndo")
+            try await waitFor("undo") { self.studio.state.practice?.phase == count - 1 }
+            try await studio.invoke("restart")
+            try await waitFor("restart") { self.studio.state.practice?.progress == 0 }
+            try await studio.invoke("leaveAction")
+            try await waitFor("leave") { self.studio.state.practice == nil }
+        }
+    }
+}
