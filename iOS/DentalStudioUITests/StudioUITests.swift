@@ -506,6 +506,40 @@ extension StudioUITests {
 }
 
 extension StudioUITests {
+    func testZoomAndMoveCutawayAndParts() throws {
+        let model = app.webViews.firstMatch
+        tap("view.anatomy")
+        let cutaway = fixedGeometry()
+        model.pinch(withScale: 2.2, velocity: 2.3)
+        let crown = model.coordinate(withNormalizedOffset: .init(dx: 0.36, dy: 0.39))
+        crown.press(forDuration: 0.08, thenDragTo: crown.withOffset(.init(dx: 58, dy: -21)))
+        try capture("AnatomyZoom")
+        assertStationary(cutaway)
+        tap("scene.reset")
+        tap("view.explode")
+        let amount = app.sliders["slider.amount"]
+        XCTAssertTrue(amount.waitForExistence(timeout: 4))
+        let parts = fixedGeometry()
+        amount.adjust(toNormalizedSliderPosition: 0.64)
+        model.pinch(withScale: 1.65, velocity: 1.9)
+        let dentin = model.coordinate(withNormalizedOffset: .init(dx: 0.74, dy: 0.24))
+        dentin.press(forDuration: 0.08, thenDragTo: dentin.withOffset(.init(dx: -52, dy: 22)))
+        try capture("ExplodedZoom")
+        assertStationary(parts)
+        amount.adjust(toNormalizedSliderPosition: 0.37)
+        amount.adjust(toNormalizedSliderPosition: 0.91)
+        tap("scene.reset")
+        assertStationary(parts)
+        tap("scene.immersive")
+        let expanded = model.frame
+        model.pinch(withScale: 1.54, velocity: 1.8)
+        try capture("ExplodedImmersive")
+        XCTAssertEqual(model.frame, expanded)
+        tap("scene.immersive")
+        tap("view.anatomy")
+        assertStationary(cutaway)
+    }
+
     func testFullScreenNervesAndXRay() throws {
         tap("view.xray")
         if !isWide { tap("layers.toggle"); _ = settledHandle() }

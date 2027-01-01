@@ -88,3 +88,33 @@ export function pinchFrame() {
     },
   }
 }
+
+// A two-finger pan/zoom preserves the direction of every orthographic ray.
+// Draw a small margin around the current viewport so nearby finger samples
+// can use those same rays (including their depth and tissue identity). Always
+// crop from the original render, never from the previous displayed frame.
+export function panWindow(previous, pose, w, h) {
+  if (previous && previous.w === w && previous.h === h) {
+    const { source } = previous
+    const scale = source.unit / pose.unit
+    if (
+      scale >= 0.76 &&
+      scale <= 1 &&
+      source.compact === pose.compact &&
+      source.right.equals(pose.right) &&
+      source.up.equals(pose.up)
+    ) {
+      const delta = pose.center.clone().sub(source.center)
+      const x = (1 - scale) / 2 + (delta.dot(source.right) * source.unit) / w
+      const y = (1 - scale) / 2 + (delta.dot(source.up) * source.unit) / h
+      if (x >= 0 && y >= 0 && x + scale <= 1 && y + scale <= 1)
+        return { source, w, h, crop: [x, y, scale] }
+    }
+  }
+  // Add 8% on each edge, retaining the same GPU allocation. Rebase once
+  // the visible area would leave that margin or lose too much detail.
+  const scale = 1 / 1.16
+  const edge = (1 - scale) / 2
+  const source = { ...pose, unit: pose.unit * scale }
+  return { source, w, h, crop: [edge, edge, scale] }
+}

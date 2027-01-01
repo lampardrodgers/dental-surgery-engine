@@ -1,4 +1,5 @@
 import { envelope } from './envelope.js'
+import { panWindow } from './gesture.js'
 import { changedRegion, projectRegion, insideEnvelope } from './regions.js'
 import { instruments } from './instruments.js'
 import { focus, measureSites } from './sites.js'
@@ -209,9 +210,12 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   // Paint uses hardware linear filtering for directional edge AA; surface IDs stay nearest.
   target.textures[0].minFilter = target.textures[0].magFilter = LinearFilter
   const screen = new Scene()
+  const fullFrame = [0, 0, 1]
+  let panFrame
   const display = {
     paint: { value: target.textures[0] },
     moving: { value: false },
+    motionCrop: { value: fullFrame },
     windowOpen: { value: false },
     windowPaint: { value: target.textures[0] },
     surface: { value: target.textures[1] },
@@ -290,7 +294,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     }
     return s
   }
-  function render(state, dprOverride = 0, interacting = false) {
+  function render(state, dprOverride = 0, interacting = false, pinching = false) {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight)
     const nativeDpr = Math.min(3, Math.max(1.5, devicePixelRatio))
@@ -306,12 +310,13 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       msaaTarget?.setSize(screenW, screenH)
     }
 
-    // In magnified X-rays nearly every ray traverses several translucent
-    // tissues. Limit only this expensive pass during a gesture. The native
-    // canvas, camera, composited tools and overlays keep their own resolution.
-    const ratio = interacting && state.view === 'xray' && !dprOverride
-      ? Math.min(canvasRatio, 1.65, Math.max(1, Math.sqrt(760000 / (w * h))))
-      : canvasRatio
+    // Magnified cutaways, split parts and translucent tissues can fill
+    // the screen with costly rays. Limit the volume pass alone during
+    // motion. Keep the canvas, overlays and image exports at full density.
+    const ratio =
+      interacting && !dprOverride
+        ? Math.min(canvasRatio, 1.65, Math.max(1, Math.sqrt(760000 / (w * h))))
+        : canvasRatio
     const moving = ratio < canvasRatio
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
@@ -333,7 +338,16 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     }
     display.invSize.value[0] = 1 / width
     display.invSize.value[1] = 1 / height
-    const c = camera(state, w, h)
+    const pose = camera(state, w, h)
+    // Only a static study can reuse rays across a gesture. Lessons, tools,
+    // changed viewing angles and exports always render from the live pose.
+    panFrame =
+      moving && pinching && !state.module && !state.action
+        ? panWindow(panFrame, pose, w, h)
+        : null
+    const c = panFrame?.source ?? pose
+    const crop = panFrame?.crop ?? fullFrame
+    display.motionCrop.value = crop
     lens.left = -w / (2 * c.unit)
     lens.right = -lens.left
     lens.top = h / (2 * c.unit)
@@ -479,6 +493,11 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     )
     const pad = state.framePadding
     const padKey = pad ? pad[0] + ',' + pad[1] + ',' + pad[2] + ',' + pad[3] : ''
+    // The volume and occupancy map depend on the source camera, whereas
+    // the final composite and labels depend on the live finger position.
+    const cameraKey = panFrame
+      ? 'pan:' + c.center.x + ',' + c.center.y + ',' + c.center.z + ',' + c.unit
+      : state.pan[0] + ',' + state.pan[1] + ',' + state.zoom
     const viewKey =
       current +
       '|' +
@@ -488,11 +507,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       '|' +
       state.pitch +
       '|' +
-      state.pan[0] +
-      ',' +
-      state.pan[1] +
-      '|' +
-      state.zoom +
+      cameraKey +
       '|' +
       padKey +
       '|' +
@@ -562,11 +577,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       ',' +
       state.pitch +
       ',' +
-      state.pan[0] +
-      ',' +
-      state.pan[1] +
-      ',' +
-      state.zoom +
+      cameraKey +
       ',' +
       state.explode +
       (useClipPlane ? '|p:' + state.normal[0] + ',' + state.normal[1] + ',' + state.normal[2] + ',' + state.cut : '')
@@ -606,7 +617,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       priorEffect = fx
     }
     display.selected.value = state.highlight === instrumentID ? -1 : (state.highlight ?? -1)
-    display.ratio.value = ratio
+    display.ratio.value = ratio * crop[2]
     display.darkBacking.value = state.darkBacking ? 1 : 0
     // With the shell closed, an explicit selection can reveal an internal
     // structure. Render just that structure, without making the surrounding
@@ -640,8 +651,9 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       windowStamp = nextWindow
     }
     const present =
-      stamp + '|' + display.selected.value + '|' + reveal + '|' + display.darkBacking.value
-    if (!state.action && lastPresent === present) return c
+      stamp + '|' + display.selected.value + '|' + reveal + '|' + display.darkBacking.value +
+      (panFrame ? '|' + crop.join(',') : '')
+    if (!state.action && lastPresent === present) return pose
     lastPresent = state.action ? null : present
     const drawScreen = () => {
       if (area && (!area[2] || !area[3])) return
@@ -684,12 +696,14 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       drawScreen()
       if (state.action) drawInstrument()
     }
-    return c
+    return pose
   }
   const sample = new Uint8Array(4)
   function identify(x, y, defer = false) {
-    const px = Math.floor((x * target.width) / canvas.clientWidth)
-    const py = target.height - 1 - Math.floor((y * target.height) / canvas.clientHeight)
+    const [u, v, scale] = display.motionCrop.value
+    const px = Math.floor(u * target.width + (x * target.width * scale) / canvas.clientWidth)
+    const top = (1 - v - scale) * target.height
+    const py = target.height - 1 - Math.floor(top + (y * target.height * scale) / canvas.clientHeight)
     if (!cached || px < 0 || py < 0 || px >= target.width || py >= target.height) return -1
     if (display.windowOpen.value) {
       renderer.readRenderTargetPixels(windowTarget, px, py, 1, 1, sample)

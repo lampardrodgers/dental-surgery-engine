@@ -191,12 +191,14 @@ function toast(text) {
 }
 let tagCache = {},
   oldLabels,
+  splitLabels,
   snapTimer,
   anchorKey,
   snapped = new Map()
 function updateLabels(refine = false) {
   clearTimeout(snapTimer)
-  let text = ''
+  let text = '',
+    splitPositions
   const w = canvas.clientWidth,
     h = canvas.clientHeight
   const label = (x, y, name, color, side, dx, dy) => {
@@ -324,26 +326,27 @@ function updateLabels(refine = false) {
       })
       .join('')
   } else if (s.tags && s.explode > 0.45) {
+    // Moving a part should not replace its SVG label, hit target or highlight.
+    // Keep positions out of the markup key so a pan only moves existing text.
+    splitPositions = []
     for (const [i, a] of [
       [0, -23.4],
       [1, -7.8],
       [3, 7.8],
       [2, 23.4],
     ]) {
+      if (!s.opacity[i]) continue
       const [x, y] = cam.project(
         cam.compact
           ? [(i === 0 || i === 3 ? -8 : 8) * s.explode, (i < 2 ? 10 : -10) * s.explode - 9, 0]
           : [a * s.explode, -9, 0],
       )
-      if (s.opacity[i])
-        text +=
-          '<text x="' +
-          x +
-          '" y="' +
-          y +
-          '" text-anchor="middle" font-size="13" fill="#536d93">' +
-          (i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0]) +
-          '</text>'
+      const visible = x >= -60 && x <= w + 60 && y >= -18 && y <= h + 18
+      splitPositions.push(visible ? `translate(${x.toFixed(2)} ${y.toFixed(2)})` : 'translate(-90 -24)')
+      text +=
+        '<text text-anchor="middle" font-size="13" fill="#536d93">' +
+        (i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0]) +
+        '</text>'
     }
   } else if (s.tags) {
     const outer = s.view === 'whole'
@@ -390,7 +393,7 @@ function updateLabels(refine = false) {
         snapped.clear()
         anchorKey = layout
       }
-      if (!refine && !snapped.size && !s.rotate && !pointers.size && s.reveal < 0) {
+      if (!refine && !snapped.size && !s.rotate && !cameraMoving && !pointers.size && s.reveal < 0) {
         snapTimer = setTimeout(() => updateLabels(true), 85)
       }
       for (const [i, pos, dy] of endpoints) {
@@ -436,8 +439,10 @@ function updateLabels(refine = false) {
     oldLabels = text
     const labels = $('#labels')
     labels.innerHTML = text
+    const nodes = labels.querySelectorAll('text')
+    splitLabels = splitPositions ? nodes : null
     {
-      for (const text of labels.querySelectorAll('text')) {
+      for (const text of nodes) {
         const id = s.module
           ? featureByName(text.textContent, s.effect)
           : layers.findIndex(([name]) => name === text.textContent)
@@ -455,6 +460,12 @@ function updateLabels(refine = false) {
         g.append(...elements)
       }
     }
+  }
+  if (splitPositions?.length) {
+    splitLabels.forEach((node, i) => {
+      if (node.getAttribute('transform') !== splitPositions[i])
+        node.setAttribute('transform', splitPositions[i])
+    })
   }
 }
 function stageGutter(w, h) {
@@ -512,7 +523,8 @@ function draw() {
   }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   s.darkBacking = isIOS && s.view === 'xray' && !main.classList.contains('plain') && darkScheme.matches
-  cam = app.render(s, 0, isIOS && (cameraMoving || s.rotate))
+  const moving = motionPreviewEnabled() && (cameraMoving || s.rotate)
+  cam = app.render(s, 0, moving, moving && pointers.size === 2)
   gestureZoom = s.zoom
   inspection.afterDraw()
   player.position(cam)
@@ -595,7 +607,10 @@ function setting() {
   }
   range.oninput = () => {
     if (cut) s.cut = (range.value * limit()) / 100
-    else s.explode = range.value / 100
+    else {
+      trackMotion()
+      s.explode = range.value / 100
+    }
     update()
     render()
   }
@@ -626,6 +641,7 @@ function sync() {
   render()
 }
 function switchView(name) {
+  finishMotion()
   inspection.clear(!!s.module)
   endBrush()
   Object.assign(s, view(name), orientation(s.worn))
@@ -815,6 +831,9 @@ click('#orbit', () => {
 // Camera gestures never change the model data, canvas size or capture quality.
 let cameraMoving = false,
   settleCamera
+function motionPreviewEnabled() {
+  return isIOS && (s.view === 'anatomy' || s.view === 'explode' || s.view === 'xray')
+}
 function finishMotion() {
   if (!cameraMoving) return
   cameraMoving = false
@@ -822,7 +841,7 @@ function finishMotion() {
   render()
 }
 function trackMotion() {
-  if (!isIOS || s.view !== 'xray') return
+  if (!motionPreviewEnabled()) return
   cameraMoving = true
   clearTimeout(settleCamera)
   settleCamera = setTimeout(finishMotion, 125)

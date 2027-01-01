@@ -352,14 +352,25 @@ extension RendererTests {
 
     /// Reproduce both simultaneous input samples in each frame. Use the bundled
     /// WebKit renderer, including the real gesture math and drawing schedule.
-    func testMagnifiedXRayGestures() async throws {
-        try await studio.invoke("view", "xray")
-        try await waitFor("X-ray") { self.studio.state.view == .xray }
+    private func checkMagnifiedGestures(_ view: Projection) async throws {
+        try await studio.invoke("view", view.rawValue)
+        try await waitFor(view.title) { self.studio.state.view == view }
         let report = try await studio.webView.callAsyncJavaScript("""
             const canvas = document.querySelector('#viewport canvas')
             const width = canvas.width, height = canvas.height
             const tick = () => new Promise(done => requestAnimationFrame(done))
             const wait = ms => new Promise(done => setTimeout(done, ms))
+            // Compare the last displayed pan against a fresh full-density
+            // render of that pose. A shifted crop can still draw on every tick.
+            const thumbnail = document.createElement('canvas')
+            thumbnail.width = 72
+            thumbnail.height = 90
+            const context = thumbnail.getContext('2d')
+            const snapshot = () => {
+              context.clearRect(0, 0, 72, 90)
+              context.drawImage(canvas, 0, 0, 72, 90)
+              return context.getImageData(0, 0, 72, 90).data
+            }
             const capture = canvas.setPointerCapture
             canvas.setPointerCapture = () => {} // synthetic touches have no system capture
             const pointer = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + type, {
@@ -370,6 +381,8 @@ extension RendererTests {
             const gl = canvas.getContext('webgl2')
             const viewport = gl.viewport, bind = gl.bindFramebuffer, draw = gl.drawElements
             let size = width * height, offscreen = false, latest = 0, lightFrames = 0
+            let shown = 0, traced = 0
+            const draws = {}
             gl.viewport = function(x,y,w,h) {
               size = w*h
               return viewport.call(gl,x,y,w,h)
@@ -381,13 +394,15 @@ extension RendererTests {
             gl.drawElements = function(...args) {
               if(offscreen) {
                 latest = size
+                traced++
                 if (size < width * height) lightFrames++
-              }
+              } else shown++
               return draw.apply(gl,args)
             }
             const stats = async (name, move) => {
               const samples = []
               let last = await tick()
+              const before = [shown, traced]
               for (let i = 0; i < 42; ++i) {
                 move(i)
                 const next = await tick()
@@ -396,31 +411,50 @@ extension RendererTests {
               }
               samples.sort((a,b) => a - b)
               times[name] = [samples[18], samples[34], samples.reduce((a,b)=>a+b,0) / samples.length]
+              draws[name] = [shown - before[0], traced - before[1]]
             }
             try {
               await tick()
               await tick()
-              pointer('down', 1, 145, 225)
-              pointer('down', 2, 215, 225)
+              const label = document.querySelector('#labels [data-layer="1"] text')
+              const initialX = label?.getBoundingClientRect().left
+              // Zoom in on the dentin, away from the gap between split parts.
+              const dx = split ? 78 : 0, dy = split ? -80 : 0
+              pointer('down', 1, 145 + dx, 225 + dy)
+              pointer('down', 2, 215 + dx, 225 + dy)
               await stats('pinch', i => {
-                pointer('move', 1, 145 - (i + 1) * 2.5, 225)
-                pointer('move', 2, 215 + (i + 1) * 2.5, 225)
+                const factor = 1 - (i + 1) / 42
+                pointer('move', 1, 145 + dx * factor - (i + 1) * 2.5, 225 + dy * factor)
+                pointer('move', 2, 215 + dx * factor + (i + 1) * 2.5, 225 + dy * factor)
               })
+              const labelTracked = !!label?.isConnected && initialX !== label.getBoundingClientRect().left
+              const pinchPixels = latest
+              await wait(220)
+              await tick()
+              const held = latest === width * height
               await stats('pan4x', i => {
                 const dx = 18 * Math.sin(i * 0.2), dy = 40 * Math.sin(i * 0.17)
                 pointer('move', 1, 40 + dx, 225 + dy)
                 pointer('move', 2, 320 + dx, 225 + dy)
               })
+              const panPixels = latest
+              const during = snapshot()
               pointer('up', 1, 40, 225)
               pointer('up', 2, 320, 225)
               await wait(200)
+              await tick()
+              const lifted = latest === width * height
+              const after = snapshot()
+              const difference = during.reduce((sum, x, i) => sum + Math.abs(x - after[i]), 0) / after.length
               pointer('down', 1, 105, 225)
               await stats('turn4x', i => pointer('move', 1, 105 + i * 2.5, 225 + 20 * Math.cos(i*.2)))
+              const rotationPixels = latest
               pointer('cancel', 1, 200, 222)
               await wait(250)
               await tick()
               return {times: JSON.stringify(times), fixed: width === canvas.width && height === canvas.height,
-                      reduced: lightFrames, restored: latest === width * height,
+                      reduced: lightFrames, restored: latest === width * height, held, lifted, labelTracked,
+                      pixels: [pinchPixels, panPixels, rotationPixels], draws, difference,
                       w: canvas.width, h: canvas.height, transform: canvas.style.transform}
             } finally {
               gl.viewport = viewport
@@ -428,11 +462,35 @@ extension RendererTests {
               gl.drawElements = draw
               canvas.setPointerCapture = capture
             }
-            """, arguments: [:], in: nil, contentWorld: .page)
+            """, arguments: ["split": view == .explode], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(report as? [String: Any])
-        print("MOTIONREPORT", result["w"] ?? 0, result["h"] ?? 0, result["times"] ?? "")
+        let draws = try XCTUnwrap(result["draws"] as? [String: [Int]])
+        print("MOTIONREPORT", view.rawValue, draws, result["times"] ?? "")
         XCTAssertEqual(result["fixed"] as? Bool, true)
-        XCTAssertGreaterThan(try XCTUnwrap(result["reduced"] as? Int), 90)
+        XCTAssertEqual(result["held"] as? Bool, true)
+        XCTAssertEqual(result["lifted"] as? Bool, true)
+        XCTAssertLessThan(try XCTUnwrap(result["difference"] as? Double), 5)
+        if view == .explode { XCTAssertEqual(result["labelTracked"] as? Bool, true) }
+        let screen = try XCTUnwrap(result["w"] as? Int) * XCTUnwrap(result["h"] as? Int)
+        let pixels = try XCTUnwrap(result["pixels"] as? [Int])
+        XCTAssertEqual(pixels.count, 3)
+        for value in pixels {
+            XCTAssertGreaterThan(value, 0)
+            XCTAssertLessThan(value, screen, view.rawValue)
+        }
+        // Reuse must skip the expensive volume pass, never the visible frame.
+        for name in ["pinch", "pan4x", "turn4x"] {
+            let counts = try XCTUnwrap(draws[name])
+            XCTAssertEqual(counts.count, 2)
+            XCTAssertGreaterThan(counts[0], 37, name)
+            if name == "turn4x" {
+                XCTAssertGreaterThan(counts[1], 37)
+            } else {
+                XCTAssertGreaterThan(counts[1], 0)
+                XCTAssertLessThan(counts[1], counts[0] / 2, name)
+            }
+        }
+        XCTAssertGreaterThan(try XCTUnwrap(result["reduced"] as? Int), 37)
         XCTAssertEqual(result["restored"] as? Bool, true)
         XCTAssertEqual(result["transform"] as? String, "")
         let exported = try await studio.invoke("export")
@@ -440,8 +498,12 @@ extension RendererTests {
         let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(session.utf8)) as? [String: Any])
         let controls = try XCTUnwrap(raw["controls"] as? [String: Any])
         XCTAssertEqual(try XCTUnwrap(controls["zoom"] as? Double), 4, accuracy: 0.02)
-        XCTAssertEqual(controls["view"] as? String, "xray")
+        XCTAssertEqual(controls["view"] as? String, view.rawValue)
         XCTAssertNotEqual(controls["pan"] as? [Double], [0, 0])
         try await screenshot()
     }
+
+    func testMagnifiedXRayGestures() async throws { try await checkMagnifiedGestures(.xray) }
+    func testMagnifiedAnatomyGestures() async throws { try await checkMagnifiedGestures(.anatomy) }
+    func testMagnifiedExplodedGestures() async throws { try await checkMagnifiedGestures(.explode) }
 }
