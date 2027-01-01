@@ -3,10 +3,11 @@ precision highp sampler2D;
 in vec2 uv;
 out vec4 frag;
 uniform sampler2D paint, surface, depthMap, windowPaint;
-uniform bool windowOpen;
+uniform bool windowOpen, moving;
 uniform int selected;
 uniform float ratio, darkBacking;
 uniform vec2 invSize;
+uniform vec3 motionCrop;
 
 float matches(ivec2 pixel) {
   ivec2 edge = textureSize(surface, 0) - ivec2(1);
@@ -128,8 +129,11 @@ vec4 edgeAA(sampler2D tex, ivec2 pixel, ivec2 edge, bool checkGeo) {
 
 void main(){
   ivec2 edge = textureSize(paint, 0) - ivec2(1);
-  ivec2 pixel = clamp(ivec2(gl_FragCoord.xy), ivec2(0), edge);
-  vec4 color = edgeAA(paint, pixel, edge, true);
+  // A touch preview is linearly reconstructed at native canvas resolution.
+  // Depth and selection remain nearest-neighbour samples of the same ray.
+  vec2 sampleUV = motionCrop.xy + uv * motionCrop.z;
+  ivec2 pixel = moving ? min(ivec2(sampleUV * vec2(edge + 1)), edge) : ivec2(gl_FragCoord.xy);
+  vec4 color = moving ? texture(paint, sampleUV) : edgeAA(paint, pixel, edge, true);
   if (darkBacking > 0.5 && color.a > 0.0 && color.a < 0.999) {
     float a = color.a;
     color.rgb += vec3(0.835, 0.925, 1.0) * a * (1.0 - a);

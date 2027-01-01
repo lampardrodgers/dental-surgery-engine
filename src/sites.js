@@ -1,4 +1,5 @@
-import { info } from './dentition.js'
+import { info, sectionDepth } from './dentition.js'
+import { toothSurface } from './surface.js'
 import { clamp } from './state.js'
 
 export const along = (a, b, t) => a.map((v, i) => v + t * b[i])
@@ -24,6 +25,7 @@ export function canalNames(code) {
 export function measureSites(data, code) {
   const d = info(code)
   const pitch = data.length === 384 * 300 * 260 * 4 ? 0.05 : 0.1
+  const surface = toothSurface(data, d, pitch)
   const paths = d.paths.map((path) => path.map(([x, y, z]) => [d.sign * x, y, z]))
   const front = d.index < 4
   function sample([x, y, z]) {
@@ -76,7 +78,8 @@ export function measureSites(data, code) {
     nz = Math.round(13 / pitch)
   let roof = 0,
     top = 0,
-    highest = main.point
+    highest = main.point,
+    summit = main.point
   for (let k = 0; k < Math.ceil((10.9 - Math.max(6.9, d.roof - 1)) / pitch); k++) {
     const y = 10.9 - (k + 0.5) * pitch
     if (y + 1 < roof) break
@@ -90,22 +93,14 @@ export function measureSites(data, code) {
           roof = height
           highest = [x, y, z]
         }
-        top = Math.max(top, y)
+        if (y > top) {
+          top = y
+          summit = [x, y, z]
+        }
       }
     }
   }
-  // Sample the outermost boundary instead of assuming a circular neck.
-  // The center may be hollow or may pass through an already open cavity.
-  function surfaceAt(angle, y) {
-    const normal = [Math.sin(angle), 0, Math.cos(angle)]
-    let r = 8.8
-    while (r > 0 && sample([normal[0] * r, y, normal[2] * r]) < 0) r -= pitch * 0.6
-    return { point: [normal[0] * r, y, normal[2] * r], normal }
-  }
-  function frontAt(x, y) {
-    for (let z = 6.5; z > 0; z -= pitch) if (sample([x, y, z]) >= 0) return z
-    return 0
-  }
+  summit[1] = surface.topAt(summit[0], summit[2]) ?? top
   const apex = near.at(-1)
   return {
     main,
@@ -119,8 +114,8 @@ export function measureSites(data, code) {
     roof,
     top,
     highest,
-    surfaceAt,
-    frontAt,
+    summit,
+    ...surface,
   }
 }
 
@@ -154,11 +149,15 @@ export function rootAngle(paths) {
 export const isSweep = (tool) => ['prepare', 'scaler', 'buff', 'probe', 'margin'].includes(tool)
 export const sweepAngle = (t) => -1.35 + 2 * Math.PI * t
 export function edgeSite(sites, tool, t) {
-  const angle = sweepAngle(t)
+  // In effects.swept the active band spans 0.052 of a pass.
+  const progress =
+    tool === 'prepare' || tool === 'scaler' || tool === 'buff'
+      ? clamp((t - 0.026) / 0.948, 0, 1)
+      : t
+  const angle = sweepAngle(progress)
   if (tool === 'prepare') {
-    const height = 4.8 + 0.98 * Math.sin(8 * angle)
-    const { point, normal } = sites.surfaceAt(angle, height)
-    return { point: along(point, normal, -0.24), normal }
+    const height = 4.8 + 0.88 * Math.sin(6 * angle)
+    return sites.surfaceAt(angle, height, 0.34)
   }
   if (tool === 'margin') return sites.surfaceAt(angle, 2.22 + 0.054 * Math.sin(8 * angle))
   let y = 2.88,
@@ -176,8 +175,124 @@ export function edgeSite(sites, tool, t) {
           ? -0.4 + 0.21 * Math.cos(6 * angle)
           : 0)
   }
-  return {
-    point: along(edge.point, edge.normal, tool === 'scaler' ? 0.16 : 0.025),
-    normal: edge.normal,
+  return sites.surfaceAt(angle, y, tool === 'scaler' ? -0.16 : -0.025)
+}
+
+// Keep the crack and the restorative core on the same plane as fissure()
+// in effects.glsl. The old fixed-point projection missed the ridges of
+// some crowns and returned the centre of the tooth on the next frame.
+const fissureX = (rx, y, z) =>
+  rx * 0.528 - 0.58 * (y - 7.5) - 0.19 * z - 0.068 * Math.sin(7 * y + 3 * z)
+
+const fractureTracks = new WeakMap()
+function traceFissure(sites) {
+  const [rx, rz] = sites.profile.radii
+  const at = (y, z) => [fissureX(rx, y, z), y, z]
+  const distance = (y, z) => sites.distance(...at(y, z))
+  const roof = (z) => sites.crossing((y) => distance(y, z), 10.9, 2.5) ?? sites.top
+  const points = []
+  let y = roof(0),
+    z = 0,
+    peak = 0
+  // Follow the actual zero contour in the plane of the fissure. A ray
+  // cast per frame can jump from a groove onto the next cusp. Take a
+  // short tangent step, then project back to the surface along its normal.
+  for (let i = 0; i < 180; i++) {
+    if (i && y > points[peak][1]) peak = i
+    points.push(at(y, z))
+    if (y < Math.max(sites.top - 3, 5.12)) break
+    for (let j = 0; j < 4; j++) {
+      const a = distance(y + 0.016, z) - distance(y - 0.016, z)
+      const b = distance(y, z + 0.016) - distance(y, z - 0.016)
+      const g = Math.hypot(a, b) || 0.001
+      if (!j) {
+        y -= (0.055 * b) / g
+        z += (0.055 * a) / g
+      } else {
+        const k = (distance(y, z) * 0.032) / (g * g)
+        y -= a * k
+        z -= b * k
+      }
+    }
   }
+  const face = 0.32 * rz
+  return { track: points.slice(peak), section: at(roof(face) - 1.12, face) }
+}
+
+export function fracturePoint(sites, t) {
+  if (!fractureTracks.has(sites)) fractureTracks.set(sites, traceFissure(sites))
+  const { track, section } = fractureTracks.get(sites)
+  const start = canalPoint(track, t)
+  if (t <= 1) return start
+  const u = clamp(t - 1, 0, 1)
+  const [, y, z] = mix(start, section, u * u * (3 - 2 * u))
+  return [fissureX(sites.profile.radii[0], y, z), y, z]
+}
+
+// Intersect the same broken cusp as fissure() in the renderer. A fixed
+// azimuth can miss the last cusp entirely and snap the needle to x = z = 0.
+// Follow an interior strip of the actual repair, from its floor to its tip.
+const coreTracks = new WeakMap()
+function buildCore(sites) {
+  const [rx, rz] = sites.profile.radii
+  const points = []
+  for (let y = 2.12; y < sites.top + 0.08; y += 0.1) {
+    let best = -Infinity,
+      point
+    for (let i = 0; i <= 18; i++) {
+      const z = rz * i * 0.046
+      const x = sites.sideAt(y, z)
+      if (x === null) continue
+      const crack = fissureX(rx, y, z)
+      const width = x - crack
+      if (width < 0.035) continue
+      const score = width - 0.55 * (z - 0.44 * rz) ** 2
+      if (score > best) {
+        point = [x - 0.46 * width, y, z]
+        best = score
+      }
+    }
+    if (point) points.push(point)
+  }
+  if (!points.length) return [sites.highest]
+  const track = points
+    .map((p, i) => {
+      const near = points.slice(Math.max(0, i - 3), i + 4)
+      const avg = (k) => near.reduce((sum, q) => sum + q[k], 0) / near.length
+      const y = p[1],
+        z = avg(2)
+      const edge = sites.sideAt(y, z)
+      const crack = fissureX(rx, y, z)
+      if (edge === null || edge - crack < 0.12) return null
+      const point = [clamp(avg(0), crack + 0.054, edge - 0.054), y, z]
+      return sites.distance(...point) < -0.01 ? point : null
+    })
+    .filter(Boolean)
+  return track.length > 1 ? track : points
+}
+export function corePoint(sites, t) {
+  if (!coreTracks.has(sites)) coreTracks.set(sites, buildCore(sites))
+  return canalPoint(coreTracks.get(sites), t)
+}
+
+// The visible subgingival band is on the cut surface, not the intact
+// circumference. Solve for its actual edge on both sides of the tooth.
+export function gumEdge(sites, side, depth) {
+  let y = 2.57 - depth,
+    x,
+    z
+  for (let i = 0; i < 5; i++) {
+    let lo = 0,
+      hi = 7.5
+    for (let j = 0; j < 14; j++) {
+      const mid = (lo + hi) / 2
+      const a = mid * side
+      if (sites.distance(a, y, sectionDepth(sites.profile, a, y)) > 0.14) hi = mid
+      else lo = mid
+    }
+    x = (lo + hi) * 0.5 * side
+    z = sectionDepth(sites.profile, x, y)
+    if (i < 4) y = 2.57 + 0.22 * Math.cos(1.34 * x + 0.15 * z) + 0.06 * z - depth
+  }
+  return [x, y, z]
 }

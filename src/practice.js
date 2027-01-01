@@ -30,6 +30,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     centers = [],
     points = [],
     marks = [],
+    order,
     key = '',
     guided = true
   const plan = () => plansFor(attempt.edition)[attempt.index]
@@ -98,6 +99,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     attempt = null
     undo = []
     marks = []
+    order = null
     centers = []
     main.classList.remove('working')
     s.action = null
@@ -272,12 +274,13 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     guide.replaceChildren()
     spots.replaceChildren()
     marks = []
+    order = null
     centers = []
     points = []
     spots.hidden = !task || observe
     guide.toggleAttribute('hidden', !task || observe)
     if (task && !observe) {
-      const anchors = anchorsFor(task, sites())
+      const anchors = anchorsFor(task, sites(), index)
       const names =
         task.kind === 'canals'
           ? canalNames(s.tooth)
@@ -438,7 +441,9 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       h = spots.clientHeight
     const actual = marks.map((m) => cam.project(m.point))
     points = actual
-    const order = actual.map((_, i) => i).sort((a, b) => actual[a][0] - actual[b][0])
+    // Keep each button on its initial side while rotating. Its endpoint
+    // follows the projected anatomy even when two roots cross in projection.
+    order ??= actual.map((_, i) => i).sort((a, b) => actual[a][0] - actual[b][0])
     const bounds = spots.getBoundingClientRect()
     const leftLimit =
       innerWidth > 940 ? Math.max(36, coach.getBoundingClientRect().right - bounds.left + 50) : 34

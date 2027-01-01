@@ -12,7 +12,9 @@
 
 解压 **Dental-Studio.zip**，双击 **Dental-Studio.html**。保留旁边的 models 文件夹以便导出 GLB。工作台使用 WebGL 2 和浏览器原生解压功能，推荐在近期版本的 Edge 中使用。打开后无需联网。
 
-配套录像带有章节和可选的中文字幕。可按病例下载单独的演示与练习录像。
+[下载新旧画面对照](https://github.com/lampardrodgers/dental-surgery-engine/releases/download/V0.18.1/Dental-Studio-Review.html) 后可离线切换龋损阶段，比较牙弓、牙冠、髓室和神经分支。
+
+配套录像由 V0.18.1 的离线工作台录制，包含 19 个章节和 88 条可选中文字幕。也可按病例下载单独的演示与练习录像。
 
 [龋齿修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Caries.mp4) · [根管治疗](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Root-Canal.mp4) · [牙冠修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Crown.mp4) · [牙周洁治](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Scaling.mp4)
 
@@ -70,7 +72,7 @@
 
 ### 观察连续病变
 
-选一颗恒牙进入「病变演示」，模型从初始状态连续变化。以 37 号牙的窝沟龋为例，可拖动时间轴，观察白斑如何变成缺损、进入黄色牙本质并靠近红色牙髓。转到「外观」看入口，再回到「解剖」看深度。前牙的首个示例为舌面龋。
+选一颗恒牙进入「病变演示」，模型从初始状态连续变化。以 37 号牙的窝沟龋为例，可拖动时间轴，观察白斑如何变成缺损、进入黄色牙本质并靠近红色牙髓。白斑周围的受损范围会保留，中央逐渐出现开口。转到「外观」看入口，再回到「解剖」看深度。前牙的首个示例为舌面龋。
 
 - 拖动时间轴可停在任意中间位置，点下方的名称可直接跳到一个节点。左右方向键微调聚焦的进度条，按住 Shift 加大步长。空格控制播放与暂停。系统开启减少动态效果时，病变等待手动播放。
 - 选择 0.5、1、1.5 或 2 倍速。时间只表示演示进度。点击「对比健康牙」保留视角，再点一次返回当前画面。
@@ -88,7 +90,7 @@
 
 桌面在「手术演示」标题旁选择简化版或完整版。手机点时间轴旁的版本名称，练习时点右上方的版本菜单。默认使用完整版，浏览器允许本地存储时会记住选择。
 
-进入「手术演示」选择示例，点击「播放」。点「目录」可按章节跳到步骤开头，横滑数字栏可以选择已完成该步骤的画面。手机竖屏先展开「步骤」。青绿色引线跟随当前操作点。实时说明列出动作、器械、材料或处理对象。逐管操作时，卡片会标出当前根管的名称和序号，虚线指示路径。器械靠近牙体、接触、移动和收回时，可以暂停、倒放到上一步或拖动进度条。手动旋转、平移或缩放会关闭自动取景，点「跟随」重新开启。剖切和拆解时隐藏器械，方便单独检查组织。
+进入「手术演示」选择示例，点击「播放」。点「目录」可按章节跳到步骤开头，横滑数字栏可以选择已完成该步骤的画面。手机竖屏先展开「步骤」。青绿色引线跟随当前操作点，冲洗时定位圈跟随液体前缘。器械换管时，原有根管的虚线渐隐，下一条通路随器械进入逐渐显现。实时说明列出动作、器械、材料或处理对象。逐管操作时，卡片会标出当前根管的名称和序号，虚线指示路径。器械靠近牙体、接触、移动和收回时，可以暂停、倒放到上一步或拖动进度条。手动旋转、平移或缩放会关闭自动取景，点「跟随」重新开启。剖切和拆解时隐藏器械，方便单独检查组织。
 
 演示中切换会暂停在相应操作。例如，根管冲洗从完整版第 10 步切到简化版第 4 步，正在冲洗的根管和进度会保留。没有直接对应的步骤会回到上一个共同结果，直接切回可恢复原位置。练习中切换时，两版在本次使用期间各自保留进度和撤销记录。存档只记录当前版本的进度。
 
@@ -153,22 +155,30 @@ npm run dev
 - 构建离线版后，`npm run test:offline`、`npm run test:inspect`、`npm run test:practice`、`npm run test:editions`、`npm run test:playback` 和 `npm run test:materials` 使用本机 Edge 断网检查三维场景、牙位选择、缩放平移清晰度、七层联动、病变中间帧、材料拾取、器械提示、进度恢复、播放转练习和不同根管数量的操作。
 - `npm run test:mobile` 在 Edge 触屏模拟环境验证双指缩放和平移、单指旋转、抽屉、选牙、长按、材料提示和横竖屏切换。设置 `TEST_URL` 可以对已部署的静态网页执行同样的测试。
 - `npm run test:layout` 在五种桌面尺寸下测量说明卡与牙体边缘的实际距离，对比各模式的底部菜单位置，检查上方状态、平移避让、治疗前后对照和练习按钮。
-- `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--phone` 可用手机视窗和触摸输入重复此项检查。
-- `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。输出包含设备信息、分段结果、全程分位数和暂停后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
+- `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--simple` 检查简化版，附加 `--phone` 使用手机视窗和触摸输入。两项可同时使用。`npm run test:caries` 比较早期受损范围在后续各阶段的保留情况和倒拖结果。
+- `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。`npm run bench -- --courses` 可连续播放四套完整流程，分别统计时间轴刷新、器械活动期间最长绘制间隔和静止后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
 - `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出四套示例及练习片段。
 
-### 根管治疗的性能测量
+### 修复与根管治疗的性能测量
 
-在同一台 Apple M5 Max 的 Edge 中使用 37 号牙，窗口为 1920 × 1080，设备像素比为 2，牙齿画布为 3163 × 1739 像素。下表取各步骤第一条根管操作中的固定视角片段。每帧重绘面积指体渲染着色器的屏幕区域，另有器械和界面合成开销。
+使用同一台 Apple M5 Max 上的 Edge，窗口 1920 × 1080，设备像素比 2，牙齿画布 3456 × 1900。默认 37 号牙，完整版，按相同时间段取样。第一行是龋齿修复，后续各行来自根管治疗及其冠部修复。逐管处理取第一条根管。
 
-| 步骤 | V0.9.0 每帧重绘 | V0.10.0 每帧重绘 | V0.9.0 GPU 时间中位数 | V0.10.0 GPU 时间中位数 |
+| 操作 | V0.18.0 每帧体绘制 | V0.18.1 每帧体绘制 | V0.18.0 GPU 时间中位数 | V0.18.1 GPU 时间中位数 |
 | --- | ---: | ---: | ---: | ---: |
-| 清理成形 | 537 万像素 | 132 万像素 | 75.68 ms | 11.74 ms |
-| 冲洗 | 537 万像素 | 48 万像素 | 68.40 ms | 6.99 ms |
-| 吸干 | 537 万像素 | 48 万像素 | 71.23 ms | 10.85 ms |
-| 充填 | 538 万像素 | 48 万像素 | 73.56 ms | 9.44 ms |
+| 窝洞冲洗 | 99 万像素 | 37 万像素 | 6.59 ms | 3.55 ms |
+| 髓室清理 | 191 万像素 | 68 万像素 | 6.47 ms | 5.28 ms |
+| 根管成形 | 137 万像素 | 49 万像素 | 6.52 ms | 4.05 ms |
+| 根管冲洗 | 51 万像素 | 19 万像素 | 4.05 ms | 3.08 ms |
+| 根管吸干 | 51 万像素 | 19 万像素 | 5.02 ms | 2.05 ms |
+| 根管充填 | 51 万像素 | 19 万像素 | 4.55 ms | 3.06 ms |
+| 冠方封闭 | 228 万像素 | 81 万像素 | 6.09 ms | 4.09 ms |
+| 牙体预备 | 220 万像素 | 78 万像素 | 3.87 ms | 3.42 ms |
+| 临时冠 | 133 万像素 | 47 万像素 | 5.11 ms | 3.21 ms |
+| 粘固 | 147 万像素 | 52 万像素 | 5.24 ms | 3.18 ms |
 
-重绘面积取自 `npm run bench`。GPU 时间另用 `npm run bench -- --gpu` 每三帧进行一次异步采样，浏览器需支持 `EXT_disjoint_timer_query_webgl2`。表中为本机单次对照结果，计时本身和后台程序也会影响读数。这些数值只描述所选片段，无法换算成整机 GPU 占用率。可设置 `TEST_URL` 指向另一个版本的离线 HTML 文件进行对照。
+用新版 `npm run bench -- --gpu` 分别测量两个版本，可通过 `TEST_URL` 指定旧版地址。体绘制量只计同时输出颜色与拾取信息的绘制区域。GPU 时间用 `EXT_disjoint_timer_query_webgl2` 每三帧异步取样一次，包含器械与合成开销。观察步骤的画面可能持续复用，检查卡顿时可对照 `maxActiveGapMs` 和时间轴刷新间隔。
+
+本表是本机单轮对照。不同片段的长帧变化有差异，例如根管吸干的 GPU 时间第 95 百分位从 6.34 ms 变为 6.75 ms。计时、后台程序、显示器与设备均会影响读数，桌面结果无法直接推算手机帧率、GPU 占用率或功耗。
 
 ### 场景
 
@@ -176,7 +186,7 @@ npm run dev
 
 [src/inspector.js](src/inspector.js) 联动模型、组织行、说明和标注。体渲染一次同时输出颜色、深度、表面坐标及可见组织编号。鼠标从同一缓冲读取命中，不依赖近似包围盒。[src/inspect.glsl](src/inspect.glsl) 以屏幕像素为单位勾勒轮廓，悬停无需重复体渲染。
 
-[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。拖动和缩放不会改变画布像素密度。
+[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。播放、拖动进度和连续练习时，[src/pacing.js](src/pacing.js) 限制体绘制的像素数，画布尺寸、文字和点击坐标保持不变。静止后恢复原清晰度。
 
 ### 新增演示
 
@@ -186,6 +196,7 @@ npm run dev
 - [src/effects.glsl](src/effects.glsl) 中的 operate 修改组织边界，illustrate 调整显示颜色。所有效果在牙体局部坐标中计算。新增参数需在 [src/engine.js](src/engine.js) 中绑定。
 - [src/sites.js](src/sites.js) 从牙体数据采样入口、釉质及髓腔边界。[src/annotations.js](src/annotations.js) 根据当前病变和修复材料更新标注。[src/anchors.js](src/anchors.js) 确定病变前沿、器械接触点或材料位置，[src/callouts.js](src/callouts.js) 将它投影到当前视图并显示这一步的说明。
 - [src/treatment.js](src/treatment.js) 定义演示和手动练习共用的步骤与进度。[src/practice.js](src/practice.js) 处理投影、拖动、长按和撤销。每个牙位的根管数由 [src/dentition.js](src/dentition.js) 提供。
+- [src/surface.js](src/surface.js) 按与着色器相同的体素坐标插值。[src/procedure-motion.js](src/procedure-motion.js) 计算牙面和龈缘的操作点，[src/canal-motion.js](src/canal-motion.js) 处理弯曲器械、冲洗前缘与跨根管交接。
 - [src/instruments.js](src/instruments.js) 在牙体相机中绘制三维器械。[src/crown.js](src/crown.js) 从对应牙冠外表面构造带内壁的修复冠。
 - [src/edit.js](src/edit.js) 保存可逆的三维去除区域。[src/session.js](src/session.js) 验证存档格式及坐标范围，恢复时使用原始模型和操作记录重放。存档用带小数的节点位置记录连续进度，载入时按流程版本检查步骤编号和操作点。
 - [tools/pearl.py](tools/pearl.py) 定义原创牙体形状，[tools/bundles.py](tools/bundles.py) 定义血管神经路径。原始网格和距离场共用坐标系。

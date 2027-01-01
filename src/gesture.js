@@ -59,3 +59,62 @@ export function canvasGesture() {
     },
   }
 }
+
+// The system may deliver the two fingers' moves as separate events. Combine
+// both sides before clamping: at maximum zoom a pure pan would otherwise
+// alternately overshoot the limit and slightly zoom out on every frame.
+export function pinchFrame() {
+  let batch = null
+  return {
+    add({ dx, dy, pinch }) {
+      batch ??= { x: pinch.x, y: pinch.y, scale: 1, dx: 0, dy: 0 }
+      batch.scale *= pinch.scale
+      batch.dx += dx * 0.5
+      batch.dy += dy * 0.5
+    },
+    apply(state, unit, bounds) {
+      if (!batch) return
+      const { x, y, scale, dx, dy } = batch
+      batch = null
+      const [left, right, top, bottom] = state.framePadding || [0, 0, 0, 0]
+      const rect = bounds()
+      const anchorX = x - rect.left - (rect.width + left - right) * 0.5
+      const anchorY = y - rect.top - (rect.height + top - bottom) * 0.5
+      const zoom = Math.min(5, Math.max(0.56, state.zoom * scale))
+      const k = state.zoom / zoom
+      state.pan[0] += (dx * k + anchorX * (k - 1)) / unit
+      state.pan[1] += (dy * k + anchorY * (k - 1)) / unit
+      state.zoom = zoom
+    },
+  }
+}
+
+// A two-finger pan/zoom preserves the direction of every orthographic ray.
+// Draw a small margin around the current viewport so nearby finger samples
+// can use those same rays (including their depth and tissue identity). Always
+// crop from the original render, never from the previous displayed frame.
+export function panWindow(previous, pose, w, h) {
+  if (previous && previous.w === w && previous.h === h) {
+    const { source } = previous
+    const scale = source.unit / pose.unit
+    if (
+      scale >= 0.76 &&
+      scale <= 1 &&
+      source.compact === pose.compact &&
+      source.right.equals(pose.right) &&
+      source.up.equals(pose.up)
+    ) {
+      const delta = pose.center.clone().sub(source.center)
+      const x = (1 - scale) / 2 + (delta.dot(source.right) * source.unit) / w
+      const y = (1 - scale) / 2 + (delta.dot(source.up) * source.unit) / h
+      if (x >= 0 && y >= 0 && x + scale <= 1 && y + scale <= 1)
+        return { source, w, h, crop: [x, y, scale] }
+    }
+  }
+  // Add 8% on each edge, retaining the same GPU allocation. Rebase once
+  // the visible area would leave that margin or lose too much detail.
+  const scale = 1 / 1.16
+  const edge = (1 - scale) / 2
+  const source = { ...pose, unit: pose.unit * scale }
+  return { source, w, h, crop: [edge, edge, scale] }
+}

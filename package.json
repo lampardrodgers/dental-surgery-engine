@@ -1,6 +1,6 @@
 {
   "name": "dental-surgery-engine",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "description": "Interactive permanent dentition, anatomy and treatment demonstrator built with Three.js",
   "scripts": {
     "test": "node --test tests/*.test.js",

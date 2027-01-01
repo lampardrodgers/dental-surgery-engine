@@ -1,4 +1,4 @@
-import { canvasGesture } from './gesture.js'
+import { canvasGesture, pinchFrame } from './gesture.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
@@ -230,17 +230,54 @@ function updateLabels(refine = false) {
   if (s.tags && s.module && s.view !== 'explode') {
     const items = annotations(s, app.sites)
     const note = player.noteFrame
+    // While a tool or camera moves keep the key together. Projected
+    // labels are useful once still, when we can confirm that their tip
+    // belongs to the visible material (a nerve can hide the pulp).
     const compact =
-      note?.strip || w < 720 || h < 390 || practice.active || s.action?.automatic || s.zoom > 1.3
-    const anchored = !compact && items.every((item) => item.point)
-    if (anchored) {
+      note?.strip ||
+      w < 720 ||
+      h < 390 ||
+      s.zoom > 1.3 ||
+      practice.active ||
+      player.inMotion ||
+      s.action?.automatic ||
+      cameraMoving ||
+      s.rotate
+    let points
+    if (!compact && items.every((item) => item.point)) {
+      const layout = JSON.stringify([
+        s.module,
+        s.tooth,
+        s.view,
+        s.effect,
+        s.yaw,
+        s.pitch,
+        s.pan,
+        s.zoom,
+        s.opacity,
+        s.normal,
+        s.cut,
+        s.framePadding,
+        w,
+        h,
+      ])
+      if (anchorKey !== layout) {
+        snapped.clear()
+        anchorKey = layout
+      }
+      points = items.map((item) => {
+        const id = featureByName(item.name, s.effect)
+        if (!snapped.has(id))
+          snapped.set(id, app.locate(id, ...cam.project(item.point), cam.unit * 1.4))
+        return { ...item, xy: snapped.get(id) }
+      })
+    }
+    if (points?.every((item) => item.xy)) {
       const side = note?.flipped ? -1 : 1
       const end = note
         ? note.x + (note.flipped ? note.cw - 30 : 30)
         : Math.min(w - 174, w * 0.5 + cam.unit * (app.sites.profile.radii[0] + 0.82) + 42)
-      const points = items
-        .map((item) => ({ ...item, xy: cam.project(item.point) }))
-        .sort((a, b) => a.xy[1] - b.xy[1])
+      points.sort((a, b) => a.xy[1] - b.xy[1])
       let last = note ? note.tagRow - 35 : 28
       for (const [
         i,
@@ -379,7 +416,14 @@ function updateLabels(refine = false) {
         snapped.clear()
         anchorKey = layout
       }
-      if (!refine && !snapped.size && !s.rotate && !pointers.size && s.reveal < 0) {
+      if (
+        !refine &&
+        !snapped.size &&
+        !s.rotate &&
+        !cameraMoving &&
+        !pointers.size &&
+        s.reveal < 0
+      ) {
         snapTimer = setTimeout(() => updateLabels(true), 85)
       }
       for (const [i, pos, dy] of endpoints) {
@@ -450,10 +494,15 @@ let cachedLeftLimit = null
 function draw() {
   frame = 0
   if (!app) return
+  flushPinch()
   const exercise = practice.prepare()
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
-  cam = app.render(s)
+  const moving =
+    player.inMotion ||
+    !!(s.action?.down && !s.action.automatic) ||
+    (motionPreviewEnabled() && (cameraMoving || s.rotate))
+  cam = app.render(s, 0, moving, moving && pointers.size === 2)
   gestureZoom = s.zoom
   inspection.afterDraw()
   player.position(cam)
@@ -746,7 +795,27 @@ click('#orbit', () => {
     requestAnimationFrame(spin)
   }
 })
+// A brief pause with fingers still down should also restore the sharp image.
+// Camera gestures never change the model data, canvas size or capture quality.
+let cameraMoving = false,
+  settleCamera
+function motionPreviewEnabled() {
+  return !!s.module || s.view === 'anatomy' || s.view === 'explode' || s.view === 'xray'
+}
+function finishMotion() {
+  if (!cameraMoving) return
+  cameraMoving = false
+  clearTimeout(settleCamera)
+  render()
+}
+function trackMotion() {
+  if (!motionPreviewEnabled()) return
+  cameraMoving = true
+  clearTimeout(settleCamera)
+  settleCamera = setTimeout(finishMotion, 125)
+}
 function zoom(k) {
+  trackMotion()
   player.manualCamera()
   if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
@@ -760,7 +829,13 @@ canvas.onwheel = (e) => {
 }
 canvas.oncontextmenu = (e) => e.preventDefault()
 const pointers = canvasGesture()
+const pinch = pinchFrame()
+const canvasBounds = () => canvas.getBoundingClientRect()
+function flushPinch() {
+  if (cam) pinch.apply(s, (cam.unit * s.zoom) / (gestureZoom || s.zoom), canvasBounds)
+}
 canvas.onpointerdown = (e) => {
+  if (s.rotate) render()
   s.rotate = false
   on('#orbit', false)
   canvas.setPointerCapture(e.pointerId)
@@ -795,21 +870,10 @@ canvas.onpointermove = (e) => {
     return
   }
   player.manualCamera()
-  const { dx, dy, pinch } = motion
-  if (pinch) {
-    // Preserve the point between both fingers when zooming off centre.
-    const rect = canvas.getBoundingClientRect()
-    const oldX = pinch.x - rect.left,
-      oldY = pinch.y - rect.top
-    const [left, right, top, bottom] = s.framePadding || [0, 0, 0, 0]
-    const lastZoom = s.zoom
-    zoom(pinch.scale)
-    const scale = s.zoom / lastZoom
-    const unit = (cam.unit * lastZoom) / (gestureZoom || lastZoom)
-    s.pan[0] -= ((oldX - (rect.width + left - right) * 0.5) * (1 - 1 / scale)) / unit
-    s.pan[1] -= ((oldY - (rect.height + top - bottom) * 0.5) * (1 - 1 / scale)) / unit
-    s.pan[0] += dx / (2 * unit * scale)
-    s.pan[1] += dy / (2 * unit * scale)
+  trackMotion()
+  const { dx, dy } = motion
+  if (motion.pinch) {
+    pinch.add(motion)
   } else if (e.buttons !== 1 || e.shiftKey) {
     s.pan[0] += dx / cam.unit
     s.pan[1] += dy / cam.unit
@@ -820,7 +884,9 @@ canvas.onpointermove = (e) => {
   render()
 }
 canvas.onpointerup = canvas.onpointercancel = (e) => {
+  flushPinch()
   const tapped = pointers.end(e)
+  finishMotion()
   if (stroke?.id === e.pointerId) {
     if (tapped && stroke.origin) applyBur(stroke.origin)
     endBrush()

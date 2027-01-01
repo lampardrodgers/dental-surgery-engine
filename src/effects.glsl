@@ -244,8 +244,11 @@ vec4 shapeTreatment(vec3 p,vec4 d,vec4 s,bool marching){
   return d;
 }
 vec3 restoreColor(vec3 c,vec3 p,int id,float light,vec4 s,bool section){
-  if(id<3&&details.z>0.&&fissure(p)>.0&&p.y>2.1)pick=PICK_CORE;
-  if(id<3&&details.z>0.&&fissure(p)>-.026&&p.y>2.1)
+  // An opaque seated crown covers the external core. A cutaway can still
+  // show the material inside it, without a blue patch on the porcelain.
+  bool core=id<3&&details.z>0.&&p.y>2.1&&(section||finishing.w<.77||s.x<-.57);
+  if(core&&fissure(p)>.0)pick=PICK_CORE;
+  if(core&&fissure(p)>-.026)
     c=mix(c,vec3(.718,.917,.998)*(.81+.19*light),smoothstep(-.026,.036,fissure(p)));
   if(extras.x>0.&&id<3&&p.y>2.1&&finishing.w<1.){
     float amount=reduction(p);
@@ -453,8 +456,10 @@ bool earlyShade(vec3 p,int id,float key,vec4 s,bool section,out vec3 outColor){
     if(pathology.w>0.){
       if(section && sequence.w>0.){
         float h=gumLevel(p)-p.y;
-        float sweep=(p.x<0.?.5:0.)+.42*clamp(h/1.23,0.,1.);
-        float width=(.35+.065*sin(12.*p.y+5.*p.x))*(1.-smoothstep(sweep,sweep+.08,1.-sequence.w));
+        // Leave the band in place while the instrument is clear of
+        // the crown and moving to the other side (see debridement).
+        float sweep=(p.x<0.?.64:0.)+.30*clamp(h/1.23,0.,1.);
+        float width=(.35+.065*sin(12.*p.y+5.*p.x))*(1.-smoothstep(sweep,sweep+.06,1.-sequence.w));
         if(h>.03&&h<1.23&&s.x<width){
           pick=PICK_SUBGINGIVAL;
           outColor=vec3(.445,.208,.088)+.11*noise(18.*p);
