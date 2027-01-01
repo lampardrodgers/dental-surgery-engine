@@ -1,4 +1,4 @@
-import { canvasGesture } from './gesture.js'
+import { canvasGesture, pinchFrame } from './gesture.js'
 import { canalRow, connectStudio, stageLegend, statusLeader } from '../iOS/Renderer/bridge.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
@@ -499,6 +499,7 @@ function resizeStage() {
 function draw() {
   frame = 0
   if (!app) return
+  flushPinch()
   const exercise = practice.prepare()
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
   if (isIOS) {
@@ -511,7 +512,7 @@ function draw() {
   }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   s.darkBacking = isIOS && s.view === 'xray' && !main.classList.contains('plain') && darkScheme.matches
-  cam = app.render(s)
+  cam = app.render(s, 0, isIOS && (cameraMoving || s.rotate))
   gestureZoom = s.zoom
   inspection.afterDraw()
   player.position(cam)
@@ -810,7 +811,24 @@ click('#orbit', () => {
     requestAnimationFrame(spin)
   }
 })
+// A brief pause with fingers still down should also restore the sharp image.
+// Camera gestures never change the model data, canvas size or capture quality.
+let cameraMoving = false,
+  settleCamera
+function finishMotion() {
+  if (!cameraMoving) return
+  cameraMoving = false
+  clearTimeout(settleCamera)
+  render()
+}
+function trackMotion() {
+  if (!isIOS || s.view !== 'xray') return
+  cameraMoving = true
+  clearTimeout(settleCamera)
+  settleCamera = setTimeout(finishMotion, 125)
+}
 function zoom(k) {
+  trackMotion()
   player.manualCamera()
   if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
@@ -824,7 +842,13 @@ canvas.onwheel = (e) => {
 }
 canvas.oncontextmenu = (e) => e.preventDefault()
 const pointers = canvasGesture()
+const pinch = pinchFrame()
+const canvasBounds = () => canvas.getBoundingClientRect()
+function flushPinch() {
+  if (cam) pinch.apply(s, (cam.unit * s.zoom) / (gestureZoom || s.zoom), canvasBounds)
+}
 canvas.onpointerdown = (e) => {
+  if (s.rotate) render()
   s.rotate = false
   on('#orbit', false)
   canvas.setPointerCapture(e.pointerId)
@@ -859,21 +883,10 @@ canvas.onpointermove = (e) => {
     return
   }
   player.manualCamera()
-  const { dx, dy, pinch } = motion
-  if (pinch) {
-    // Preserve the point between both fingers when zooming off centre.
-    const rect = canvas.getBoundingClientRect()
-    const oldX = pinch.x - rect.left,
-      oldY = pinch.y - rect.top
-    const [left, right, top, bottom] = s.framePadding || [0, 0, 0, 0]
-    const lastZoom = s.zoom
-    zoom(pinch.scale)
-    const scale = s.zoom / lastZoom
-    const unit = (cam.unit * lastZoom) / (gestureZoom || lastZoom)
-    s.pan[0] -= ((oldX - (rect.width + left - right) * 0.5) * (1 - 1 / scale)) / unit
-    s.pan[1] -= ((oldY - (rect.height + top - bottom) * 0.5) * (1 - 1 / scale)) / unit
-    s.pan[0] += dx / (2 * unit * scale)
-    s.pan[1] += dy / (2 * unit * scale)
+  trackMotion()
+  const { dx, dy } = motion
+  if (motion.pinch) {
+    pinch.add(motion)
   } else if (e.buttons !== 1 || e.shiftKey) {
     s.pan[0] += dx / cam.unit
     s.pan[1] += dy / cam.unit
@@ -884,7 +897,9 @@ canvas.onpointermove = (e) => {
   render()
 }
 canvas.onpointerup = canvas.onpointercancel = (e) => {
+  flushPinch()
   const tapped = pointers.end(e)
+  finishMotion()
   if (stroke?.id === e.pointerId) {
     if (tapped && stroke.origin) applyBur(stroke.origin)
     endBrush()
@@ -1253,7 +1268,9 @@ function applyBur(e) {
   strokeStatus()
 }
 canvas.addEventListener('lostpointercapture', (e) => {
+  flushPinch()
   pointers.end(e)
+  if (!pointers.size) finishMotion()
   if (stroke?.id === e.pointerId) endBrush()
 })
 function drillOnce(e) {

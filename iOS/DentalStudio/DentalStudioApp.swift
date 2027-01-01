@@ -46,8 +46,24 @@ struct StudioView: View {
                         .disabled(!studio.ready || studio.busy)
                 }
                 layout {
-                    SceneArea(compact: compact)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 0) {
+                        SceneArea(compact: compact)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if workspace.immersive, studio.ready, studio.state.isModel,
+                           let playback = studio.state.playback, studio.state.practice == nil {
+                            // Keep the legend and root tips inside the interactive stage.
+                            // A single row leaves room for the model on a short phone.
+                            let inline = wide && size.width >= 580
+                            PlaybackControls(playback: playback, compact: compact, inline: inline)
+                                .padding(.horizontal, inline ? 17 : 15)
+                                .padding(.vertical, inline ? 5 : 6)
+                                .frame(maxWidth: inline ? 760 : 472)
+                                .studioGlass(in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                                .padding(.horizontal, 12)
+                                .padding(.bottom, compact ? 2 : 5)
+                                .disabled(studio.busy)
+                        }
+                    }
                     if !workspace.immersive {
                         ControlPanel(wide: wide, compact: compact, available: size)
                             .frame(width: wide ? min(392, max(285, size.width * 0.39)) : nil)

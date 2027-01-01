@@ -552,7 +552,9 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     get noteFrame() {
       return note.frame
     },
-    manualCamera: () => follow(false),
+    manualCamera: () => {
+      if (wantsFollow) follow(false)
+    },
     get cursor() {
       return cursor
     },

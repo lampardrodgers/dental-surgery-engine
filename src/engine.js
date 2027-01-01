@@ -100,8 +100,8 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   })
   let kit, activeInstrument
   const gl = renderer.getContext()
-  // Choose the source once. Rotating the phone, dragging and zooming must
-  // never trigger a texture swap or a temporary resolution change.
+  // Select the model texture once. Motion and still frames always sample
+  // the same field, so a gesture cannot switch to a different tooth shape.
   const compact =
     mobileVolumes ||
     gl.getParameter(gl.MAX_3D_TEXTURE_SIZE) < depth ||
@@ -110,7 +110,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   renderer.autoClear = false
   renderer.setClearColor(0x000000, 0)
   const grid = envelope()
-  let volumes = await loadVolumes(false, 37, compact)
+  let volumes = await loadVolumes(false, 37, compact, mobileVolumes)
   grid.build(volumes)
   let sites = measureSites(volumes.full, 37)
   const cuts = cutField()
@@ -154,8 +154,23 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     }
   }
   const dimensions = (source, size) => (source.half ? size.map((n) => n / 2) : size)
-  uniform('model', field(volumes.full, dimensions(volumes, [260, 300, depth]), RGBAFormat))
-  uniform('bundles', field(volumes.bundles, dimensions(volumes, [200, 256, 288]), RGBFormat))
+  function bindVolumes(data) {
+    const update = (name, bytes, size, format) => {
+      const old = uniforms[name]?.value
+      const image = old?.image
+      if (image && image.width === size[0] && image.height === size[1] && image.depth === size[2]) {
+        image.data = bytes
+        old.needsUpdate = true
+      } else {
+        uniform(name, field(bytes, size, format))
+        old?.dispose()
+      }
+    }
+    update('model', data.full, dimensions(data, [260, 300, depth]), RGBAFormat)
+    update('bundles', data.bundles, data.bundleSize || dimensions(data, [200, 256, 288]), RGBFormat)
+    if (data.pages) update('fiberPages', data.pages, [64, 72, 52], RGBAFormat)
+  }
+  bindVolumes(volumes)
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
   uniform('halfVol', +!!volumes.half)
   setPathUniforms(sites)
@@ -168,7 +183,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       fragmentShader: fragment,
       glslVersion: GLSL3,
       uniforms,
-      defines,
+      defines: volumes.pages ? { ...defines, FINE_FIBERS: 1 } : defines,
       blending: NoBlending,
     }))
   const exploreMat = getMaterial('explore', { EXPLORE: 1 })
@@ -178,18 +193,25 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   scene.add(tooth)
   // The color and the hit map come from the exact same ray. A hover only
   // redraws the inexpensive outline pass, never the volume or the pick pixel.
-  const target = new WebGLRenderTarget(1, 1, {
-    count: 2,
-    minFilter: NearestFilter,
-    magFilter: NearestFilter,
-    generateMipmaps: false,
-    depthTexture: new DepthTexture(1, 1),
-  })
+  const makeTarget = () =>
+    new WebGLRenderTarget(1, 1, {
+      count: 2,
+      minFilter: NearestFilter,
+      magFilter: NearestFilter,
+      generateMipmaps: false,
+      depthTexture: new DepthTexture(1, 1),
+    })
+  // Two persistent targets avoid reallocating the canvas and its attachments
+  // as fingers land and lift. Picking always uses the current volume's ID map.
+  const stillTarget = makeTarget()
+  let target = stillTarget,
+    gestureTarget
   // Paint uses hardware linear filtering for directional edge AA; surface IDs stay nearest.
   target.textures[0].minFilter = target.textures[0].magFilter = LinearFilter
   const screen = new Scene()
   const display = {
     paint: { value: target.textures[0] },
+    moving: { value: false },
     windowOpen: { value: false },
     windowPaint: { value: target.textures[0] },
     surface: { value: target.textures[1] },
@@ -250,20 +272,8 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       }
       return
     }
-    const next = await loadVolumes(worn, key, compact)
-    for (const [name, bytes, size, format] of [
-      ['model', next.full, [260, 300, depth], RGBAFormat],
-      ['bundles', next.bundles, [200, 256, 288], RGBFormat],
-    ]) {
-      const old = uniforms[name].value
-      if (!!volumes.half === !!next.half) {
-        old.image.data = bytes
-        old.needsUpdate = true
-      } else {
-        uniform(name, field(bytes, dimensions(next, size), format))
-        old.dispose()
-      }
-    }
+    const next = await loadVolumes(worn, key, compact, mobileVolumes)
+    bindVolumes(next)
     sites = measureSites(next.full, code)
     setPathUniforms(sites)
     grid.build(next)
@@ -280,24 +290,49 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     }
     return s
   }
-  function render(state, dprOverride = 0) {
+  function render(state, dprOverride = 0, interacting = false) {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight)
-    // Keep a stable native pixel density and shading quality throughout a gesture.
     const nativeDpr = Math.min(3, Math.max(1.5, devicePixelRatio))
-    const ratio =
+    const canvasRatio =
       dprOverride || Math.min(nativeDpr, Math.max(1, Math.sqrt(8500000 / (w * h))))
+    const screenW = Math.round(w * canvasRatio),
+      screenH = Math.round(h * canvasRatio)
+    if (canvas.width !== screenW || canvas.height !== screenH) {
+      renderer.setSize(screenW, screenH, false)
+      stillTarget.setSize(screenW, screenH)
+      cached = windowStamp = lastPresent = null
+      windowTarget?.setSize(screenW, screenH)
+      msaaTarget?.setSize(screenW, screenH)
+    }
+
+    // In magnified X-rays nearly every ray traverses several translucent
+    // tissues. Limit only this expensive pass during a gesture. The native
+    // canvas, camera, composited tools and overlays keep their own resolution.
+    const ratio = interacting && state.view === 'xray' && !dprOverride
+      ? Math.min(canvasRatio, 1.65, Math.max(1, Math.sqrt(760000 / (w * h))))
+      : canvasRatio
+    const moving = ratio < canvasRatio
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
-    if (canvas.width !== width || canvas.height !== height) {
-      renderer.setSize(width, height, false)
-      target.setSize(width, height)
-      display.invSize.value[0] = 1 / width
-      display.invSize.value[1] = 1 / height
-      cached = windowStamp = lastPresent = null
-      windowTarget?.setSize(width, height)
-      msaaTarget?.setSize(width, height)
+    if (moving) {
+      if (!gestureTarget) {
+        gestureTarget = makeTarget()
+        gestureTarget.textures[0].minFilter = gestureTarget.textures[0].magFilter = LinearFilter
+      }
+      gestureTarget.setSize(width, height)
     }
+    const next = moving ? gestureTarget : stillTarget
+    if (target !== next) {
+      target = next
+      display.paint.value = target.textures[0]
+      display.surface.value = target.textures[1]
+      display.depthMap.value = target.depthTexture
+      display.moving.value = moving
+      cached = lastPresent = null
+    }
+    display.invSize.value[0] = 1 / width
+    display.invSize.value[1] = 1 / height
     const c = camera(state, w, h)
     lens.left = -w / (2 * c.unit)
     lens.right = -lens.left
@@ -609,17 +644,22 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     if (!state.action && lastPresent === present) return c
     lastPresent = state.action ? null : present
     const drawScreen = () => {
-      if (!area || (area[2] && area[3])) {
-        if (area) {
-          renderer.setScissor(area[0], area[1], area[2], area[3])
-          renderer.setScissorTest(true)
-        }
-        renderer.render(screen, lens)
-        if (area) renderer.setScissorTest(false)
+      if (area && (!area[2] || !area[3])) return
+      // Area is in volume pixels. Use the full quad when upsampling so
+      // fractional scales cannot trim the outermost row or column.
+      if (area && !moving) {
+        renderer.setScissor(...area)
+        renderer.setScissorTest(true)
       }
+      renderer.render(screen, lens)
+      if (area && !moving) renderer.setScissorTest(false)
+    }
+    const drawInstrument = () => {
+      kit ??= instruments(invalidate)
+      c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
     }
     activeInstrument = state.action?.automatic ? state.action : null
-    if (state.action) {
+    if (state.action && !moving) {
       // Composite 3D instruments in a lazy 4x MSAA render target so every
       // mesh edge is anti-aliased without MSAA overhead on non-instrument frames.
       if (!msaaTarget) {
@@ -635,14 +675,14 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       renderer.setRenderTarget(msaaTarget)
       renderer.clear()
       drawScreen()
-      kit ??= instruments(invalidate)
-      c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
+      drawInstrument()
       renderer.setRenderTarget(null)
       renderer.clear()
       renderer.render(blitScene, lens)
     } else {
       renderer.clear()
       drawScreen()
+      if (state.action) drawInstrument()
     }
     return c
   }

@@ -59,3 +59,32 @@ export function canvasGesture() {
     },
   }
 }
+
+// The system may deliver the two fingers' moves as separate events. Combine
+// both sides before clamping: at maximum zoom a pure pan would otherwise
+// alternately overshoot the limit and slightly zoom out on every frame.
+export function pinchFrame() {
+  let batch = null
+  return {
+    add({ dx, dy, pinch }) {
+      batch ??= { x: pinch.x, y: pinch.y, scale: 1, dx: 0, dy: 0 }
+      batch.scale *= pinch.scale
+      batch.dx += dx * 0.5
+      batch.dy += dy * 0.5
+    },
+    apply(state, unit, bounds) {
+      if (!batch) return
+      const { x, y, scale, dx, dy } = batch
+      batch = null
+      const [left, right, top, bottom] = state.framePadding || [0, 0, 0, 0]
+      const rect = bounds()
+      const anchorX = x - rect.left - (rect.width + left - right) * 0.5
+      const anchorY = y - rect.top - (rect.height + top - bottom) * 0.5
+      const zoom = Math.min(5, Math.max(0.56, state.zoom * scale))
+      const k = state.zoom / zoom
+      state.pan[0] += (dx * k + anchorX * (k - 1)) / unit
+      state.pan[1] += (dy * k + anchorY * (k - 1)) / unit
+      state.zoom = zoom
+    },
+  }
+}

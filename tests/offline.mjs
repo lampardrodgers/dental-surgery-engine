@@ -31,6 +31,16 @@ try {
   const tab = (mod) => click('[data-module="' + mod + '"]')
   const ready = () => $('#loading').waitFor({ state: 'hidden' })
   await ready()
+  const brand = await page.evaluate(async () => {
+    const image = document.querySelector('.brand img')
+    const home = document.querySelector('link[rel="apple-touch-icon"]')
+    const tab = new Image()
+    tab.src = document.querySelector('link[rel="icon"]').href
+    await Promise.all([image.decode(), tab.decode()])
+    return [image.naturalWidth, image.naturalHeight, image.src === home.href,
+      image.src.startsWith('data:image/png'), tab.src.startsWith('data:image/svg+xml')]
+  })
+  assert.deepEqual(brand, [180, 180, true, true, true])
   await capture('whole')
   await click('#tour')
   await click('#roomLight')

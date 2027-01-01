@@ -436,3 +436,103 @@ extension StudioUITests {
         tap("完成")
     }
 }
+
+extension StudioUITests {
+    func testImmersivePlaybackAndRewind() throws {
+        let play = button("lesson.play")
+        let rewind = button("lesson.rewind")
+        let time = app.sliders["slider.time"]
+        let toggle = button("scene.immersive")
+        tap("手术演示")
+        tap("lesson.choose")
+        tap("根管治疗")
+        XCTAssertTrue(rewind.waitForExistence(timeout: 5))
+        XCTAssertFalse(rewind.isEnabled)
+        time.adjust(toNormalizedSliderPosition: 0.38)
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        try capture("Controls")
+        tap("scene.immersive")
+        XCTAssertFalse(button("lesson.practice").exists)
+        XCTAssertTrue(play.isHittable)
+        XCTAssertTrue(time.isHittable)
+        XCTAssertTrue(rewind.isEnabled)
+        let frame = app.webViews.firstMatch.frame
+        try capture("Immersive")
+        play.tap()
+        XCTAssertTrue(play.wait(for: \.label, toEqual: "暂停", timeout: 4))
+        play.tap()
+        XCTAssertTrue(play.wait(for: \.label, toEqual: "播放", timeout: 4))
+        tap("lesson.compare")
+        rewind.tap()
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: false, timeout: 4))
+        XCTAssertEqual(rewind.value as? String, "0:00")
+        XCTAssertFalse(button("lesson.compare").isEnabled)
+        XCTAssertEqual(app.webViews.firstMatch.frame, frame)
+        tap("lesson.next")
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        rewind.tap()
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(play.wait(for: \.isHittable, toEqual: true, timeout: 6))
+        XCTAssertTrue(time.isHittable)
+        time.adjust(toNormalizedSliderPosition: 0.72)
+        try capture("ImmersiveWide")
+        play.tap()
+        XCTAssertTrue(play.wait(for: \.label, toEqual: "暂停", timeout: 4))
+        toggle.tap()
+        XCTAssertTrue(play.wait(for: \.label, toEqual: "暂停", timeout: 4))
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(rewind.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        rewind.tap()
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        XCTAssertEqual(play.label, "播放")
+        tap("lesson.practice")
+        toggle.tap()
+        XCTAssertFalse(play.exists)
+        XCTAssertFalse(rewind.exists)
+        toggle.tap()
+        tap("practice.exit")
+        tap("病变演示")
+        toggle.tap()
+        XCTAssertTrue(play.isHittable)
+        time.adjust(toNormalizedSliderPosition: 0.52)
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        try capture("PathologyWidePlayer")
+        rewind.tap()
+        XCTAssertTrue(rewind.wait(for: \.isEnabled, toEqual: false, timeout: 5))
+        toggle.tap()
+        XCTAssertEqual(play.label, "播放")
+    }
+}
+
+extension StudioUITests {
+    func testFullScreenNervesAndXRay() throws {
+        tap("view.xray")
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
+        tap("solo.6")
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
+        tap("scene.immersive")
+        let scene = app.webViews.firstMatch
+        let frame = scene.frame
+        try capture("NerveOverview")
+        scene.pinch(withScale: 2.1, velocity: 1.7)
+        try capture("NerveDetail")
+        XCTAssertEqual(scene.frame, frame)
+        tap("scene.immersive")
+        tap("scene.reset")
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
+        tap("layers.all")
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
+        tap("view.whole")
+        tap("view.xray")
+        tap("scene.immersive")
+        scene.pinch(withScale: 3, velocity: 2.2)
+        let start = scene.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.6))
+        start.press(forDuration: 0.08, thenDragTo: start.withOffset(.init(dx: 64, dy: -32)))
+        try capture("XRayDetail")
+        XCTAssertEqual(scene.frame, frame)
+        tap("scene.immersive")
+        XCTAssertTrue(button("scene.reset").isHittable)
+        tap("scene.reset")
+    }
+}

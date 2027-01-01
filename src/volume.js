@@ -45,11 +45,27 @@ export async function readVolume(name, slices, size = planeBytes) {
   return data
 }
 
-export async function loadVolumes(worn = false, type = 37, compact = false) {
+export async function loadVolumes(worn = false, type = 37, compact = false, refined = false) {
   if (compact || (!worn && type !== 37)) {
     const tissueBytes = 192 * 150 * 130 * 4
     const vesselBytes = 144 * 128 * 100 * 3
     const name = worn ? 'compact-scan' : type === 37 ? 'compact-pearl' : 'tooth-' + type
+    if (refined) {
+      // The packaged iOS volume is the same shell followed by a page table
+      // and the active bricks for one tooth. The mirror shares both fields.
+      const data = await readVolume(name)
+      const start = tissueBytes + 64 * 72 * 52 * 4
+      const depth = (data.length - start) / (176 * 176 * 3)
+      if (depth <= 0 || depth > 256 || depth % 11 !== 0)
+        throw Error('神经血管模型数据不完整')
+      return {
+        full: data.subarray(0, tissueBytes),
+        pages: data.subarray(tissueBytes, start),
+        bundles: data.subarray(start),
+        bundleSize: [176, 176, depth],
+        half: true,
+      }
+    }
     const data = await readVolume(name, 1, tissueBytes + vesselBytes)
     return { full: data.subarray(0, tissueBytes), bundles: data.subarray(tissueBytes), half: true }
   }

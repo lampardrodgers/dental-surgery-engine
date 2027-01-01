@@ -323,3 +323,125 @@ extension RendererTests {
         }
     }
 }
+
+extension RendererTests {
+    func testRewindPreservesCourseOptions() async throws {
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("lesson", 1)
+        try await studio.invoke("edition", "simple")
+        try await studio.invoke("rate", 1.5)
+        try await studio.invoke("view", "xray")
+        try await studio.invoke("jump", 9)
+        try await studio.invoke("compare")
+        try await waitFor("comparison at end") { self.studio.state.playback?.before == true }
+        try await studio.invoke("jump", 0)
+        try await waitFor("first frame") { self.studio.state.playback?.elapsed == 0 }
+        let state = try XCTUnwrap(studio.state.playback)
+        XCTAssertFalse(state.before || state.playing || state.follows)
+        XCTAssertEqual(state.section, 0)
+        XCTAssertEqual(state.speed, 1.5)
+        XCTAssertEqual(state.edition, .simple)
+        XCTAssertEqual(studio.state.view, .xray)
+        XCTAssertEqual(studio.state.caseIndex, 1)
+        try await studio.invoke("play")
+        try await waitFor("resume") { (self.studio.state.playback?.elapsed ?? 0) > 50 }
+        try await studio.invoke("jump", 0)
+        try await waitFor("rewind while playing") { self.studio.state.playback?.elapsed == 0 }
+        XCTAssertFalse(try XCTUnwrap(studio.state.playback).playing)
+    }
+
+    /// Reproduce both simultaneous input samples in each frame. Use the bundled
+    /// WebKit renderer, including the real gesture math and drawing schedule.
+    func testMagnifiedXRayGestures() async throws {
+        try await studio.invoke("view", "xray")
+        try await waitFor("X-ray") { self.studio.state.view == .xray }
+        let report = try await studio.webView.callAsyncJavaScript("""
+            const canvas = document.querySelector('#viewport canvas')
+            const width = canvas.width, height = canvas.height
+            const tick = () => new Promise(done => requestAnimationFrame(done))
+            const wait = ms => new Promise(done => setTimeout(done, ms))
+            const capture = canvas.setPointerCapture
+            canvas.setPointerCapture = () => {} // synthetic touches have no system capture
+            const pointer = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + type, {
+              bubbles: true, pointerId: id, isPrimary: id === 1, pointerType: 'touch',
+              clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1, button: 0
+            }))
+            const times = {}
+            const gl = canvas.getContext('webgl2')
+            const viewport = gl.viewport, bind = gl.bindFramebuffer, draw = gl.drawElements
+            let size = width * height, offscreen = false, latest = 0, lightFrames = 0
+            gl.viewport = function(x,y,w,h) {
+              size = w*h
+              return viewport.call(gl,x,y,w,h)
+            }
+            gl.bindFramebuffer = function(kind,value) {
+              if(kind !== gl.READ_FRAMEBUFFER) offscreen = !!value
+              return bind.call(gl,kind,value)
+            }
+            gl.drawElements = function(...args) {
+              if(offscreen) {
+                latest = size
+                if (size < width * height) lightFrames++
+              }
+              return draw.apply(gl,args)
+            }
+            const stats = async (name, move) => {
+              const samples = []
+              let last = await tick()
+              for (let i = 0; i < 42; ++i) {
+                move(i)
+                const next = await tick()
+                if (i >= 6) samples.push(next - last)
+                last = next
+              }
+              samples.sort((a,b) => a - b)
+              times[name] = [samples[18], samples[34], samples.reduce((a,b)=>a+b,0) / samples.length]
+            }
+            try {
+              await tick()
+              await tick()
+              pointer('down', 1, 145, 225)
+              pointer('down', 2, 215, 225)
+              await stats('pinch', i => {
+                pointer('move', 1, 145 - (i + 1) * 2.5, 225)
+                pointer('move', 2, 215 + (i + 1) * 2.5, 225)
+              })
+              await stats('pan4x', i => {
+                const dx = 18 * Math.sin(i * 0.2), dy = 40 * Math.sin(i * 0.17)
+                pointer('move', 1, 40 + dx, 225 + dy)
+                pointer('move', 2, 320 + dx, 225 + dy)
+              })
+              pointer('up', 1, 40, 225)
+              pointer('up', 2, 320, 225)
+              await wait(200)
+              pointer('down', 1, 105, 225)
+              await stats('turn4x', i => pointer('move', 1, 105 + i * 2.5, 225 + 20 * Math.cos(i*.2)))
+              pointer('cancel', 1, 200, 222)
+              await wait(250)
+              await tick()
+              return {times: JSON.stringify(times), fixed: width === canvas.width && height === canvas.height,
+                      reduced: lightFrames, restored: latest === width * height,
+                      w: canvas.width, h: canvas.height, transform: canvas.style.transform}
+            } finally {
+              gl.viewport = viewport
+              gl.bindFramebuffer = bind
+              gl.drawElements = draw
+              canvas.setPointerCapture = capture
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let result = try XCTUnwrap(report as? [String: Any])
+        print("MOTIONREPORT", result["w"] ?? 0, result["h"] ?? 0, result["times"] ?? "")
+        XCTAssertEqual(result["fixed"] as? Bool, true)
+        XCTAssertGreaterThan(try XCTUnwrap(result["reduced"] as? Int), 90)
+        XCTAssertEqual(result["restored"] as? Bool, true)
+        XCTAssertEqual(result["transform"] as? String, "")
+        let exported = try await studio.invoke("export")
+        let session = try XCTUnwrap(exported)
+        let raw = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(session.utf8)) as? [String: Any])
+        let controls = try XCTUnwrap(raw["controls"] as? [String: Any])
+        XCTAssertEqual(try XCTUnwrap(controls["zoom"] as? Double), 4, accuracy: 0.02)
+        XCTAssertEqual(controls["view"] as? String, "xray")
+        XCTAssertNotEqual(controls["pan"] as? [Double], [0, 0])
+        try await screenshot()
+    }
+}

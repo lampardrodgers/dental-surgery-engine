@@ -128,6 +128,7 @@ nav,
   font-weight: 760;
 }
 .brand img {
+  border-radius: 24%;
   width: 43px;
   height: 43px;
 }

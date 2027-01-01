@@ -1,7 +1,9 @@
 // The native UI and the renderer use the exact same teaching catalogue.
 // The bundle has no CDN, local server or device-side Node dependency.
 import { build } from 'vite'
-import { copyFile, mkdir, readFile, writeFile, stat } from 'node:fs/promises'
+import { packModel } from './fiber-atlas.mjs'
+import { createHash } from 'node:crypto'
+import { copyFile, mkdir, readFile, writeFile, stat, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fdiCodes, info, glbUrl } from '../src/dentition.js'
@@ -28,8 +30,8 @@ await build({
         handler(html) {
           return html
             .replace('./src/mobile.css', './iOS/Renderer/stage.css')
-            .replace('<link rel="icon" href="./logo.svg" />', '')
-            .replace('<img src="./logo.svg" alt="" />', '')
+            .replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g, '')
+            .replace('<img src="./dental-studio.png" alt="" />', '')
             .replace(
               'width=device-width,initial-scale=1,viewport-fit=cover',
               'width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no',
@@ -97,20 +99,34 @@ const licenses = await Promise.all(
 await writeFile(join(output, 'ThirdParty.txt'), licenses.join('\n'))
 await copyFile(join(root, 'ATTRIBUTION.md'), join(output, 'Sources.md'))
 
-// Keep the 3D textures at the mobile sampling resolution, even on large iPads.
-// Original GLBs are only opened by the system share sheet.
+// Reuse the mobile shell. Reconstruct the much thinner nerves and vessels
+// from the corresponding GLB before bundling. Cache outside the signed app.
+const cache = join(root, '.work', 'ios-fibers')
+await mkdir(cache, { recursive: true })
 await mkdir(join(renderer, 'models'), { recursive: true })
 await mkdir(models, { recursive: true })
+const atlasVersion = await readFile(new URL('./fiber-atlas.mjs', import.meta.url))
 const types = new Set(fdiCodes.map((n) => info(n).type))
-types.delete(37)
-for (const name of [
-  'arch',
-  'compact-pearl',
-  'compact-scan',
-  ...Array.from(types, (n) => 'tooth-' + n),
-]) {
-  const file = name + '.bin.gz'
-  await copyFile(join(root, 'public/models', file), join(renderer, 'models', file))
+await copyFile(join(root, 'public/models/arch.bin.gz'), join(renderer, 'models/arch.bin.gz'))
+for (const code of [...types, 0]) {
+  const file =
+    (code === 0 ? 'compact-scan' : code === 37 ? 'compact-pearl' : 'tooth-' + code) + '.bin.gz'
+  const volume = join(root, 'public/models', file)
+  const mesh = join(root, 'public', code ? glbUrl(code) : 'models/scan.glb')
+  const key = createHash('sha256')
+    .update(atlasVersion)
+    .update(await readFile(volume))
+    .update(await readFile(mesh))
+    .digest('hex')
+  const packed = join(cache, key + '.bin.gz')
+  const to = join(renderer, 'models', file)
+  if (!(await stat(packed).catch(() => null))) {
+    // Publish only a completed cache entry, even if two builds overlap.
+    const temp = packed + '.' + process.pid
+    await writeFile(temp, packModel(volume, mesh))
+    await rename(temp, packed)
+  }
+  await copyFile(packed, to)
 }
 const files = [
   ...fdiCodes.map(glbUrl),

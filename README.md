@@ -19,7 +19,7 @@ npm ci
 open DentalStudio.xcodeproj
 ```
 
-构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.14.0) 下载。个人开发签名和设备配置不随公开版本分发。
+构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.17.0) 下载。个人开发签名和设备配置不随公开版本分发。
 
 ## 主要功能
 
@@ -33,7 +33,15 @@ open DentalStudio.xcodeproj
 
 - 在全口牙弓或搜索列表中选择 32 个恒牙牙位，可另选显微 CT 标本。支持七个组织图层、五种视图、三轴剖切和全屏观察。
 - 查看 8 种病变和 4 套治疗演示，可拖动时间轴、变速、查看同视角对照。龋齿修复、根管治疗、牙冠修复和牙周洁治均可切换简化版（共 23 步）与完整版（共 64 步），两版都可中途接手练习。另有自由去除。
+- 全屏也能播放、暂停和逐步查看。点时间轴左侧的时间按钮，立即暂停并回到本次演示的开头。
+- 在透视视图中双指缩放或平移，松手恢复高清细节。点「神经」旁的准星可单独查看神经的走向与分叉。
 - 恢复最近一次进度，与网页版交换 JSON 文件。可保存 PNG，或将 35 个预制 GLB 分享到其他应用。
+
+<p>
+  <img src="docs/ios-fullscreen.png" width="30%" alt="全屏演示的时间轴和播放控制">
+  <img src="docs/ios-xray.png" width="30%" alt="放大查看透视中的神经与血管">
+  <img src="docs/ios-nerve.png" width="30%" alt="独显神经分支">
+</p>
 
 <p>
   <img src="docs/ios-chapters.png" width="30%" alt="按章节查找治疗步骤">

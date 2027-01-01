@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { canvasGesture, withinTap } from '../src/gesture.js'
+import { canvasGesture, withinTap, pinchFrame } from '../src/gesture.js'
 
 const point = (x, y, id = 1, type = 'pointermove') => ({
   clientX: x,
@@ -59,4 +59,39 @@ test('Cancelled touches and lost capture cannot produce a pick', () => {
     assert.equal(g.end(point(25, 50, 1, 'pointerup')), false)
     assert.equal(g.size, 0)
   }
+})
+
+test('Two-finger panning at the zoom limits is independent of touch delivery order', () => {
+  for (const zoom of [0.56, 1, 5]) {
+    for (const reverse of [false, true]) {
+      const gesture = canvasGesture(),
+        pinch = pinchFrame()
+      const state = { zoom, pan: [1, -2] }
+      gesture.begin(point(10, 30))
+      gesture.begin(point(80, 30, 2))
+      const samples = [point(28, 24), point(98, 24, 2)]
+      for (const e of reverse ? samples.reverse() : samples) pinch.add(gesture.move(e))
+      let reads = 0
+      const bounds = () => {
+        reads++
+        return { left: 0, top: 0, width: 180, height: 320 }
+      }
+      pinch.apply(state, 10, bounds)
+      pinch.apply(state, 10, bounds)
+      assert.equal(reads, 1)
+      assert.ok(Math.abs(state.zoom - zoom) < 1e-9)
+      assert.ok(Math.abs(state.pan[0] - 2.8) < 1e-9)
+      assert.ok(Math.abs(state.pan[1] + 2.6) < 1e-9)
+    }
+  }
+})
+
+test('Zoom retains the same model point between the fingers with an inset camera', () => {
+  const frame = pinchFrame()
+  const state = { zoom: 1, pan: [0, 0], framePadding: [4, 8, 36, 24] }
+  frame.add({ dx: 48, dy: 0, pinch: { x: 120, y: 88, scale: 2 } })
+  frame.apply(state, 20, () => ({ left: 2, top: 2, width: 200, height: 300 }))
+  assert.equal(state.zoom, 2)
+  assert.ok(Math.abs(state.pan[0] - 0.1) < 1e-9)
+  assert.equal(state.pan[1], 1.75)
 })

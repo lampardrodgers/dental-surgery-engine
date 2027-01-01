@@ -43,6 +43,7 @@ const licenses = ['three', 'lucide']
   .join('\n')
 writeFileSync(folder + '/THIRD_PARTY.txt', licenses)
 const html = text('index.html')
+  .replaceAll('./dental-studio.png', 'data:image/png;base64,' + base64('dental-studio.png'))
   .replaceAll('./logo.svg', 'data:image/svg+xml;base64,' + base64('logo.svg'))
   .replace(
     /<link rel="stylesheet"[^>]+href="\.\/(.+?\.css)">/g,
@@ -97,6 +98,7 @@ execFileSync(
     'index.html',
     'assets',
     'logo.svg',
+    'dental-studio.png',
     'models',
     'ATTRIBUTION.md',
     'THIRD_PARTY.txt',

@@ -93,7 +93,6 @@ struct PlaybackPanel: View {
     let playback: Playback
     let compact: Bool
     private var procedure: Bool { studio.state.module == .procedure }
-    private var finished: Bool { playback.elapsed >= playback.duration }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -121,15 +120,63 @@ struct PlaybackPanel: View {
                          spot: playback.spot, values: playback.values, device: playback.device,
                          material: playback.material, supply: playback.supply, procedure: procedure)
             }
-            HStack(spacing: 10) {
-                Text(timestamp(playback.elapsed))
-                ControlSlider("连续演示进度", value: playback.elapsed, action: "time",
-                              range: 0...max(1, playback.duration), step: 1)
-                Text(timestamp(playback.duration))
-            }
-            .font(.caption.monospacedDigit().weight(.medium)).foregroundStyle(.secondary)
-            transport
+            PlaybackControls(playback: playback, compact: compact)
         }
+    }
+}
+
+/// Both presentations operate the same player. Changing layout never seeks,
+/// suspends playback, re-enables camera follow or starts a new lesson.
+struct PlaybackControls: View {
+    @Environment(Studio.self) private var studio
+    let playback: Playback
+    let compact: Bool
+    var inline = false
+    private var procedure: Bool { studio.state.module == .procedure }
+    private var finished: Bool { playback.elapsed >= playback.duration }
+
+    var body: some View {
+        if inline {
+            HStack(spacing: 16) {
+                timeline
+                transport.frame(width: 310)
+            }
+        } else {
+            VStack(spacing: 0) {
+                timeline
+                transport
+            }
+        }
+    }
+
+    private var timeline: some View {
+        HStack(spacing: 9) {
+            Button {
+                studio.send("jump", 0)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "backward.end.fill")
+                    Text(timestamp(playback.elapsed))
+                }
+                .padding(.horizontal, 8)
+                .frame(minWidth: 60, minHeight: 27)
+                .background(Color.accentColor.opacity(0.09), in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("回到开头")
+            .accessibilityValue(timestamp(playback.elapsed))
+            .accessibilityHint("暂停并返回当前演示的开始位置")
+            .accessibilityIdentifier("lesson.rewind")
+            .disabled(playback.elapsed <= 0 && !playback.playing)
+            ControlSlider("连续演示进度", value: playback.elapsed, action: "time",
+                          range: 0...max(1, playback.duration), step: 1)
+            Text(timestamp(playback.duration)).foregroundStyle(.secondary)
+        }
+        .font(.caption.monospacedDigit().weight(.semibold))
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func timestamp(_ ms: Double) -> String {
@@ -148,12 +195,20 @@ struct PlaybackPanel: View {
                     }
                 }
             } label: {
-                Text(playback.speed.formatted() + "×").font(.subheadline.weight(.semibold))
-                    .monospacedDigit().frame(minWidth: 40, minHeight: 44)
+                HStack(spacing: 3) {
+                    Text(playback.speed.formatted() + "×")
+                        .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    if !compact { Image(systemName: "chevron.down").font(.caption2.bold()) }
+                }
+                .lineLimit(1).minimumScaleFactor(0.76)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
+            .accessibilityLabel("播放速度")
+            .accessibilityValue(playback.speed.formatted() + " 倍")
             .accessibilityIdentifier("lesson.rate")
-            Spacer(minLength: 0)
-            action("上一步", "backward.end.fill", id: "previous") { studio.send("step", -1) }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            action("上一步", "backward.fill", id: "previous") { studio.send("step", -1) }
                 .disabled(playback.elapsed <= 0)
             Button { studio.send("play") } label: {
                 Image(systemName: playback.playing ? "pause.fill" : finished ? "arrow.counterclockwise" : "play.fill")
@@ -162,17 +217,19 @@ struct PlaybackPanel: View {
             }
             .accessibilityLabel(playback.playing ? "暂停" : finished ? "重播" : "播放")
             .accessibilityIdentifier("lesson.play")
-            action("下一步", "forward.end.fill", id: "next") { studio.send("step", 1) }
+            action("下一步", "forward.fill", id: "next") { studio.send("step", 1) }
                 .disabled(finished)
-            Spacer(minLength: 0)
-            if procedure {
-                action("跟随器械", "scope", id: "follow", selected: playback.follows) {
-                    studio.send("follow")
+            HStack(spacing: 2) {
+                if procedure {
+                    action("跟随器械", "scope", id: "follow", selected: playback.follows) {
+                        studio.send("follow")
+                    }
                 }
+                action(playback.before ? "返回当前画面" : procedure ? "对比治疗前" : "对比健康牙",
+                       "rectangle.split.2x1", id: "compare", selected: playback.before) { studio.send("compare") }
+                    .disabled(playback.elapsed <= 0)
             }
-            action(playback.before ? "返回当前画面" : procedure ? "对比治疗前" : "对比健康牙",
-                   "rectangle.split.2x1", id: "compare", selected: playback.before) { studio.send("compare") }
-                .disabled(playback.elapsed <= 0)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.bottom, compact ? 0 : 3)
     }
