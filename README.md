@@ -19,11 +19,11 @@ npm ci
 open DentalStudio.xcodeproj
 ```
 
-构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.11.1) 下载。个人开发签名和设备配置不随公开版本分发。
+构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.12.0) 下载。个人开发签名和设备配置不随公开版本分发。
 
 ## 主要功能
 
-轻点牙齿或标注，组织说明与透明度滑杆就在图层栏内显示，模型、视角和按钮保持原位。再点一下、点空白处或点叉号即可取消。点「组织图层」或从把手上滑可展开完整列表。
+轻点牙齿或标注，组织说明与透明度滑杆就在图层栏内显示，模型、视角和按钮保持原位。再点一下、点空白处或点叉号即可取消。慢拖「组织图层」或把手可以停在中间。轻点标题或快速上下滑动可完全展开或收起。
 
 <p>
   <img src="docs/ios-selected.png" width="30%" alt="轻点模型，原位显示组织说明和透明度">

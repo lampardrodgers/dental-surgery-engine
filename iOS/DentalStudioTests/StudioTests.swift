@@ -2,6 +2,19 @@ import XCTest
 @testable import DentalStudio
 
 final class StudioTests: XCTestCase {
+    func testDrawerTravel() {
+        let travel = LayerTravel(height: 190, rows: 4)
+        for dy in 0...190 {
+            let distance = CGFloat(dy)
+            XCTAssertEqual(travel.position(from: 0, translation: -distance), distance)
+            XCTAssertEqual(travel.position(from: 1, translation: distance), 190 - distance)
+        }
+        XCTAssertEqual(travel.stop(from: 0, translation: -89, prediction: -94), 0.5)
+        XCTAssertEqual(travel.stop(from: 1, translation: 42, prediction: 48), 0.75)
+        XCTAssertEqual(travel.stop(from: 0, translation: -26, prediction: -180), 1)
+        XCTAssertEqual(travel.stop(from: 1, translation: 16, prediction: 142), 0)
+    }
+
     func testBundle() throws {
         let catalogue = try Catalogue.load()
         XCTAssertEqual(catalogue.teeth.map(\.id), (1...4).flatMap { q in (1...8).map { 10 * q + $0 } })

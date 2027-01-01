@@ -86,7 +86,7 @@ struct StudioHeader: View {
                                 label.labelStyle(.titleAndIcon).fixedSize()
                             }
                         }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                        .studioButton()
                         .accessibilityLabel("全口牙弓").accessibilityIdentifier("studio.atlas")
                     }
                     more
@@ -129,7 +129,7 @@ struct StudioHeader: View {
             Button("操作说明与资料", systemImage: "questionmark.circle") { workspace.present(.guide, studio: studio) }
         } label: {
             Image(systemName: "ellipsis").font(.headline)
-                .frame(width: 44, height: 44).contentShape(Circle())
+                .frame(width: 44, height: 44).contentShape(Circle()).floatingSurface()
         }
         .foregroundStyle(.primary)
         .accessibilityLabel("更多操作")
@@ -150,10 +150,10 @@ struct ToothTitle: View {
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(.white)
                 .frame(width: compact ? 36 : 42, height: compact ? 36 : 42)
-                .background(LinearGradient(colors: [Color(red: 0.25, green: 0.65, blue: 1),
-                                                     Color(red: 0.10, green: 0.36, blue: 0.94)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .background(.studioTint, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .strokeBorder(.white.opacity(0.36), lineWidth: 1))
+                .shadow(color: .indigo.opacity(0.17), radius: 6, y: 3)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(tooth?.name ?? "三根磨牙标本")

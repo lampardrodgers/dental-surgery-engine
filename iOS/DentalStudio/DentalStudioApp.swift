@@ -14,7 +14,7 @@ final class Workspace {
         var id: Self { self }
     }
     var sheet: Sheet?
-    var expanded = false
+    var layerFraction: CGFloat = 0
     var immersive = false
     var importing = false
     var exporting = false
@@ -51,12 +51,13 @@ struct StudioView: View {
                     if !workspace.immersive {
                         ControlPanel(wide: wide, compact: compact, available: size)
                             .frame(width: wide ? min(392, max(285, size.width * 0.39)) : nil)
+                            .padding(.bottom, wide ? 0 : bounds.safeAreaInsets.bottom > 12 ? -8 : 5)
                             .disabled(!studio.ready || studio.busy)
                     }
                 }
             }
         }
-        .background(Color.studioBackground.ignoresSafeArea())
+        .background { StudioBackdrop() }
         .overlay(alignment: .top) {
             if let text = studio.notice {
                 Text(text)
@@ -90,8 +91,8 @@ struct StudioView: View {
         .onChange(of: phase) { _, next in
             if next == .inactive || next == .background { studio.send("suspend") }
         }
-        .onChange(of: studio.state.module) { _, _ in workspace.expanded = false }
-        .onChange(of: studio.state.arch != nil) { _, _ in workspace.expanded = false }
+        .onChange(of: studio.state.module) { _, _ in workspace.layerFraction = 0 }
+        .onChange(of: studio.state.arch != nil) { _, _ in workspace.layerFraction = 0 }
         .sensoryFeedback(.selection, trigger: studio.state.pinned) { _, next in
             next >= 0 && phase == .active
         }
@@ -142,8 +143,9 @@ struct SceneArea: View {
                 }
                 .background(Color.studioBackground)
             } else if !studio.ready {
-                Color.studioBackground
+                StudioBackdrop()
                 ProgressView("正在载入三维模型…").font(.callout).foregroundStyle(.secondary)
+                    .padding(22).studioGlass(in: RoundedRectangle(cornerRadius: 24))
             } else {
                 SceneTools(compact: compact)
             }
@@ -201,7 +203,7 @@ struct SceneTools: View {
                     .overlay(alignment: .bottom) {
                         if !state.tags && !state.isTeaching && hasSpace && state.pinned == -1 && !state.rotate {
                             Label("拖动旋转 · 双指缩放和平移", systemImage: "hand.draw")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption.weight(.medium)).foregroundStyle(.primary.opacity(0.64))
                                 .padding(.bottom, 12).allowsHitTesting(false)
                         }
                     }

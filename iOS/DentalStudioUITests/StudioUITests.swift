@@ -42,10 +42,52 @@ final class StudioUITests: XCTestCase {
         XCTAssertEqual(actual, expected, "Scene or controls moved", file: file, line: line)
     }
 
+    private func settledHandle() -> CGFloat {
+        let handle = button("layers.toggle")
+        var last = handle.frame.minY
+        // Wait for the native spring to finish before measuring. A starting
+        // frame recorded in flight would mix opening the panel with a pick.
+        for _ in 0..<12 {
+            Thread.sleep(forTimeInterval: 0.12)
+            let position = handle.frame.minY
+            if abs(position - last) < 0.1 { return position }
+            last = position
+        }
+        XCTFail("The layer panel did not settle")
+        return last
+    }
+
+    func testDrawerTracksTheFinger() throws {
+        guard !isWide else { return }
+        let tab = button("view.whole").frame
+        let closed = settledHandle()
+        func drag(_ distance: CGFloat) -> CGFloat {
+            let point = button("layers.toggle").coordinate(withNormalizedOffset: .init(dx: 0.6, dy: 0.45))
+            point.press(forDuration: 0.09, thenDragTo: point.withOffset(CGVector(dx: 0, dy: distance)),
+                        withVelocity: .init(rawValue: 120), thenHoldForDuration: 0.34)
+            XCTAssertEqual(button("view.whole").frame, tab)
+            return settledHandle()
+        }
+        let middle = drag(-92)
+        try capture("DrawerHalf")
+        XCTAssertGreaterThan(closed - middle, 50)
+        XCTAssertLessThan(closed - middle, 137)
+        let open = drag(-112)
+        try capture("DrawerOpen")
+        XCTAssertGreaterThan(middle - open, 43)
+        XCTAssertTrue(button("layers.all").isHittable)
+        let down = drag(90)
+        XCTAssertGreaterThan(down - open, 42)
+        XCTAssertLessThan(down, closed - 35)
+        let end = drag(126)
+        XCTAssertEqual(end, closed, accuracy: 1)
+        XCTAssertFalse(button("layer.3").isHittable)
+    }
+
     func testStructure() throws {
         try capture("Home")
         tap("view.anatomy")
-        if !isWide { tap("layers.toggle") }
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
         let grid = fixedGeometry()
         let selectedRow = button("layer.3").frame
         tap("layer.3")
@@ -62,7 +104,7 @@ final class StudioUITests: XCTestCase {
         tap("layers.all")
         tap("visible.0")
         tap("layers.all")
-        if !isWide { tap("layers.toggle") }
+        if !isWide { tap("layers.toggle"); _ = settledHandle() }
         tap("view.section")
         tap("横切")
         app.sliders["slider.amount"].adjust(toNormalizedSliderPosition: 0.68)

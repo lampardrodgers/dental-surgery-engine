@@ -13,7 +13,7 @@ import { fdiCodes, info, glbUrl, modelKey, quadrants, landmarks } from './dentit
 import { clinic } from './clinic.js'
 import { saveSession, readSession } from './session.js'
 import { lessons, effectAt } from './cases.js'
-import { engine } from './engine.js'
+import { camera, engine } from './engine.js'
 import { layers, orientation, view, initial, clamp } from './state.js'
 import {
   createElement,
@@ -435,18 +435,54 @@ function updateLabels(refine = false) {
     }
   }
 }
+function stageGutter(w, h) {
+  return w < 620 && s.view !== 'explode' ? clamp(68 - h * 0.08, 12, 44) : 0
+}
+
+// While the drawer tracks a finger, composite the existing tooth at the
+// next orthographic scale. Resize the GPU buffers once the drawer settles.
+// A new camera, material, or pick can still request a full frame at any time.
+let presentedSize, pendingResize
+function resizeStage() {
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight
+  if (
+    !isIOS ||
+    !app ||
+    !cam ||
+    !h ||
+    w !== presentedSize?.w ||
+    w >= 620 ||
+    s.module ||
+    s.rotate ||
+    s.explode ||
+    pointers.size ||
+    main.classList.contains('tour')
+  ) {
+    render()
+    return
+  }
+  const gutter = stageGutter(w, h)
+  const next = camera({ ...s, framePadding: [0, 0, 0, gutter] }, w, h)
+  const scale = next.unit / cam.unit
+  const dy = (presentedSize.bottom * scale - gutter) * 0.5
+  canvas.style.transform = `translateY(${dy}px) scale(${scale},${(scale * presentedSize.h) / h})`
+  if (s.tags) updateLabels()
+  clearTimeout(pendingResize)
+  pendingResize = setTimeout(render, 90)
+}
 function draw() {
   frame = 0
   if (!app) return
   const exercise = practice.prepare()
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
-  if (isIOS && !s.module) {
-    // The labels are overlays. Only the available screen size affects framing.
-    const gutter =
-      canvas.clientWidth < 620 && s.view !== 'explode'
-        ? clamp(68 - canvas.clientHeight * 0.08, 12, 44)
-        : 0
-    s.framePadding = [0, 0, 0, gutter]
+  if (isIOS) {
+    clearTimeout(pendingResize)
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!s.module) s.framePadding = [0, 0, 0, stageGutter(w, h)]
+    presentedSize = { w, h, bottom: s.framePadding?.[3] || 0 }
+    if (canvas.style.transform) canvas.style.removeProperty('transform')
   }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s)
@@ -1206,7 +1242,7 @@ function drillOnce(e) {
   }
 }
 
-new ResizeObserver(() => render()).observe(viewport)
+new ResizeObserver(resizeStage).observe(viewport)
 $('#model').disabled = true
 sync()
 engine(canvas, render, isIOS)

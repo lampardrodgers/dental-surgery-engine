@@ -566,7 +566,12 @@ export function clinic(canvas) {
     draw()
   }
   reset()
-  new ResizeObserver(resize).observe(canvas)
+  let resizeTimer
+  new ResizeObserver(() => {
+    if (import.meta.env?.MODE !== 'ios' || controls.enabled) return resize()
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(resize, 140)
+  }).observe(canvas)
   controls.addEventListener('change', draw)
   return {
     reset,

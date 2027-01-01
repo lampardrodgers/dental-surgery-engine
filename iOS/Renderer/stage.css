@@ -2,7 +2,7 @@
    supplies all navigation, tools, sheets, files, and playback controls. */
 :root {
   font-family: -apple-system, 'PingFang SC', sans-serif;
-  background: #f5faff;
+  background: transparent;
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   -webkit-text-size-adjust: 100%;
@@ -28,19 +28,54 @@ main:not(.tour) #viewport {
 main.plain:not(.tour) {
   background: #fff;
 }
-main:not(.tour):not(.plain)::before {
-  background:
-    linear-gradient(to bottom, #f5faff, transparent 24%, transparent 72%, #f5faff),
-    radial-gradient(ellipse at 50% 46%, #d9f0fff9, #eff8ffde 51%, #f5faff9c 85%) !important;
+main:not(.tour):not(.plain) {
+  background: transparent;
 }
-#room {
-  filter: blur(4px) saturate(1.1);
+main:not(.tour):not(.plain)::before {
+  background: radial-gradient(ellipse closest-side, #fff8, transparent) !important;
+}
+main:not(.tour) #room {
+  filter: blur(7px) saturate(0.92);
+  opacity: 0.17;
+  mask-image: radial-gradient(ellipse 65% 48% at 50% 48%, black 32%, #000a 72%, transparent);
 }
 #floor {
-  top: 90%;
+  top: 87%;
+  width: 50%;
+  left: 25%;
+  background: radial-gradient(ellipse closest-side, #5778c85e, transparent);
+}
+main:not(.plain) #viewport.whole canvas {
+  filter: drop-shadow(0 10px 11px #476bab29);
 }
 #loading {
   background: #f5faff;
+}
+/* Pearlescent bubbles are decorative. Keep the anatomical views clean. */
+main:not(.plain) #sparkles::before,
+main:not(.plain) #sparkles::after {
+  content: '';
+  position: absolute;
+  width: clamp(18px, 6.2vw, 38px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 30% 22%, #fff 3%, transparent 20%),
+    linear-gradient(150deg, #fff8, #fff1 52%, #badfff88);
+  box-shadow:
+    inset 0 1.2px 1px #fff9,
+    inset -2px -3px 5px #89bbff63,
+    0 5px 11px #4488cf1c;
+  pointer-events: none;
+}
+#sparkles::before {
+  left: 9%;
+  top: 71%;
+}
+#sparkles::after {
+  right: 19%;
+  top: 12%;
+  transform: scale(0.68);
 }
 #sparkles i {
   width: clamp(23px, 7vw, 43px);
@@ -141,15 +176,15 @@ main:not(.tour):not(.plain)::before {
   }
 }
 @media (prefers-color-scheme: dark) {
-  :root,
   #loading {
     background: #101923;
     color: #cce4f8;
   }
   main:not(.tour):not(.plain)::before {
-    background:
-      linear-gradient(to bottom, #101923, transparent 30%, transparent 70%, #101923),
-      radial-gradient(ellipse, #334d67fa, #172636ed 75%) !important;
+    background: radial-gradient(ellipse closest-side, #87b6ff26, transparent) !important;
+  }
+  main:not(.tour) #room {
+    opacity: 0.07;
   }
   /* A light backing only under translucent pixels keeps the canals visible
      against the dark room without brightening the instrument or labels. */
