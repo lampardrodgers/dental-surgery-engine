@@ -100,9 +100,19 @@ try {
       n++
     }
     await click('[data-module=procedure]')
-    for (const index of code === 37 ? [0, 1, 3, 4] : [0, 1]) {
+    for (const index of code === 37 ? [0, 1, 3, 4, 5, 6] : [0, 1, 5, 6]) {
       await click('[data-case="' + index + '"]')
       const line = track('procedure', index, channels)
+      if (index === 5 || index === 6) {
+        const keyframes = index === 5 ? [0, 4.52, 5, 8, line.last] : [0, 4.62, 6, 9, 10, line.last]
+        for (let k = 1; k < keyframes.length; k++) {
+          const from = line.timeAt(keyframes[k - 1])
+          const to = line.timeAt(keyframes[k])
+          await check([code, index, 'forward', k].join('-'), from, to)
+          await check([code, index, 'backward', k].join('-'), to, from)
+          n += 2
+        }
+      }
       for (const [k, task] of treatments[index].tasks.entries()) {
         const slots = task.kind === 'canals' ? channels : 1
         if (task.tool === 'crown' || task.tool === 'trial' || task.tool === 'cement') continue

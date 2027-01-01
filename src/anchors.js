@@ -8,6 +8,7 @@ import {
   isSweep,
   mix,
 } from './sites.js'
+import { oralPoint } from './oral-motion.js'
 import { clamp } from './state.js'
 import { canalRest, debridement, mirrorPoint, scanPoint } from './procedure-motion.js'
 import { smooth, lead } from './timeline.js'
@@ -81,6 +82,8 @@ function lesionPoint(data, index, sample, outer) {
 function restingPoint(data, index, task) {
   const site = data.main
   const tool = task?.tool
+  if (tool === 'ceramic') return [[0, data.top - 1.32, 0], 0]
+  if (index === 5 || index === 6) return oralPoint(data, index, tool)
   if (!task) {
     if (index === 3) return [mirrorPoint(data, index), 1]
     if (index === 4) return [edgeSite(data, 'scaler', 0.21).point, 2]
@@ -145,9 +148,12 @@ function restingPoint(data, index, task) {
 function operationPoint(data, index, sample, contact) {
   const { task, slot, action, practice } = sample
   if (index === 2) return [sample.point || data.highest, 0]
+  if (practice && (index === 5 || index === 6))
+    return oralPoint(data, index, task?.tool, sample.value)
   if (practice && !action?.down && sample.point)
     return [sample.point, task.kind === 'canals' ? 3 : 1]
   if (!task || !sample.n) return restingPoint(data, index, task)
+  const oral = index === 5 || index === 6
   const layer =
     task.kind === 'canals' || task.tool === 'spoon'
       ? 3
@@ -167,6 +173,7 @@ function operationPoint(data, index, sample, contact) {
   }
   if (!action) return sample.time <= lead ? prior() : completed()
   const current = () => {
+    if (oral) return oralPoint(data, index, task.tool, sample.value)
     if (contact) return [contact, layer]
     // Split/section study suppresses the physical tool. Keep a marker
     // in the appropriate layer even if the kit is not being drawn.
@@ -211,8 +218,7 @@ export function landmark(data, mode, index, sample, view, compact, split, contac
       ]
   // A handoff can cross exploded layers. Blend their displacement along
   // with the contact so the guide never teleports by a whole tooth width.
-  const shift = Array.isArray(layer)
-    ? mix(offset[layer[0]], offset[layer[1]], layer[2])
-    : offset[layer]
+  const shiftFor = (i) => (Array.isArray(i) ? mix(shiftFor(i[0]), shiftFor(i[1]), i[2]) : offset[i])
+  const shift = shiftFor(layer)
   return along(point, shift, split)
 }

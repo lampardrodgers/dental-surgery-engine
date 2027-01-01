@@ -214,5 +214,39 @@ export function originalCourses(full) {
         ],
       ],
     ),
+    shortCourse(
+      5,
+      [
+        '观察牙根',
+        '假设已完成检查、知情同意与麻醉。观察这颗已萌出的牙怎样离开牙槽窝，再看看创面如何愈合。',
+      ],
+      [
+        ['loosen', {}],
+        ['extract', {}],
+        ['rinseSocket', { result: '核对牙根和窝壁后，医生按需清洁拔牙窝。蓝色水流表示冲洗范围。' }],
+        ['gauze', {}],
+        ['healSocket', {}],
+      ],
+    ),
+    shortCourse(
+      6,
+      ['观察缺牙区', '从已愈合的缺牙区开始。假设已完成评估、规划与麻醉，本例无需植骨。'],
+      [
+        ['expose', {}],
+        ['osteotomy', {}],
+        ['fixture', {}],
+        [
+          'healingCap',
+          { result: '本例连接愈合基台，牙龈在它周围闭合。圆顶露在牙龈上方，最终牙冠还未安装。' },
+        ],
+        ['integrate', {}],
+        ['uncap', {}],
+        ['abutment', {}],
+        [
+          'ceramic',
+          { result: '取模、制作并试戴后固定牙冠，检查咬合。日后仍需清洁维护与定期复诊。' },
+        ],
+      ],
+    ),
   ]
 }

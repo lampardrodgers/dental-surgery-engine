@@ -128,7 +128,7 @@ try {
     console.log('Disease', i, 'min pixels changed', Math.min(...deltas))
   }
   await click('[data-module=procedure]')
-  for (const index of [0, 1, 3, 4]) {
+  for (const index of [0, 1, 3, 4, 5, 6]) {
     await caseAt(index)
     const line = track('procedure', index, 3)
     assert.equal(await playing(), false)

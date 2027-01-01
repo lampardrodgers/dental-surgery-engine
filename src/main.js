@@ -3,7 +3,7 @@ import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
 import { featureByName } from './features.js'
-import { annotations } from './annotations.js'
+import { annotations, oralSplit } from './annotations.js'
 import { makePlayer } from './player.js'
 import { mix, canalPoint } from './sites.js'
 import { createPractice } from './practice.js'
@@ -227,7 +227,10 @@ function updateLabels(refine = false) {
       name +
       '</text>'
   }
-  if (s.tags && s.module && s.view !== 'explode') {
+  // Fold labels back into a key before the separated parts overlap.
+  // A narrow stage must never substitute the natural tooth tissue list.
+  const key = s.view !== 'explode' || (s.effect?.oral && s.explode <= 0.45)
+  if (s.tags && s.module && key) {
     const items = annotations(s, app.sites)
     const note = player.noteFrame
     // While a tool or camera moves keep the key together. Projected
@@ -294,18 +297,23 @@ function updateLabels(refine = false) {
       }
     } else {
       const row = note ? note.strip : h < 390 || w < 620
+      // Reserve one centered row for swatches on small screens. Fit the
+      // measured label lengths, including the five-part implant section.
+      const legendWidth = items.reduce((sum, { name }) => sum + name.length * 12 + 36, 0)
+      const scale = row ? Math.min(1, (w - 8) / legendWidth) : 1
+      let start = (w / scale - legendWidth) * 0.5
       for (const [i, { name, tone }] of items.entries()) {
-        const x = row
-          ? w * 0.5 +
-            (i - (items.length - 1) / 2) * Math.min(96, w / items.length) -
-            name.length * 5 -
-            6
-          : note
-            ? note.x + 18
-            : w - 166
+        const x = row ? start + 11 : note ? note.x + 18 : w - 166
         const y = note ? note.tagRow + (row ? 0 : i * 30) : row ? h - 17 : 60 + i * 30
+        start += name.length * 12 + 36
         text +=
-          '<rect x="' +
+          '<g transform="translate(0 ' +
+          y +
+          ') scale(' +
+          scale +
+          ') translate(0 ' +
+          -y +
+          ')"><rect x="' +
           (x - 9) +
           '" y="' +
           (y - 14) +
@@ -323,10 +331,10 @@ function updateLabels(refine = false) {
           (y + 2) +
           '" fill="#34547b" font-size="12">' +
           name +
-          '</text>'
+          '</text></g>'
       }
     }
-  } else if (w < 620 && s.tags && !cam.compact) {
+  } else if (w < 620 && s.tags && !cam.compact && !s.effect?.oral) {
     text = layers
       .flatMap(([n, c], i) => (s.opacity[i] ? [{ n, c }] : []))
       .map(({ n, c }, i) => {
@@ -350,25 +358,38 @@ function updateLabels(refine = false) {
       })
       .join('')
   } else if (s.tags && s.explode > 0.45) {
+    const oral = oralSplit(s.effect)
+    const font = oral && w < 620 ? clamp(Math.floor(cam.unit * s.explode * 3.6), 10, 13) : 13
     for (const [i, a] of [
       [0, -23.4],
       [1, -7.8],
       [3, 7.8],
       [2, 23.4],
     ]) {
-      const [x, y] = cam.project(
+      if (oral && !oral[i]) continue
+      const [title, baseline] = oral
+        ? oral[i]
+        : [i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0], -9]
+      const [x, bottom] = cam.project(
         cam.compact
-          ? [(i === 0 || i === 3 ? -8 : 8) * s.explode, (i < 2 ? 10 : -10) * s.explode - 9, 0]
-          : [a * s.explode, -9, 0],
+          ? [
+              (i === 0 || i === 3 ? -8 : 8) * s.explode,
+              (i < 2 ? 10 : -10) * s.explode + baseline - (oral && i === 0 ? s.explode * 4 : 0),
+              0,
+            ]
+          : [a * s.explode, baseline - (oral && i === 0 ? s.explode * 5 : 0), 0],
       )
+      const y = bottom + (oral ? 6 : 0)
       if (s.opacity[i])
         text +=
           '<text x="' +
           x +
           '" y="' +
           y +
-          '" text-anchor="middle" font-size="13" fill="#536d93">' +
-          (i === 3 && s.effect?.endo && s.effect.chamber >= 1 ? '髓腔与根管' : layers[i][0]) +
+          '" text-anchor="middle" font-size="' +
+          font +
+          '" fill="#536d93">' +
+          title +
           '</text>'
     }
   } else if (s.tags) {
@@ -475,9 +496,14 @@ function updateLabels(refine = false) {
           ? featureByName(text.textContent, s.effect)
           : layers.findIndex(([name]) => name === text.textContent)
         if (id < 0) continue
-        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g')
+        // Swatches already share a scaled SVG group on compact layouts.
+        const grouped = text.parentNode !== labels
+        const g = grouped
+          ? text.parentNode
+          : document.createElementNS('http://www.w3.org/2000/svg', 'g')
         g.dataset.layer = id
         g.classList.toggle('inspecting', s.highlight === id)
+        if (grouped) continue
         const elements = [text]
         let prev = text.previousElementSibling
         while (prev && ['circle', 'path', 'rect'].includes(prev.tagName)) {
@@ -631,7 +657,7 @@ function switchView(name) {
   if (s.module && (name === 'whole' || name === 'anatomy')) {
     const disease = s.module === 'disease'
     const front = app.sites.front
-    const idx = disease ? caseIndex : caseIndex === 4 ? 7 : caseIndex === 3 ? 1 : 0
+    const idx = disease ? caseIndex : [4, 5, 6].includes(caseIndex) ? 7 : caseIndex === 3 ? 1 : 0
     if (name === 'whole') {
       if ([0, 2, 6].includes(idx)) {
         s.yaw = front ? Math.PI - 0.16 : -0.23
@@ -664,6 +690,11 @@ function switchView(name) {
       }
       if (idx === 3) s.yaw = 0.22
     }
+  }
+  if (s.module === 'procedure' && [5, 6].includes(caseIndex) && name !== 'explode') {
+    // Allow space for the alveolar ridge below the tooth.
+    s.zoom = 0.89
+    s.pan = [0, -0.64]
   }
   if (!s.module) s.tags = name === 'explode' || name === 'anatomy'
   s.rotate = false
@@ -954,7 +985,7 @@ click('#about', () => {
       '<p>选择图层名称调节透明度，点瞄准图标单独查看。解剖视图沿根管开窗，剖切视图可查看平面截面。</p>' +
       '<p>手术演示可切换简化版和完整版。切换后会暂停并尽量对齐当前操作，直接切回可回到原位置。两版练习在本次使用中各自保留进度，导出时保存当前版本。</p>' +
       '<p>拖动演示进度条查看任意时刻，点「目录」跳至步骤开头，点数字看本步结果。橙色圆环指向病变，青绿色圆环跟随治疗位置。点对话框按钮可收起说明，标签按钮可切换组织和材料标注。</p>' +
-      '<p>手动旋转、平移或缩放可接管镜头。点进度条旁的准星恢复跟随。四套治疗示例都可中途接手练习。操作时按住编号或光点，松手暂停。遇到观察步骤，查看模型和说明后点「确认并继续」。点「定位器械」回到操作视角。「导出模型」可保存进度。</p>' +
+      '<p>手动旋转、平移或缩放可接管镜头。点进度条旁的准星恢复跟随。六套治疗示例都可中途接手练习。拔牙后可以观察牙槽窝愈合。种植牙从已愈合的缺牙区开始，切到拆解视图可分别查看牙冠、基台、种植体与牙槽骨。操作时按住编号或光点，松手暂停。遇到观察步骤，查看模型和说明后点「确认并继续」。点「定位器械」回到操作视角。「导出模型」可保存进度。</p>' +
       (touch
         ? ''
         : '<p>键盘可用空格控制播放，聚焦进度条后用方向键微调，按住 Shift 加大步长。练习中按 Tab 选点，按 Enter 分次推进。</p>') +

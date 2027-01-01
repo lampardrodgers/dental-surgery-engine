@@ -39,6 +39,8 @@ scan 与 bundles 仅使用公开样例 Full_Tooth_Micro-CT_Scans_Video.mp4 的�
 - 橡皮障隔离、根管探查、工作长度和影像核对参考 [AAE 治疗标准](https://www.aae.org/specialty/wp-content/uploads/sites/2/2019/11/TreatmentStandards_2019.pdf)，滑行通道和试尖参考[根管治疗临床研究](https://pmc.ncbi.nlm.nih.gov/articles/PMC10453118/)及[根管充填综述](https://pmc.ncbi.nlm.nih.gov/articles/PMC11991912/)。本例在根充后做全冠，其他牙齿的修复选择可能不同。
 - 数字取模、临时冠和最终修复参考 Cleveland Clinic 的[牙列印模](https://my.clevelandclinic.org/health/diagnostics/22671-dental-impressions)和[分次牙冠修复](https://my.clevelandclinic.org/health/treatments/10923-dental-crowns)。口扫与咬合纸仅展示单牙位置。
 - 龈上、龈下处理和复评的区别参考 [ADA 牙周清洁说明](https://www.mouthhealthy.org/all-topics-a-z/scaling-and-root-planing)与 [EFP 牙周治疗阶段说明](https://www.efp.org/publications-hub/what-are-the-choices-for-clinicians-when-moving-to-step-3-of-periodontal-therapy/)。龈下清创适用于本例，不是每次洁牙的固定步骤。牙龈变化用于说明复评时点，不代表治疗后立即消肿或牙槽骨再生。
+- 已萌出牙的普通拔除、拔牙窝检查、压迫止血与创面愈合参考 [Cleveland Clinic 拔牙说明](https://my.clevelandclinic.org/health/treatments/22120-tooth-extraction)。模型把牙根周围的活动间隙放大，并压缩了愈合时间。复杂拔除、缝合与植骨需个别评估。
+- 已愈合缺牙区的单颗种植修复参考 [Mayo Clinic 种植牙手术说明](https://www.mayoclinic.org/tests-procedures/dental-implant-surgery/about/pac-20384622)和 [Leeds Teaching Hospitals 种植治疗说明](https://www.leedsth.nhs.uk/patients/resources/dental-implants/)。本例采用一期愈合，复查后再完成修复，与拔牙示例各自独立。软组织开口、骨内预备及骨结合为简化示意，基台配色用于区分部件。
 
 病损、去除和充填均由几何函数生成。器械、牙槽骨与牙龈使用简化造型。三处去龋目标、根管引线、动画时长和颜色仅用于交互，不能作为操作顺序、角度、剂量、工作长度或疗效的依据。检查、疼痛管理、测长、影像复核和随访均为教学提示或模型动画。没有真实病历、诊断功能或可用的临床测量值。每颗牙的治疗过程是一个示范，不代表该牙位都需要或适合同一种修复方式。
 

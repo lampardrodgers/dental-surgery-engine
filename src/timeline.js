@@ -245,6 +245,8 @@ export function blendShot(a, b, t) {
   }
 }
 function primary(index, sites) {
+  if (index === 5) return shot('anatomy', -0.22, 0.14, 0.9, 0, -0.78)
+  if (index === 6) return shot('whole', -0.31, 0.53, 0.89, 0, -3.8)
   if (index === 3) return shot('whole', 0.41, 0.41, 0.94)
   if (index === 4) return shot('whole', -0.32, 0.15, 0.93)
   return shot('anatomy', sites.front ? 1.37 : -0.31, sites.front ? 0.13 : 0.24)
@@ -253,6 +255,36 @@ export function taskShot(index, phase, sites, edition = 'full') {
   const task = plansFor(edition)[index]?.tasks[phase]
   if (!task) return primary(index, sites)
   const { tool, kind } = task
+  if (index === 5) {
+    if (tool === 'release' || tool === 'comfort') return shot('whole', -0.16, 0.42, 0.89, 0, -0.3)
+    if (tool === 'extract') return shot('anatomy', -0.16, 0.1, 0.63, 0, 4.3)
+    if (
+      tool === 'inspectSocket' ||
+      tool === 'rinseSocket' ||
+      tool === 'gauze' ||
+      tool === 'aftercare'
+    )
+      return shot('whole', -0.23, 0.94, 0.91, 0, -2.01)
+    if (tool === 'healSocket') return shot('anatomy', -0.13, 0.22, 0.9, 0, -3.21)
+    return primary(index, sites)
+  }
+  if (index === 6) {
+    if (tool === 'expose' || tool === 'comfort') return shot('whole', -0.27, 0.83, 0.95, 0, -1.5)
+    if (tool === 'fixture') return shot('anatomy', -0.14, 0.1, 0.82, 0, 0.55)
+    if (tool === 'implantScan' || tool === 'woundCheck')
+      return shot('whole', -0.34, 0.5, 0.92, 0, -1.27)
+    if (tool === 'ceramic') return shot('anatomy', -0.18, 0.15, 0.74, 0, 1.8)
+    if (tool === 'bite') return shot('whole', -0.28, 0.35, 0.85, 0, 1.3)
+    if (tool === 'implantReview') return shot('anatomy', -0.23, 0.12, 0.93, 0, -0.4)
+    return shot(
+      'anatomy',
+      -0.16,
+      0.16,
+      0.92,
+      0,
+      tool === 'integrate' || tool === 'implantPlan' ? -3.06 : -0.78,
+    )
+  }
   if (tool === 'debride') {
     const zoom = Math.min(1.11, 7.8 / (sites.profile.radii[0] + 2.3))
     return shot('anatomy', 0.06, 0.13, zoom, 0, 0.78)
@@ -295,11 +327,20 @@ export function lessonCamera(index, pos, sites, line) {
     ms = (pos - phase) * duration
   const current = taskShot(index, phase, sites, line.edition)
   const sealed = shot('anatomy', -0.28, 0.16, 0.96)
+  const socket = shot('anatomy', -0.17, 0.32, 0.89, 0, -3.22)
+  const previous = line.plan.tasks[phase - 1]?.tool
   const prior =
-    line.plan.tasks[phase - 1]?.tool === 'cement'
+    previous === 'cement'
       ? sealed
-      : taskShot(index, phase - 1, sites, line.edition)
+      : previous === 'extract'
+        ? socket
+        : taskShot(index, phase - 1, sites, line.edition)
   const task = line.plan.tasks[phase]
+  if (task.tool === 'extract' && ms >= lead) {
+    // Frame the roots as they leave, then settle on the empty socket.
+    // The next shot starts here even after a backward seek.
+    return blendShot(current, socket, smooth(ms, lead + 0.61 * passTime(task), duration - 95))
+  }
   if (task.tool === 'cement') {
     const { value } = demoFrame(index, phase, sites.paths.length, ms, line.edition)
     return blendShot(current, sealed, smooth(value, 0.63, 0.99))
@@ -317,9 +358,13 @@ export function lessonCamera(index, pos, sites, line) {
   if (ms < lead) return blendShot(prior, current, smooth(ms, 0, lead))
   if (phase === count - 1 && ms > duration - tail) {
     const end =
-      index === 4
-        ? primary(index, sites)
-        : shot('anatomy', sites.front && index !== 3 ? 1.36 : -0.28, 0.16, 0.96)
+      index === 5
+        ? shot('whole', -0.23, 0.7, 0.86, 0, -3.5)
+        : index === 6
+          ? shot('anatomy', -0.23, 0.12, 0.93, 0, -0.4)
+          : index === 4
+            ? primary(index, sites)
+            : shot('anatomy', sites.front && index !== 3 ? 1.36 : -0.28, 0.16, 0.96)
     return blendShot(current, end, smooth(ms, duration - tail, duration))
   }
   return current

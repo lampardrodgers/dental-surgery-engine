@@ -52,7 +52,7 @@ test('All FDI procedures preserve camera position and material amounts across ha
   for (const code of fdiCodes) {
     const d = info(code),
       sites = { front: d.index < 4, profile: d, paths: d.paths }
-    for (const index of [0, 1, 3, 4]) {
+    for (const index of [0, 1, 3, 4, 5, 6]) {
       const line = track('procedure', index, d.channels)
       const plan = treatments[index]
       assert.equal(line.last, plan.tasks.length)
@@ -88,9 +88,11 @@ test('All FDI procedures preserve camera position and material amounts across ha
               'scan',
               'margin',
               'bite',
+              'implantScan',
+              'rinseSocket',
               'probe',
             ].includes(task.tool) ||
-            (task.kind === 'observe' && task.tool !== 'review')
+            (task.kind === 'observe' && !['review', 'integrate', 'healSocket'].includes(task.tool))
           ) {
             assert.deepEqual(sample.effect, starting.effect)
             assert.deepEqual(sample.effect, done.effect)

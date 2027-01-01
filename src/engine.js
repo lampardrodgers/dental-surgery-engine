@@ -27,11 +27,16 @@ import {
   Vector3,
 } from 'three'
 import source from './tooth.glsl?raw'
+import oralSource from './oral.glsl?raw'
+import { oralDimensions, oralUniforms } from './oral-motion.js'
 import inspect from './inspect.glsl?raw'
 import effects from './effects.glsl?raw'
 import { cutField } from './edit.js'
 import { featureShader, instrumentID } from './features.js'
-const fragment = source.replace('// EFFECTS', featureShader + '\n' + effects)
+const fragment = source
+  .replace('// MATERIAL_IDS', featureShader)
+  .replace('// EFFECTS', effects)
+  .replace('// ORAL_SCENE', oralDimensions + '\n' + oralSource)
 import { depth, loadVolumes } from './volume.js'
 
 const vertex = `
@@ -365,13 +370,16 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       ? exploreMat
       : state.module === 'disease'
         ? getMaterial('disease', { DISEASE: 1 })
-        : fx.manual
-          ? getMaterial('manual', { MANUAL: 1 })
-          : fx.endo
-            ? state.explode
-              ? getMaterial('endoSplit', { ENDO_SPLIT: 1 })
-              : getMaterial('endo', { ENDODONTICS: 1 })
-            : getMaterial('restore', { RESTORE: 1 })
+        : fx.oral
+          ? getMaterial('oral', { ORAL: 1 })
+          : fx.manual
+            ? getMaterial('manual', { MANUAL: 1 })
+            : fx.endo
+              ? state.explode
+                ? getMaterial('endoSplit', { ENDO_SPLIT: 1 })
+                : getMaterial('endo', { ENDODONTICS: 1 })
+              : getMaterial('restore', { RESTORE: 1 })
+    if (fx.oral) oralUniforms(uniform, sites, fx)
     const decay = fx.decay || 0
     const fracture = fx.fracture || 0
     const flare = fx.flare || 0
@@ -396,12 +404,14 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     if (state.module) {
       const side = state.open ? casePlane >= 2 : state.normal[0]
       const front = state.open ? casePlane < 2 : state.normal[2]
-      c.toothSpan = grid.toothSpan(
-        c.right,
-        profile.sign,
-        side ? state.cut + (state.open && casePlane === 3 ? sites.base[0] : 0) : Infinity,
-        front ? state.cut + (state.open && casePlane === 0 ? 1.5 : 0) : Infinity,
-      )
+      c.toothSpan = fx.oral
+        ? [-uniforms.bed.value[0], uniforms.bed.value[0]]
+        : grid.toothSpan(
+            c.right,
+            profile.sign,
+            side ? state.cut + (state.open && casePlane === 3 ? sites.base[0] : 0) : Infinity,
+            front ? state.cut + (state.open && casePlane === 0 ? 1.5 : 0) : Infinity,
+          )
     }
     if (state.module) {
       uniform('entry', site.point[0], site.point[1], site.point[2], site.radius)
@@ -568,19 +578,22 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       (useClipPlane
         ? '|p:' + state.normal[0] + ',' + state.normal[1] + ',' + state.normal[2] + ',' + state.cut
         : '')
-    uniform(
-      'envelope',
-      grid.project(
-        c,
-        state.worn ? 1 : profile.sign,
-        state.explode,
-        gridKey,
-        width,
-        height,
-        ratio,
-        clipPlane,
-      ),
-    )
+    // A fixed tooth occupancy grid cannot describe an empty site or
+    // lifted components. The oral shader clips each part independently.
+    if (!fx.oral)
+      uniform(
+        'envelope',
+        grid.project(
+          c,
+          state.worn ? 1 : profile.sign,
+          state.explode,
+          gridKey,
+          width,
+          height,
+          ratio,
+          clipPlane,
+        ),
+      )
     uniform('bounded', +bounded)
     const area = bounded ? grid.rect : null
     function drawVolume(destination, clip) {

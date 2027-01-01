@@ -155,6 +155,10 @@ try {
   await finish(3)
   await select(4)
   await finish(4)
+  for (const index of [5, 6]) {
+    await select(index)
+    await finish(index)
+  }
   assert.deepEqual(errors, [])
   console.log(
     'Offline practice, mid-treatment restore, 1 / 2 / 3 / 4 canals, wisdom tooth and mobile checks passed',

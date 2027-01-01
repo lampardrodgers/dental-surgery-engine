@@ -249,6 +249,23 @@ export function makePlayer({ s, sites, render, svg, slider, begin }) {
     set($('#elapsed'), readable(time) + ' / ' + readable(line.total))
   }
   function materialTitle(tool) {
+    if (['release', 'loosen', 'extract', 'expose', 'osteotomy'].includes(tool)) return '处理对象'
+    if (
+      [
+        'verifySite',
+        'inspectSocket',
+        'aftercare',
+        'healSocket',
+        'implantPlan',
+        'woundCheck',
+        'integrate',
+        'implantReview',
+      ].includes(tool)
+    )
+      return '核对要点'
+    if (tool === 'implantScan') return '记录内容'
+    if (tool === 'rinseSocket') return '冲洗用液'
+    if (tool === 'gauze') return '观察重点'
     if (['bur', 'spoon', 'file'].includes(tool)) return '处理对象'
     if (
       [

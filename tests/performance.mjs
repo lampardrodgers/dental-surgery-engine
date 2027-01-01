@@ -191,7 +191,14 @@ try {
     console.log(label, JSON.stringify(stats))
   }
   const courses = process.argv.includes('--courses')
-  if (!courses) {
+  if (process.argv.includes('--oral')) {
+    await click('[data-module=procedure]')
+    for (const index of [5, 6]) {
+      await click('[data-case="' + index + '"]')
+      for (const [k, task] of treatments[index].tasks.entries())
+        if (task.kind !== 'observe') await bench(task.tool, k, index)
+    }
+  } else if (!courses) {
     await click('[data-module=disease]')
     await click('[data-case="3"]')
     await bench('caries', 3, null)
@@ -204,7 +211,7 @@ try {
       await bench(treatments[1].tasks[k].tool, k, 1)
     }
   } else await click('[data-module=procedure]')
-  const indices = courses ? [0, 1, 3, 4] : process.argv.includes('--full') ? [1] : []
+  const indices = courses ? [0, 1, 3, 4, 5, 6] : process.argv.includes('--full') ? [1] : []
   for (const index of indices) {
     if (courses) await click('[data-case="' + index + '"]')
     // Run the entire timeline with uninterrupted instrument handoffs.

@@ -1,6 +1,6 @@
 # 牙齿实验室 · Dental Surgery Engine
 
-基于 Three.js 的彩色恒牙、病变与手术演示工作台。可以转动牙齿、逐层拆解，亲手完成龋齿修复、根管治疗、牙冠修复和牙周洁治四套示例。16 种原创牙型左右配对，覆盖 32 个恒牙牙位和智齿。另附一个用公开显微 CT 样例重建的三根磨牙标本，可对照观察。
+基于 Three.js 的彩色恒牙、病变与手术演示工作台。可以转动牙齿、逐层拆解，亲手完成龋齿修复、根管治疗、牙冠修复、牙周洁治、拔牙和种植牙六套示例。16 种原创牙型左右配对，覆盖 32 个恒牙牙位和智齿。另附一个用公开显微 CT 样例重建的三根磨牙标本，可对照观察。
 
 当前分支 `main` 提供 Three.js 网页版。iPhone 和 iPad 用户可前往 [iOS 分支](https://github.com/lampardrodgers/dental-surgery-engine/tree/ios) 下载 App 工程和模拟器版本。
 
@@ -14,9 +14,9 @@
 
 [下载新旧画面对照](https://github.com/lampardrodgers/dental-surgery-engine/releases/download/V0.18.1/Dental-Studio-Review.html) 后可离线切换龋损阶段，比较牙弓、牙冠、髓室和神经分支。
 
-配套录像由 V0.18.1 的离线工作台录制，包含 19 个章节和 88 条可选中文字幕。也可按病例下载单独的演示与练习录像。
+配套录像由 V0.20.0 的离线工作台录制，包含 23 个章节和 112 条可选中文字幕。也可按病例下载单独的演示与练习录像。
 
-[龋齿修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Caries.mp4) · [根管治疗](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Root-Canal.mp4) · [牙冠修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Crown.mp4) · [牙周洁治](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Scaling.mp4)
+[龋齿修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Caries.mp4) · [根管治疗](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Root-Canal.mp4) · [牙冠修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Crown.mp4) · [牙周洁治](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Scaling.mp4) · [拔牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Extraction.mp4) · [种植牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Implant.mp4)
 
 | 模式 | 可操作内容 |
 | --- | --- |
@@ -24,7 +24,7 @@
 | 全口牙弓 | 调整开合、查看单颌、切换牙龈和编号、选择进入单牙 |
 | 结构探索 | 切换笑脸、指向组织双向高亮、显隐七个图层、单独查看、透明叠加、三轴剖切、分层拆解 |
 | 病变演示 | 窝沟龋或舌面龋、邻面龋、根面龋、折裂、牙髓炎、牙体磨损、根尖周炎、牙周病 |
-| 手术演示 | 龋齿修复、根管治疗、牙冠修复、牙周洁治，简化版共 23 步，完整版共 64 步。两版均支持演示和练习，另有自由去除 |
+| 手术演示 | 龋齿修复、根管治疗、牙冠修复、牙周洁治、拔牙、种植牙，简化版共 36 步，完整版共 88 步。两版均支持演示和练习，另有自由去除 |
 | 导出模型 | 下载预制 GLB，或用 JSON 保存和恢复当前演示 |
 
 ### 在手机浏览器中操作
@@ -100,8 +100,10 @@
 | 根管治疗 | 9 步 | 26 步 | 诊断与影像、麻醉与隔离、开髓、寻找根管口、测长、滑行通道、成形与冲洗、干燥、试尖、根充与影像复核、冠方封闭、修复和随访 |
 | 牙冠修复 | 4 步 | 14 步 | 评估、比色、建核、预备、数字取模与咬合记录、临时保护、制作、取临时冠、试戴、粘固、清理余胶与复查 |
 | 牙周洁治 | 3 步 | 9 步 | 牙周探诊、清洁指导、舒适度评估、龈上洁治、本例所需的龈下清创、选择性抛光、护理、复评与维护 |
+| 拔牙 | 5 步 | 10 步 | 评估与麻醉确认、分离龈缘、松动和整牙拔除、核对牙根与窝壁、清洁、止血、术后安排和复诊 |
+| 种植牙 | 8 步 | 14 步 | 评估与规划、麻醉确认、显露和预备、植入、连接愈合基台、复查与骨结合、更换基台、取模、试戴固定、咬合检查和维护 |
 
-四套示例仅供学习，步数不含起始观察画面。根管治疗示例包含后续全冠修复。实际治疗方案、复诊安排与材料依个体情况而异。[课程依据与示意范围](ATTRIBUTION.md)
+六套示例仅供学习，步数不含起始观察画面。根管治疗示例包含后续全冠修复。实际治疗方案、复诊安排与材料依个体情况而异。[课程依据与示意范围](ATTRIBUTION.md)
 
 **两种冲洗有不同的用途。** 龋齿修复用牙科用水带走窝洞里的碎屑，旁边的吸唾器带走积液。根管治疗示例用次氯酸钠冲洗液帮助清理管内残留。蓝色用于显示流向和范围。器械和液体的运动经过简化，清理与冲洗分开展示以便观察。[教学资料与限制](ATTRIBUTION.md)
 
@@ -109,7 +111,7 @@
 
 ### 亲手修复一颗牙
 
-在「手术演示」中选择四套示例中的任意一套，点击「动手练习」。也可以在播放中途点「动手练习」，接着完成当前操作。比如第二条根管冲洗到一半时接手，第一条的结果和第二条的部分进度都会保留。建议先用默认 37 号牙熟悉界面，再切换到 14 或 16 号观察根管的差别。
+在「手术演示」中选择六套示例中的任意一套，点击「动手练习」。也可以在播放中途点「动手练习」，接着完成当前操作。比如第二条根管冲洗到一半时接手，第一条的结果和第二条的部分进度都会保留。建议先用默认 37 号牙熟悉界面，再切换到 14 或 16 号观察根管的差别。
 
 - 检查、影像复核和随访等观察步骤不会生成虚拟操作目标。旋转模型查看要点后，点「确认并继续」。
 - 鼠标或手指按住蓝色编号，或按住引线另一端的光点。绿色进度环转满后，换下一个编号。同一步的各区域可按任意顺序完成。键盘可用 Tab 选择编号，按 Enter 分次推进。
@@ -134,6 +136,16 @@
 
 ![龈下沉积物与根面](docs/debridement.png)
 
+**拔牙**以一颗已萌出的牙为例。观察牙冠和牙根一同离开后留下的牙槽窝，继续播放可以看到血凝块形成、牙龈覆盖和骨组织改建。拖动时间轴可对照牙根与窝壁的形状。
+
+![拔牙钳与牙槽窝](docs/extraction.png)
+
+**种植牙**从另一处已愈合的单牙缺失区开始。蓝绿色的愈合基台在复查后取下，再换成金色的修复基台。使用「解剖」观察骨内螺纹，「剖切」查看连接处，或在「拆解」中打开标注逐件辨认。
+
+![种植体进入预备好的牙槽骨](docs/implant.png)
+
+![拆解查看牙冠、修复基台、种植体与牙槽骨](docs/implant-parts.png)
+
 ### 自由去除与保存
 
 选择「手术演示 → 自由去除」，单击模型做一次球形去除，连续单击可以加深。开启「连续牙钻」后可沿表面按住拖动，一次撤销可移除整笔。关闭工具后可以转动牙齿。每颗牙单独保留编辑历史，JSON 只保存当前牙位，编辑不会改写原始数据。GLB 下载提供预制模型，病变和练习状态使用 JSON 保存。
@@ -156,8 +168,8 @@ npm run dev
 - `npm run test:mobile` 在 Edge 触屏模拟环境验证双指缩放和平移、单指旋转、抽屉、选牙、长按、材料提示和横竖屏切换。设置 `TEST_URL` 可以对已部署的静态网页执行同样的测试。
 - `npm run test:layout` 在五种桌面尺寸下测量说明卡与牙体边缘的实际距离，对比各模式的底部菜单位置，检查上方状态、平移避让、治疗前后对照和练习按钮。
 - `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--simple` 检查简化版，附加 `--phone` 使用手机视窗和触摸输入。两项可同时使用。`npm run test:caries` 比较早期受损范围在后续各阶段的保留情况和倒拖结果。
-- `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。`npm run bench -- --courses` 可连续播放四套完整流程，分别统计时间轴刷新、器械活动期间最长绘制间隔和静止后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
-- `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出四套示例及练习片段。
+- `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。`npm run bench -- --oral --gpu` 可单独测量拔牙与种植牙。`npm run bench -- --courses` 可连续播放六套完整流程，分别统计时间轴刷新、器械活动期间最长绘制间隔和静止后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
+- `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出六套示例及练习片段。
 
 ### 修复与根管治疗的性能测量
 

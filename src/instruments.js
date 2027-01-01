@@ -6,6 +6,8 @@ import {
   mirrorPoint,
   scanPoint,
 } from './procedure-motion.js'
+import { oralInstruments } from './oral-instruments.js'
+import { oralPoint, scanPost } from './oral-motion.js'
 import { insertion } from './canal-motion.js'
 import { chairside } from './chairside.js'
 import { crownShell } from './crown.js'
@@ -238,6 +240,7 @@ function scaler(g) {
   cyl(g, alloy, 0, 9.13, 0, 0.163, 2.01)
 }
 const alias = {
+  implantScan: 'scan',
   base: 'inject',
   baseLight: 'lamp',
   temporary: 'crown',
@@ -289,6 +292,7 @@ function streams(scene) {
 }
 
 export function anchorsFor(task, sites, index) {
+  if (index === 5 || index === 6) return [oralPoint(sites, index, task.tool, 0)[0]]
   const site = sites.main
   if (task.tool === 'mirror') return [mirrorPoint(sites, index)]
   if (task.tool === 'core') return [corePoint(sites, 0.46)]
@@ -331,6 +335,7 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
     props[tool] = build(p)
     tools[tool] = p
   }
+  const oralRig = oralInstruments(scene, syringe)
   const flow = streams(scene)
   const canal = group(scene)
   const drop = ball(canal, bright, 0, 0, 0, 0.146)
@@ -463,7 +468,13 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
     let direction = normal.clone(),
       scale = sites.front ? 0.78 : 1
     flow(false)
-    if (action.free) {
+    const oral =
+      (action.index === 5 || action.index === 6) && tool !== 'bite' && tool !== 'implantScan'
+    const oralTip = oralRig(sites, oral ? action : null, flow, cam)
+    if (oral) {
+      shaft.visible = false
+      contact = v(...oralTip)
+    } else if (action.free) {
       pos.copy(v(...action.free))
       direction.copy(cam.up).multiplyScalar(0.82).addScaledVector(cam.forward, 0.57).normalize()
       props.bur.rotation.y = t * 67
@@ -536,18 +547,19 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
       const pose = debridement(sites, t)
       pos.set(...pose.point)
       direction.set(...pose.direction)
-    } else if (tool === 'bite' || tool === 'scan') {
+    } else if (tool === 'bite' || model === 'scan') {
       direction.set(0, 1, 0)
       if (tool === 'bite') {
         pos.set(...sites.summit)
         pos.y += 0.015 + 0.41 * wave ** 2
         scale = sites.front ? 0.78 : 1.1
       } else {
-        pos.set(...scanPoint(sites, t))
+        pos.set(...(tool === 'implantScan' ? scanPost(sites, t) : scanPoint(sites, t)))
         scale = sites.front ? 0.85 : 1
         // Keep the body above adjacent cusps and extend the light to the
         // prepared surface. The scanner head never follows the beam into it.
-        const reach = Math.max(1.49, (sites.top - 0.22 - pos.y) / scale + 1.12)
+        const reach =
+          tool === 'implantScan' ? 1.49 : Math.max(1.49, (sites.top - 0.22 - pos.y) / scale + 1.12)
         props.scan.light.visible = down
         props.scan.light.scale.y = reach / 1.49
         props.scan.head.position.y = reach + 0.37
@@ -665,7 +677,7 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
     if (tool === 'file' || tool === 'glide') shaft.rotateY((slot + t) * 33)
     if (tool === 'dam') shaft.quaternion.identity()
     // A section or translucent teaching view should not occlude the guide.
-    if (action.overlay) renderer.clearDepth()
+    if (action.overlay && !oral) renderer.clearDepth()
     const saved = highlighted ? new Map() : null
     if (highlighted)
       scene.traverseVisible((o) => {

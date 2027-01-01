@@ -1,31 +1,11 @@
+import { step, check, chapter, comfort, bite } from './course-steps.js'
+import { extraction, implant } from './oral-courses.js'
 import { originalCourses } from './simple.js'
 
 // Timings control the animation only. The same chapters drive playback,
 // practice, native controls and the file format on both platforms.
 // Visual split of the illustrative filling, not a clinical dimension.
 export const firstLayer = 0.48
-const step = (tool, title, device, material, result, hint, ms = 1550, kind = 'single') => ({
-  tool,
-  title,
-  device,
-  material,
-  result,
-  hint,
-  ms,
-  kind,
-})
-const check = (tool, title, focus, detail, result, hint) =>
-  step(tool, title, focus, detail, result, hint, 1750, 'observe')
-const chapter = (group, ...tasks) => tasks.map((task) => ({ ...task, group }))
-
-const comfort = check(
-  'comfort',
-  '确认麻醉与舒适度',
-  '病史与疼痛评估',
-  '按需局部麻醉',
-  '医生结合病史与治疗范围选择麻醉方案，确认患者舒适后再继续。本图不演示注射。',
-  '确认本例已完成疼痛评估，并与患者约定暂停信号。',
-)
 const isolate = step(
   'dam',
   '橡皮障隔离',
@@ -43,15 +23,6 @@ const prepare = step(
   '车针修整牙冠外层，给修复冠留出空间。沿牙颈部观察预备边缘。',
   '按住光点，跟随车针看牙冠轮廓逐渐缩小。',
   4760,
-)
-const bite = step(
-  'bite',
-  '检查与调整咬合',
-  '咬合纸夹',
-  '咬合纸',
-  '咬合纸帮助定位过早接触。医生会结合患者感受调整、抛光并复核。单牙视图仅示意记录位置。',
-  '按住光点，看咬合纸移到牙尖或切缘，留意接触区域。',
-  1740,
 )
 const crownSequence = [
   ...chapter(
@@ -552,6 +523,8 @@ export const treatments = [
       ),
     ],
   },
+  extraction,
+  implant,
 ]
 
 const simplified = originalCourses(treatments)
@@ -652,6 +625,27 @@ export function treatmentEffect(index, phase, values = [], channels = 4, edition
       calculus: 1 - at('scaler'),
       subgingival: simple ? 0 : 1 - at('debride'),
       buff: at('buff'),
+    }
+  if (index === 5)
+    return {
+      oral: 'extraction',
+      release: simple ? 0 : at('release'),
+      loosen: at('loosen'),
+      extract: at('extract'),
+      clot: at('gauze'),
+      healing: at('healSocket'),
+    }
+  if (index === 6)
+    return {
+      oral: 'implant',
+      expose: at('expose'),
+      socket: at('osteotomy'),
+      fixture: at('fixture'),
+      cap: at('healingCap'),
+      integrated: at('integrate'),
+      uncap: at('uncap'),
+      abutment: at('abutment'),
+      ceramic: at('ceramic'),
     }
   return { manual: 1 }
 }

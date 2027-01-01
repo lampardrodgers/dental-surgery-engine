@@ -10,6 +10,8 @@ import { pathToFileURL } from 'node:url'
 import { fdiCodes, info } from '../src/dentition.js'
 const browser = await chromium.launch({ channel: 'msedge', args: ['--enable-unsafe-swiftshader'] })
 const errors = []
+const oralOnly = process.argv.includes('--oral')
+const detailed = process.argv.includes('--dense')
 const edition = process.argv.includes('--simple') ? 'simple' : 'full'
 try {
   const p = await browser.newPage({
@@ -44,9 +46,13 @@ try {
       await $('#model').selectOption(String(code))
       await $('#loading').waitFor({ state: 'hidden' })
     }
-    for (const mod of edition === 'simple' ? ['procedure'] : ['disease', 'procedure']) {
+    for (const mod of oralOnly || edition === 'simple' ? ['procedure'] : ['disease', 'procedure']) {
       await click('[data-module=' + mod + ']')
-      for (const i of mod === 'disease' ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 1, 3, 4]) {
+      for (const i of oralOnly
+        ? [5, 6]
+        : mod === 'disease'
+          ? [0, 1, 2, 3, 4, 5, 6, 7]
+          : [0, 1, 3, 4, 5, 6]) {
         await click('[data-case="' + i + '"]')
         const line = track(mod, i, info(code).channels, edition),
           frames = []
@@ -58,6 +64,16 @@ try {
             const count = targetCount(task, info(code).channels)
             for (let j = 0; j < count; j++)
               frames.push([task.tool + '_' + j, line.marks[k] + lead + passTime(task) * (j + 0.54)])
+            if (i === 5 || i === 6) {
+              // Sample the lift, air gap, alignment, contact and withdrawal.
+              // A single midpoint misses handoffs on narrow incisors.
+              const handoff = ['extract', 'fixture', 'uncap', 'abutment', 'ceramic'].includes(
+                task.tool,
+              )
+              const count = detailed ? 32 : handoff ? 9 : 1
+              for (let j = 1; j < count; j++)
+                frames.push([task.tool + '@' + j + '/' + count, line.timeAt(k + j / count)])
+            }
             frames.push([task.tool + '_done', line.timeAt(k + 1)])
           }
         }

@@ -36,7 +36,10 @@ float noise(vec3 p){
   return mix(mix(mix(hash(i),hash(i+x),u.x),mix(hash(i+y),hash(i+x+y),u.x),u.y),
     mix(mix(hash(i+z),hash(i+x+z),u.x),mix(hash(i+y+z),hash(i+1.),u.x),u.y),u.z);
 }
+// MATERIAL_IDS
+#ifndef ORAL
 // EFFECTS
+#endif
 vec3 local(vec3 p){return vec3(p.x*design.x,p.yz);}
 float sectionDist(vec3 p){
   if(unroof<.5)return dot(plane.xyz,p)-plane.w;
@@ -77,6 +80,17 @@ vec4 tissues(vec4 s){
   return vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
               max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
 }
+// Return the actual interval on the ray. Using the distance to a box as
+// the step size also penalizes rays which run parallel to it and never
+// enter it. That can exhaust the sample budget, leaving long empty lines.
+vec2 interval(vec3 origin,vec3 inv,vec3 extent){
+  vec3 a=(-extent-origin)*inv,b=(extent-origin)*inv;
+  vec3 lo=min(a,b),hi=max(a,b);
+  return vec2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));
+}
+#ifdef ORAL
+// ORAL_SCENE
+#else
 vec4 anatomyFrom(vec3 p,vec4 s,bool marching){
   float clip=sectionDist(p);
   vec4 d=marching?operateMarch(p,tissues(s),s):operate(p,tissues(s),s);
@@ -323,14 +337,6 @@ vec3 shade(vec3 p,int id,vec3 n,vec4 s,bool section){
   color=illustrate(color,p,id,key,s,section);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
-// Return the actual interval on the ray. Using the distance to a box as
-// the step size also penalizes rays which run parallel to it and never
-// enter it. That can exhaust the sample budget, leaving long empty lines.
-vec2 interval(vec3 origin,vec3 inv,vec3 extent){
-  vec3 a=(-extent-origin)*inv,b=(extent-origin)*inv;
-  vec3 lo=min(a,b),hi=max(a,b);
-  return vec2(max(max(lo.x,lo.y),lo.z),min(min(hi.x,hi.y),hi.z));
-}
 void main(){
   vec3 ro=center+right*((uv.x-.5)*span.x)+up*((uv.y-.5)*span.y)+eye*40.;
   vec3 rd=-eye;
@@ -464,3 +470,4 @@ void main(){
   }
   frag=acc;
 }
+#endif

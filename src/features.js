@@ -23,6 +23,17 @@ const parts = {
   LUTING: ['粘固界面', '#13aca2', '青绿色细线表示全瓷冠和预备牙体之间的粘固剂。'],
   SUBGINGIVAL: ['龈下牙石', '#995431', '牙龈下方的深褐色沉积物。在剖面中可与龈上牙石分别对照。'],
   WATER: ['窝洞冲洗水', '#32aeff', '蓝色水流示意牙科用水带走碎屑，旁边的吸唾器吸走积液。'],
+  CLOT: ['血凝块', '#c85979', '莓红色标出保护拔牙窝的血凝块，愈合过程中会逐渐被新生组织替代。'],
+  FIXTURE: ['种植体', '#6c91b5', '带螺纹的钛种植体嵌在牙槽骨内，为上方修复体提供支持。'],
+  CAP: ['愈合基台', '#68baca', '露在牙龈上方的短基台帮助周围软组织成形，修复时会取下。'],
+  ABUTMENT: ['修复基台', '#deb164', '连接种植体和牙冠的部件。为方便辨认，图中用暖金色标出。'],
+  CERAMIC: [
+    '种植牙冠',
+    '#91c9eb',
+    '外形随牙位变化的全瓷冠。它由修复基台支撑，内部没有天然牙的牙髓和根管。',
+  ],
+  SOCKET: ['拔牙窝', '#ce8863', '牙根离开后留下的空间。观察窝壁，可以辨认原来牙根的轮廓。'],
+  BED: ['种植窝', '#ce8863', '在缺牙区牙槽骨中预备的空间，用来容纳种植体。'],
 }
 const names = Object.keys(parts)
 const all = [...layers, ...Object.values(parts)]
@@ -31,6 +42,10 @@ export const featureShader = Object.entries(features)
   .map(([key, id]) => 'const int PICK_' + key + ' = ' + id + ';')
   .join('\n')
 export function describeFeature(id, fx = {}) {
+  if (fx.oral && id === features.GUM)
+    return ['牙龈', '#f88ca1', '粉色的软组织覆盖牙槽嵴，随治疗与愈合过程改变外形。']
+  if (fx.oral && id === features.BONE)
+    return ['牙槽骨', '#edc781', '米色部分示意支持牙根或种植体的牙槽骨。']
   if (id === features.CARIES && fx.decay < 0.27) {
     if (fx.site === 2) return ['根面变色', '#b9773f', '根面出现局限的黄褐色变色。']
     return ['脱矿区', '#9ac3d9', '釉质表面呈白垩色，牙体的外形仍然完整。']
@@ -51,7 +66,7 @@ export function describeFeature(id, fx = {}) {
 }
 export function featureByName(name, fx) {
   if (name === '根髓') return 3
-  if (name === '牙冠表面') return 0
+  if (name === '牙冠表面' || name === '天然牙') return 0
   return all.findIndex((_, i) => describeFeature(i, fx)[0] === name)
 }
 export const instrumentID = 254

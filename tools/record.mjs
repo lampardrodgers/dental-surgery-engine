@@ -112,6 +112,8 @@ try {
       1: ['wash', '根管练习 · 逐管冲洗'],
       3: ['trial', '牙冠练习 · 试戴修复冠'],
       4: ['scaler', '洁治练习 · 龈上洁治'],
+      5: ['extract', '拔牙练习 · 拔出牙齿'],
+      6: ['fixture', '种植练习 · 植入种植体'],
     }[index]
     const phase = phaseOf(index, tool)
     label(title)
@@ -270,7 +272,7 @@ try {
   ])
     await disease(index, name)
   await click('[data-module=procedure]')
-  for (const index of [0, 1, 3, 4]) await operation(index)
+  for (const index of [0, 1, 3, 4, 5, 6]) await operation(index)
   await click('[data-module=""]')
   await p.mouse.move(3, 3)
   await hold(1.12)

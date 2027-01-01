@@ -21,8 +21,10 @@ const original = [
   null,
   'core prepare trial cement',
   'scaler buff review',
+  'loosen extract rinseSocket gauze healSocket',
+  'expose osteotomy fixture healingCap integrate uncap abutment ceramic',
 ]
-const cases = [0, 1, 3, 4]
+const cases = [0, 1, 3, 4, 5, 6]
 const site = (code) => {
   const d = info(code)
   return { front: d.index < 4, profile: d, paths: d.paths }
@@ -57,7 +59,7 @@ test('Both editions keep stable case IDs, original tools and independent timelin
   }
 })
 
-test('All 32 teeth can hand off, save and finish all four original exercises', () => {
+test('All 32 teeth can hand off, save and finish all simplified exercises', () => {
   for (const tooth of fdiCodes) {
     const sites = site(tooth)
     const n = sites.paths.length

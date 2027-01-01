@@ -29,6 +29,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     pointer = null,
     centers = [],
     points = [],
+    pressPoint,
     marks = [],
     order,
     key = '',
@@ -48,6 +49,8 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       return
     }
     if (
+      attempt.index === 5 ||
+      attempt.index === 6 ||
       task.kind === 'observe' ||
       ['mirror', 'dam', 'scan', 'bite', 'core', 'debride'].includes(task.tool) ||
       isSweep(task.tool) ||
@@ -86,6 +89,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
   }
   function halt() {
     pointer = null
+    pressPoint = null
     holding = false
     cancelAnimationFrame(animation)
     animation = 0
@@ -380,6 +384,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     activeSlot = i
     holding = true
     pointer = e.pointerId
+    if (s.effect.oral) pressPoint = points[i]
     e.currentTarget.setPointerCapture(pointer)
     last = performance.now()
     apply(0.115)
@@ -389,7 +394,9 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     if (pointer !== e.pointerId) return
     const rect = spots.getBoundingClientRect()
     const distance = ([x, y]) => Math.hypot(e.clientX - rect.x - x, e.clientY - rect.y - y)
-    const distances = centers.map((c, i) => Math.min(distance(c), distance(points[i])))
+    const distances = centers.map((c, i) =>
+      Math.min(distance(c), distance(points[i]), pressPoint ? distance(pressPoint) : Infinity),
+    )
     const shortest = Math.min(...distances)
     holding = shortest < 38
     if (holding) activeSlot = distances.indexOf(shortest)
@@ -440,7 +447,9 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     const w = spots.clientWidth,
       h = spots.clientHeight
     const actual = marks.map((m) => cam.project(m.point))
-    points = actual
+    // Keep the numbered handle steady under the finger, but route the tip
+    // to the current treatment site, including after pausing mid-stroke.
+    points = s.effect.oral && cam.contact ? [cam.project(cam.contact)] : actual
     // Keep each button on its initial side while rotating. Its endpoint
     // follows the projected anatomy even when two roots cross in projection.
     order ??= actual.map((_, i) => i).sort((a, b) => actual[a][0] - actual[b][0])
@@ -450,7 +459,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     const rightLimit = note && !note.bottom ? note.x - 33 : w - (innerWidth > 940 ? 104 : 35)
     const bottomLimit = Math.max(70, h - (s.framePadding?.[3] || 0) - 43)
     centers = marks.map(({ el, line, dot, path }, i) => {
-      const [x, y] = actual[i]
+      const [x, y] = points[i]
       let u = x,
         b = y
       if (current().kind === 'canals') {
@@ -476,8 +485,8 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
           (order.indexOf(i) - 1) * Math.max(51, Math.abs(actual[2][0] - actual[0][0]) * 0.5)
         b = y + 53
       } else {
-        u = x - 78
-        b = y + 49
+        u = actual[i][0] - 78
+        b = actual[i][1] + 49
       }
       u = clamp(u, leftLimit, rightLimit)
       b = clamp(b, 30, bottomLimit)
