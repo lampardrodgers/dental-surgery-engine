@@ -449,6 +449,25 @@
   margin: 0;
   width: 100%;
 }
+/* Keep the bottom sheet and the pick point stationary when a selection
+   replaces the instructions with the opacity slider. */
+.handheld:not(.sideways) #details {
+  grid-template-rows: 34px 35px;
+}
+.handheld:not(.sideways) #details p {
+  grid-row: 2;
+  line-height: 1.33;
+  margin: 0;
+  min-height: 0;
+}
+.handheld:not(.sideways) #details:not([data-layer]) p {
+  grid-row: 1 / -1;
+  text-align: center;
+  text-wrap: balance;
+}
+.handheld:has(.left.expanded #layers:not([hidden])) #tissueTip {
+  display: none;
+}
 .handheld .left:has(#lesson:not([hidden])) #drawer {
   position: absolute;
   top: 11px;

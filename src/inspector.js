@@ -1,3 +1,4 @@
+import { withinTap } from './gesture.js'
 import { describeFeature, instrumentID } from './features.js'
 import { layers, clamp, setSolo } from './state.js'
 
@@ -231,7 +232,7 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
     }
   }
   canvas.addEventListener('pointermove', (e) => {
-    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) dragged = true
+    if (press && !withinTap(press, e)) dragged = true
     if (e.buttons || e.pointerType === 'touch' || !allowed()) return
     pointer = e
     if (pending) return
@@ -269,14 +270,14 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       return
     }
     if (e.button === 0 && !e.shiftKey) {
-      press = { x: e.clientX, y: e.clientY, id: e.pointerId }
+      press = e
       dragged = false
     }
     preview()
   })
   canvas.addEventListener('pointerup', (e) => {
-    if (!press || press.id !== e.pointerId) return
-    const still = Math.hypot(e.clientX - press.x, e.clientY - press.y) <= 4
+    if (!press || press.pointerId !== e.pointerId) return
+    const still = withinTap(press, e)
     press = null
     if (!dragged && still && allowed()) {
       const id = hit(e)
@@ -290,9 +291,11 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       if (e.pointerType === 'touch' && id >= 0 && s.pinned >= 0) showTip(e.clientX, e.clientY, id)
     }
   })
-  canvas.addEventListener('pointercancel', () => {
-    press = null
-  })
+  const abort = (e) => {
+    if (press?.pointerId === e.pointerId) press = null
+  }
+  canvas.addEventListener('pointercancel', abort)
+  canvas.addEventListener('lostpointercapture', abort)
   canvas.addEventListener(
     'wheel',
     () => {
@@ -343,7 +346,8 @@ export function inspector({ s, canvas, app, render, svg, slider, switchView }) {
       select(id)
       return
     }
-    clear(true)
+    // Inspecting one tissue should survive hiding a different one.
+    clear(data.solo !== undefined || id === s.pinned)
     if (data.eye !== undefined) {
       s.solo = -1
       if (s.opacity[id] > 0) {
