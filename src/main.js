@@ -127,9 +127,22 @@ document.querySelectorAll('[data-icon]').forEach((el) => {
 })
 const main = $('main')
 let room,
+  roomFailed = false,
   lights = true
+function ensureRoom() {
+  if (room || roomFailed) return room
+  try {
+    room = clinic($('#room'))
+  } catch (error) {
+    roomFailed = true
+    console.warn('诊所背景未能初始化', error)
+    main.classList.add('plain')
+    $('#tour').disabled = true
+  }
+  return room
+}
 const showRoom = (active) => {
-  if (!room) return
+  if (!ensureRoom()) return
   if (active) {
     inspection.clear()
     practice.halt()
@@ -147,15 +160,19 @@ const showRoom = (active) => {
 }
 click('#tour', () => showRoom(!main.classList.contains('tour')))
 click('#roomLight', () => {
+  if (!ensureRoom()) return
   lights = !lights
   room.toggleLight(lights)
   on('#roomLight', lights)
 })
-click('#roomReset', () => room.reset())
+click('#roomReset', () => {
+  if (ensureRoom()) room.reset()
+})
 click('#backToTooth', () => showRoom(false))
 click('#plain', () => {
   main.classList.toggle('plain')
   showRoom(false)
+  render()
 })
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && main.classList.contains('tour') && !dialog.open) showRoom(false)
@@ -343,10 +360,13 @@ function updateLabels(refine = false) {
       const endpoints = [
         ...(s.tooth === 37 ? pts : (tagCache[key] ??= landmarks(app.data, s.tooth, outer))),
       ]
-      const leftLimit = Math.max(
-        70,
-        $('.left').getBoundingClientRect().right - canvas.getBoundingClientRect().left + 68,
-      )
+      if (cachedLeftLimit === null) {
+        cachedLeftLimit = Math.max(
+          70,
+          $('.left').getBoundingClientRect().right - canvas.getBoundingClientRect().left + 68,
+        )
+      }
+      const leftLimit = cachedLeftLimit
       const span = cam.unit * (info(s.tooth).radii[0] + 0.5) + 32
       const showFibers = !outer && w >= 775 && h > 395 && s.zoom <= 1.29 && s.opacity[3] < 1
       if (showFibers) {
@@ -426,6 +446,7 @@ function updateLabels(refine = false) {
     }
   }
 }
+let cachedLeftLimit = null
 function draw() {
   frame = 0
   if (!app) return
@@ -437,9 +458,7 @@ function draw() {
   inspection.afterDraw()
   player.position(cam)
   practice.position(cam, player.noteFrame)
-  if (viewport.style.getPropertyValue('--u') !== cam.unit + 'px')
-    viewport.style.setProperty('--u', cam.unit + 'px')
-  $('#sparkles').hidden = !(
+  const hideSparkles = !(
     !s.module &&
     (s.reveal < 0 || s.reveal === 0 || s.reveal === 2) &&
     s.face &&
@@ -450,11 +469,19 @@ function draw() {
     s.opacity[0] > 0.6 &&
     s.solo < 0
   )
-  $('#floor').hidden =
+  const sparkles = $('#sparkles')
+  if (sparkles.hidden !== hideSparkles) sparkles.hidden = hideSparkles
+  if (!hideSparkles) {
+    const uVal = cam.unit.toFixed(2) + 'px'
+    if (viewport.style.getPropertyValue('--u') !== uVal) viewport.style.setProperty('--u', uVal)
+  }
+  const hideFloor =
     !!player.noteFrame ||
     s.zoom > 1.3 ||
     s.explode > 0 ||
     Math.abs(s.pan[0]) + Math.abs(s.pan[1]) > 1
+  const floor = $('#floor')
+  if (floor.hidden !== hideFloor) floor.hidden = hideFloor
   updateLabels()
 }
 function render() {
@@ -1178,23 +1205,20 @@ function drillOnce(e) {
   }
 }
 
-new ResizeObserver(() => render()).observe(viewport)
+new ResizeObserver(() => {
+  cachedLeftLimit = null
+  render()
+}).observe(viewport)
 $('#model').disabled = true
 sync()
 engine(canvas, render)
   .then((instance) => {
     app = instance
     $('#archOpen').disabled = false
-    try {
-      room = clinic($('#room'))
-    } catch (error) {
-      console.warn('诊所背景未能初始化', error)
-      main.classList.add('plain')
-      $('#tour').disabled = true
-    }
     draw()
     $('#loading').hidden = true
     $('#model').disabled = false
+    requestAnimationFrame(() => ensureRoom())
   })
   .catch((e) => {
     $('#loading').textContent = e.message

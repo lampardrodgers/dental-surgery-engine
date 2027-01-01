@@ -60,7 +60,7 @@ export function occupiedCells({ full, half }) {
 // conservative near and far bound. Empty tiles skip the ray completely, and
 // occupied tiles bypass empty space in front of and behind the real geometry.
 export function envelope() {
-  const tile = 24
+  const tile = 16
   let map, sw, sh, stamp, cloud, outline, rect
   function build(volumes) {
     const cells = occupiedCells(volumes)
@@ -82,7 +82,7 @@ export function envelope() {
     }
     return [low - 0.08, high + 0.08]
   }
-  function project(cam, sign, split, key, width, height, ratio) {
+  function project(cam, sign, split, key, width, height, ratio, clipPlane = null) {
     const w = Math.ceil(width / tile),
       h = Math.ceil(height / tile)
     if (!map || sw !== w || sh !== h) {
@@ -97,11 +97,16 @@ export function envelope() {
     bytes.fill(0)
     const { center, right, up, forward, compact } = cam
     const unit = (cam.unit * ratio) / tile
-    const radius = voxel * 0.5 + 0.17
+    const radius = voxel * 0.5 + 0.14
     const size = (a) => (Math.abs(a.x) + Math.abs(a.y) + Math.abs(a.z)) * radius
-    const rx = unit * size(right) + 0.14,
-      ry = unit * size(up) + 0.14,
+    const rx = unit * size(right) + 0.16,
+      ry = unit * size(up) + 0.16,
       rz = size(forward) + 0.24
+    const pnx = clipPlane ? clipPlane[0] : 0,
+      pny = clipPlane ? clipPlane[1] : 0,
+      pnz = clipPlane ? clipPlane[2] : 0,
+      pw = clipPlane ? clipPlane[3] : 0
+    const pPad = clipPlane ? (Math.abs(pnx) + Math.abs(pny) + Math.abs(pnz)) * radius + 0.08 : 0
     let l = w,
       bottom = h,
       r = -1,
@@ -109,9 +114,13 @@ export function envelope() {
     function draw(ox, oy, soft) {
       for (let i = 0; i < cloud.length; i += 4) {
         if (soft && cloud[i + 3] < 2) continue
-        const x = cloud[i] * sign + ox - center.x,
-          y = cloud[i + 1] + oy - center.y,
-          z = cloud[i + 2] - center.z
+        const wx = cloud[i] * sign + ox,
+          wy = cloud[i + 1] + oy,
+          wz = cloud[i + 2]
+        if (clipPlane && pnx * wx + pny * wy + pnz * wz - pw > pPad) continue
+        const x = wx - center.x,
+          y = wy - center.y,
+          z = wz - center.z
         const u = (0.5 * width) / tile + (right.x * x + right.z * z) * unit
         const v = (0.5 * height) / tile + (up.x * x + up.y * y + up.z * z) * unit
         if (u + rx < 0 || u - rx >= w || v + ry < 0 || v - ry >= h) continue
@@ -151,12 +160,15 @@ export function envelope() {
       draw(23.4 * split, 0, false)
       draw(7.8 * split, 0, true)
     }
-    rect = [
-      l * tile,
-      bottom * tile,
-      Math.max(0, Math.min(width, (r + 1) * tile) - l * tile),
-      Math.max(0, Math.min(height, (top + 1) * tile) - bottom * tile),
-    ]
+    rect =
+      r < l || top < bottom
+        ? [0, 0, 0, 0]
+        : [
+            l * tile,
+            bottom * tile,
+            Math.max(0, Math.min(width, (r + 1) * tile) - l * tile),
+            Math.max(0, Math.min(height, (top + 1) * tile) - bottom * tile),
+          ]
     map.needsUpdate = true
     stamp = key
     return map

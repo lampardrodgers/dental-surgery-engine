@@ -49,9 +49,19 @@ export function callouts(s, render) {
     route = $('#activeRoute')
   let visible = true,
     badgeBounds = null,
-    frame = null
+    frame = null,
+    layoutDirty = true,
+    metrics = null
+  const invalidateLayout = () => {
+    layoutDirty = true
+  }
+  const layoutObserver = new ResizeObserver(invalidateLayout)
+  for (const el of [viewport, card, status, $('.left'), $('.right'), $('#coach')])
+    if (el) layoutObserver.observe(el)
+  window.addEventListener('resize', invalidateLayout)
   toggle.onclick = () => {
     visible = !visible
+    layoutDirty = true
     attr(toggle, 'aria-pressed', visible)
     render()
   }
@@ -60,6 +70,7 @@ export function callouts(s, render) {
     trace.toggleAttribute('hidden', true)
     frame = null
     badgeBounds = null
+    layoutDirty = true
     s.framePadding = null
     status.style.removeProperty('left')
     status.style.removeProperty('max-width')
@@ -67,9 +78,21 @@ export function callouts(s, render) {
   function cue(mode, name, sample, phase, before, category) {
     const op = mode === 'procedure'
     const { task, spot, slot, n } = sample
-    if (card.dataset.mode !== mode) card.dataset.mode = mode
-    text(context, name + (spot ? ' · ' + spot + ' ' + (slot + 1) + '/' + n : ''))
-    text(count, before ? (op ? '术前' : '健康') : phase)
+    if (card.dataset.mode !== mode) {
+      card.dataset.mode = mode
+      layoutDirty = true
+    }
+    const nextCtx = name + (spot ? ' · ' + spot + ' ' + (slot + 1) + '/' + n : '')
+    const nextCount = before ? (op ? '术前' : '健康') : phase
+    if (
+      context.textContent !== nextCtx ||
+      count.textContent !== nextCount ||
+      title.textContent !== sample.title ||
+      copy.textContent !== sample.description
+    )
+      layoutDirty = true
+    text(context, nextCtx)
+    text(count, nextCount)
     text(title, sample.title)
     text(copy, sample.description)
     const supplies = Boolean(op && task)
@@ -86,7 +109,38 @@ export function callouts(s, render) {
             : '器械',
       )
     }
-    if (kit.hidden === supplies) kit.hidden = !supplies
+    if (kit.hidden === supplies) {
+      kit.hidden = !supplies
+      layoutDirty = true
+    }
+  }
+  function measure(working) {
+    const rect = viewport.getBoundingClientRect()
+    const w = rect.width,
+      h = rect.height
+    const wideMenu = !document.documentElement.classList.contains('handheld')
+    const cardStyle = getComputedStyle(card)
+    const bottom = cardStyle.getPropertyValue('--below').trim() === '1'
+    const reserve = bottom ? parseFloat(cardStyle.getPropertyValue('--note-band')) : 0
+    const left = wideMenu
+      ? Math.max(0, (working ? $('#coach') : $('.left')).getBoundingClientRect().right - rect.left + 12)
+      : 0
+    const edge = $('.right').getBoundingClientRect()
+    const right = edge.width ? Math.max(0, rect.right - edge.left + 14) : 12
+    metrics = {
+      w,
+      h,
+      wideMenu,
+      bottom,
+      reserve,
+      left,
+      right,
+      cw: visible ? card.offsetWidth : 0,
+      ch: visible ? card.offsetHeight : 0,
+      statusHalf: status.offsetWidth / 2,
+      working,
+    }
+    layoutDirty = false
   }
   function prepare(enabled) {
     if (!enabled) {
@@ -94,36 +148,28 @@ export function callouts(s, render) {
       return
     }
     if (toggle.hidden) toggle.hidden = false
-    if (card.hidden !== !visible) card.hidden = !visible
+    if (card.hidden !== !visible) {
+      card.hidden = !visible
+      layoutDirty = true
+    }
     trace.toggleAttribute('hidden', !visible)
     frame = null
-    const rect = viewport.getBoundingClientRect()
-    const { width: w, height: h } = rect
-    const wideMenu = !document.documentElement.classList.contains('handheld')
-    const bottom = getComputedStyle(card).getPropertyValue('--below').trim() === '1'
+    const working = !!$('main.working')
+    if (layoutDirty || !metrics || metrics.working !== working) measure(working)
+    const { w, h, wideMenu, bottom, reserve, left, right, cw, ch } = metrics
     const top = wideMenu ? 46 : bottom ? 32 : 26
-    const left = wideMenu
-      ? Math.max(
-          0,
-          ($('main.working') ? $('#coach') : $('.left')).getBoundingClientRect().right -
-            rect.left +
-            12,
-        )
-      : 0
-    const edge = $('.right').getBoundingClientRect()
-    const right = edge.width ? Math.max(0, rect.right - edge.left + 14) : 12
     badgeBounds = bottom ? [48, w - 48] : [left, w - right]
-    if (!visible || bottom) status.style.maxWidth = badgeBounds[1] - badgeBounds[0] + 'px'
+    if (!visible || bottom) {
+      const mw = badgeBounds[1] - badgeBounds[0] + 'px'
+      if (status.style.maxWidth !== mw) status.style.maxWidth = mw
+    }
     if (!visible) {
       s.framePadding = [0, 0, top, 0]
       return
     }
-    const cw = card.offsetWidth,
-      ch = card.offsetHeight
     const tags = s.tags && s.view !== 'explode'
     if (bottom) {
       // A stable lower band keeps the tooth motionless as paragraphs wrap.
-      const reserve = parseFloat(getComputedStyle(card).getPropertyValue('--note-band'))
       const x = (w - cw) / 2
       const y = h - ch - 5
       const tagHeight = tags ? 32 : 0
@@ -141,16 +187,18 @@ export function callouts(s, render) {
       const half = Math.min(space / 2, (h - top - footer) * reach)
       const center = s.explode ? left + space / 2 : clamp(w / 2, left + half, left + space - half)
       s.framePadding = [center - space / 2, w - center - space / 2, top, footer]
-      status.style.maxWidth = Math.min(space, 2 * (center - left)) + 'px'
+      const mw = Math.min(space, 2 * (center - left)) + 'px'
+      if (status.style.maxWidth !== mw) status.style.maxWidth = mw
       frame = { w, h, cw, ch, bottom, left, maxX, gap, tags, strip, top }
     }
   }
   function position(cam, data, mode, index, sample) {
     if (!sample || !badgeBounds) return
     const center = cam.project([0, 0, 0])[0]
-    const halfBadge = status.offsetWidth / 2
+    const halfBadge = metrics ? metrics.statusHalf : status.offsetWidth / 2
     const badgeX = clamp(center, badgeBounds[0] + halfBadge, badgeBounds[1] - halfBadge)
-    status.style.left = badgeX + 'px'
+    const nextLeft = badgeX.toFixed(1) + 'px'
+    if (status.style.left !== nextLeft) status.style.left = nextLeft
     if (!frame) return
     const { w, h, cw, ch, bottom } = frame
     const point = landmark(data, mode, index, sample, s.view, cam.compact, s.explode, cam.contact)

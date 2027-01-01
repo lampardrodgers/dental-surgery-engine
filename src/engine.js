@@ -37,6 +37,14 @@ void main(){
   uv=position.xy*.5+.5;
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
+const blitFragment = `
+precision highp float;
+precision highp sampler2D;
+out vec4 frag;
+uniform sampler2D src;
+void main(){
+  frag=texelFetch(src,ivec2(gl_FragCoord.xy),0);
+}`
 const vec = (...a) => new Vector3(...a)
 export function camera({ yaw, pitch, zoom, pan, explode, worn, framePadding }, width, height) {
   const forward = vec(
@@ -88,6 +96,7 @@ export async function engine(canvas, invalidate = () => {}) {
     alpha: true,
     preserveDrawingBuffer: true,
     antialias: false,
+    powerPreference: 'high-performance',
   })
   let kit, activeInstrument
   const gl = renderer.getContext()
@@ -98,6 +107,7 @@ export async function engine(canvas, invalidate = () => {}) {
     matchMedia('(pointer:coarse) and (max-width: 940px), (pointer:coarse) and (max-height:585px)')
       .matches
   renderer.autoClear = false
+  renderer.setClearColor(0x000000, 0)
   const grid = envelope()
   let volumes = await loadVolumes(false, 37, compact)
   grid.build(volumes)
@@ -106,27 +116,62 @@ export async function engine(canvas, invalidate = () => {}) {
   let revision = cuts.revision
   const uniforms = {}
   const uniform = (key, ...values) => {
-    const slot = (uniforms[key] ??= { value: null })
-    slot.value = values.length === 1 ? values[0] : values
+    let slot = uniforms[key]
+    if (!slot) {
+      slot = uniforms[key] = { value: values.length === 1 ? values[0] : values }
+      return
+    }
+    if (values.length === 1) {
+      slot.value = values[0]
+      return
+    }
+    const arr = slot.value
+    if (Array.isArray(arr) && arr.length === values.length) {
+      for (let i = 0; i < values.length; i++) arr[i] = values[i]
+    } else {
+      slot.value = values
+    }
+  }
+  function setPathUniforms(currentSites) {
+    uniform('numPaths', currentSites.paths.length)
+    for (const [name, k, d] of [
+      ['pathX', 0, 0],
+      ['pathZ', 0, 2],
+      ['midX', 6, 0],
+      ['midZ', 6, 2],
+      ['endX', 12, 0],
+      ['endZ', 12, 2],
+      ['endY', 12, 1],
+    ]) {
+      uniform(
+        name,
+        currentSites.paths[0]?.[k][d] ?? 0,
+        currentSites.paths[1]?.[k][d] ?? 0,
+        currentSites.paths[2]?.[k][d] ?? 0,
+        currentSites.paths[3]?.[k][d] ?? 0,
+      )
+    }
   }
   const dimensions = (source, size) => (source.half ? size.map((n) => n / 2) : size)
   uniform('model', field(volumes.full, dimensions(volumes, [260, 300, depth]), RGBAFormat))
   uniform('bundles', field(volumes.bundles, dimensions(volumes, [200, 256, 288]), RGBFormat))
   uniform('edits', field(cuts.pixels, cuts.size, RedFormat))
+  uniform('halfVol', +!!volumes.half)
+  setPathUniforms(sites)
   const scene = new Scene()
   const lens = new OrthographicCamera(-1, 1, 1, -1, 0, 80)
-  const material = (defines = {}) =>
-    new RawShaderMaterial({
+  const materials = {}
+  const getMaterial = (key, defines) =>
+    (materials[key] ??= new RawShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
       glslVersion: GLSL3,
       uniforms,
       defines,
       blending: NoBlending,
-    })
-  const mat = material()
-  const endodontics = material({ ENDODONTICS: 1 })
-  const tooth = new Mesh(new PlaneGeometry(2, 2), mat)
+    }))
+  const exploreMat = getMaterial('explore', { EXPLORE: 1 })
+  const tooth = new Mesh(new PlaneGeometry(2, 2), exploreMat)
   tooth.frustumCulled = false
   tooth.name = 'Tooth · signed tissue volumes'
   scene.add(tooth)
@@ -139,6 +184,8 @@ export async function engine(canvas, invalidate = () => {}) {
     generateMipmaps: false,
     depthTexture: new DepthTexture(1, 1),
   })
+  // Paint uses hardware linear filtering for directional edge AA; surface IDs stay nearest.
+  target.textures[0].minFilter = target.textures[0].magFilter = LinearFilter
   const screen = new Scene()
   const display = {
     paint: { value: target.textures[0] },
@@ -148,6 +195,8 @@ export async function engine(canvas, invalidate = () => {}) {
     depthMap: { value: target.depthTexture },
     selected: { value: -1 },
     ratio: { value: 1 },
+    darkBacking: { value: 0 },
+    invSize: { value: [1, 1] },
   }
   const quad = new Mesh(
     tooth.geometry,
@@ -161,12 +210,28 @@ export async function engine(canvas, invalidate = () => {}) {
   )
   quad.frustumCulled = false
   screen.add(quad)
+  const blitScene = new Scene()
+  const blitUniforms = { src: { value: null } }
+  const blitQuad = new Mesh(
+    tooth.geometry,
+    new RawShaderMaterial({
+      vertexShader: vertex,
+      fragmentShader: blitFragment,
+      uniforms: blitUniforms,
+      glslVersion: GLSL3,
+      blending: NoBlending,
+    }),
+  )
+  blitQuad.frustumCulled = false
+  blitScene.add(blitQuad)
   let cached = null,
     priorView = null,
     priorEffect = null,
     windowTarget,
+    msaaTarget,
     windowStamp,
     lastPresent = null
+  const clipBuf = [0, 0, 0, 0]
   canvas.addEventListener('webglcontextlost', () => {
     cached = windowStamp = lastPresent = null
   })
@@ -178,7 +243,10 @@ export async function engine(canvas, invalidate = () => {}) {
   async function swap(worn, code = 37) {
     const key = worn ? 'scan' : info(code).type
     if (current === key) {
-      if (!worn && sites.profile.code !== code) sites = measureSites(volumes.full, code)
+      if (!worn && sites.profile.code !== code) {
+        sites = measureSites(volumes.full, code)
+        setPathUniforms(sites)
+      }
       return
     }
     const next = await loadVolumes(worn, key, compact)
@@ -196,24 +264,38 @@ export async function engine(canvas, invalidate = () => {}) {
       }
     }
     sites = measureSites(next.full, code)
+    setPathUniforms(sites)
     grid.build(next)
     volumes = next
+    uniform('halfVol', +!!volumes.half)
     current = key
+  }
+  const fxStamp = (fx) => {
+    let s = ''
+    for (const k in fx) {
+      const v = fx[k]
+      if (v === undefined) continue
+      s += k + ':' + (Array.isArray(v) ? v.join(',') : v) + ';'
+    }
+    return s
   }
   function render(state, dprOverride = 0) {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight)
-    // Keep a stable pixel density and shading quality throughout a gesture.
+    // Keep a stable native pixel density and shading quality throughout a gesture.
+    const nativeDpr = Math.min(3, Math.max(1.5, devicePixelRatio))
     const ratio =
-      dprOverride ||
-      Math.min(2, Math.max(1.3, devicePixelRatio), Math.max(1, Math.sqrt(5500000 / (w * h))))
+      dprOverride || Math.min(nativeDpr, Math.max(1, Math.sqrt(8500000 / (w * h))))
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
     if (canvas.width !== width || canvas.height !== height) {
       renderer.setSize(width, height, false)
       target.setSize(width, height)
+      display.invSize.value[0] = 1 / width
+      display.invSize.value[1] = 1 / height
       cached = windowStamp = lastPresent = null
       windowTarget?.setSize(width, height)
+      msaaTarget?.setSize(width, height)
     }
     const c = camera(state, w, h)
     lens.left = -w / (2 * c.unit)
@@ -236,26 +318,47 @@ export async function engine(canvas, invalidate = () => {}) {
       profile.eye,
       +(profile.type !== 37 && !state.worn),
     )
-    uniform('archCut', ...profile.section)
+    uniform('archCut', profile.section[0], profile.section[1], profile.section[2], profile.section[3])
     uniform('studio', +!state.worn)
-    uniform('eye', ...c.forward.toArray())
-    uniform('right', ...c.right.toArray())
-    uniform('up', ...c.up.toArray())
-    uniform('center', ...c.center.toArray())
+    uniform('eye', c.forward.x, c.forward.y, c.forward.z)
+    uniform('right', c.right.x, c.right.y, c.right.z)
+    uniform('up', c.up.x, c.up.y, c.up.z)
+    uniform('center', c.center.x, c.center.y, c.center.z)
     uniform('span', w / c.unit, h / c.unit)
+    uniform('pxSize', h / (c.unit * height))
     uniform('split', state.explode)
     uniform('compact', +c.compact)
-    uniform('plane', ...state.normal, state.cut)
+    uniform('plane', state.normal[0], state.normal[1], state.normal[2], state.cut)
     const fx = state.effect || {}
     const site = focus(sites, fx)
-    tooth.material = fx.endo && !state.explode ? endodontics : mat
-    uniform('endoState', fx.decay || 0, fx.access || 0, fx.resin || 0)
+    tooth.material = !state.module
+      ? exploreMat
+      : state.module === 'disease'
+        ? getMaterial('disease', { DISEASE: 1 })
+        : fx.manual
+          ? getMaterial('manual', { MANUAL: 1 })
+          : fx.endo
+            ? state.explode
+              ? getMaterial('endoSplit', { ENDO_SPLIT: 1 })
+              : getMaterial('endo', { ENDODONTICS: 1 })
+            : getMaterial('restore', { RESTORE: 1 })
+    const decay = fx.decay || 0
+    const fracture = fx.fracture || 0
+    const flare = fx.flare || 0
+    const access = fx.access || 0
+    const resin = fx.resin || 0
+    const gum = fx.gum || 0
+    uniform('endoState', decay, access, resin)
+    uniform('diseaseState', decay, fracture, flare)
+    uniform('restoreDisease', decay, fracture)
+    uniform('restoreGum', gum)
+    uniform('restoreTreatment', access, resin)
     const casePlane = state.module
       ? fx.site === 2
         ? 3
-        : sites.front && !fx.site && (fx.centered || fx.access || fx.decay)
+        : sites.front && !fx.site && (fx.centered || access || decay)
           ? 2
-          : fx.centered || fx.access || fx.decay
+          : fx.centered || access || decay
             ? 1
             : 0
       : 0
@@ -270,47 +373,63 @@ export async function engine(canvas, invalidate = () => {}) {
         front ? state.cut + (state.open && casePlane === 0 ? 1.5 : 0) : Infinity,
       )
     }
-    uniform('entry', ...site.point, site.radius)
-    uniform('axis', ...site.normal, site.length)
-    uniform('depthInfo', site.enamel, site.wall, site.cavity, fx.site || 0)
-    uniform('apex', ...sites.apex)
-    uniform('cusp', sites.roof, sites.top, +!!fx.fragment)
-    uniform('radii', ...profile.radii)
-    uniform('pathology', fx.wear || 0, fx.apical || 0, fx.necrosis || 0, fx.gum || 0)
-    uniform('disease', fx.decay || 0, fx.fracture || 0, fx.flare || 0, fx.manual || 0)
-    uniform('treatment', fx.access || 0, fx.resin || 0, fx.endo || 0)
-    uniform('work', ...(fx.cuts || [0, 0, 0]), fx.bond || 0)
-    uniform('finishing', fx.cure || 0, fx.polish || 0, fx.chamber || 0, fx.crown || 0)
-    uniform('extras', fx.reduction || 0, fx.trial || 0, fx.calculus || 0)
-    uniform('luting', fx.cement || 0)
-    uniform('sequence', fx.baseCure || 0, fx.air || 0, fx.temporary || 0, fx.subgingival || 0)
-    uniform('details', fx.spray || 0, fx.primer || 0, fx.core || 0, fx.buff || 0)
-    uniform('dried', ...(fx.dry || [0, 0, 0, 0]))
-    uniform('cleaned', ...(fx.clean || [0, 0, 0, 0]))
-    uniform('rinsed', ...(fx.rinse || [0, 0, 0, 0]))
-    uniform('packedCanals', ...(fx.fill || [0, 0, 0, 0]))
-    uniform('numPaths', sites.paths.length)
-    for (const [name, k, d] of [
-      ['pathX', 0, 0],
-      ['pathZ', 0, 2],
-      ['midX', 6, 0],
-      ['midZ', 6, 2],
-      ['endX', 12, 0],
-      ['endZ', 12, 2],
-      ['endY', 12, 1],
-    ]) {
-      uniform(name, ...[0, 1, 2, 3].map((i) => sites.paths[i]?.[k][d] ?? 0))
+    if (state.module) {
+      uniform('entry', site.point[0], site.point[1], site.point[2], site.radius)
+      uniform('axis', site.normal[0], site.normal[1], site.normal[2], site.length)
+      uniform('depthInfo', site.enamel, site.wall, site.cavity, fx.site || 0)
+      uniform('apex', sites.apex[0], sites.apex[1], sites.apex[2])
+      uniform('cusp', sites.roof, sites.top, +!!fx.fragment)
+      uniform('radii', profile.radii[0], profile.radii[1])
+      uniform('pathology', fx.wear || 0, fx.apical || 0, fx.necrosis || 0, gum)
+      uniform('disease', decay, fracture, flare, fx.manual || 0)
+      uniform('treatment', access, resin, fx.endo || 0)
+      const burCuts = fx.cuts
+      uniform(
+        'work',
+        burCuts ? burCuts[0] : 0,
+        burCuts ? burCuts[1] : 0,
+        burCuts ? burCuts[2] : 0,
+        fx.bond || 0,
+      )
+      uniform('finishing', fx.cure || 0, fx.polish || 0, fx.chamber || 0, fx.crown || 0)
+      uniform('extras', fx.reduction || 0, fx.trial || 0, fx.calculus || 0)
+      uniform('luting', fx.cement || 0)
+      uniform('sequence', fx.baseCure || 0, fx.air || 0, fx.temporary || 0, fx.subgingival || 0)
+      uniform('details', fx.spray || 0, fx.primer || 0, fx.core || 0, fx.buff || 0)
+      const dry = fx.dry,
+        clean = fx.clean,
+        rinse = fx.rinse,
+        fill = fx.fill
+      uniform('dried', dry ? dry[0] : 0, dry ? dry[1] : 0, dry ? dry[2] : 0, dry ? dry[3] : 0)
+      uniform(
+        'cleaned',
+        clean ? clean[0] : 0,
+        clean ? clean[1] : 0,
+        clean ? clean[2] : 0,
+        clean ? clean[3] : 0,
+      )
+      uniform(
+        'rinsed',
+        rinse ? rinse[0] : 0,
+        rinse ? rinse[1] : 0,
+        rinse ? rinse[2] : 0,
+        rinse ? rinse[3] : 0,
+      )
+      uniform(
+        'packedCanals',
+        fill ? fill[0] : 0,
+        fill ? fill[1] : 0,
+        fill ? fill[2] : 0,
+        fill ? fill[3] : 0,
+      )
     }
     const levels = state.opacity
-    const opacity = levels.slice(0, 4)
-    if (fx.endo && fx.chamber === 1) opacity[3] = 1
-    uniform('alpha', ...opacity)
+    const op3 = fx.endo && fx.chamber === 1 ? 1 : levels[3]
+    uniform('alpha', levels[0], levels[1], levels[2], op3)
     const hideVessels =
       fx.chamber === 1 && fx.clean?.slice(0, sites.paths.length).every((x) => x === 1)
-    uniform(
-      'fibers',
-      ...levels.slice(4, 7).map((a) => (hideVessels ? 0 : a * (1 - (fx.necrosis || 0)))),
-    )
+    const fiberScale = hideVessels ? 0 : 1 - (fx.necrosis || 0)
+    uniform('fibers', levels[4] * fiberScale, levels[5] * fiberScale, levels[6] * fiberScale)
     uniform('unroof', +state.open)
     uniform(
       'happy',
@@ -322,45 +441,103 @@ export async function engine(canvas, invalidate = () => {}) {
         levels[0] > 0.5
       ),
     )
-    const viewKey = JSON.stringify([
-      current,
-      state.tooth,
-      state.yaw,
-      state.pitch,
-      state.pan,
-      state.zoom,
-      state.framePadding,
-      levels,
-      state.face,
-      state.solo,
-      state.view,
-      state.cut,
-      state.normal,
-      state.open,
-      state.explode,
-      state.module,
-      hideVessels,
-      revision,
-    ])
-    const gridKey = JSON.stringify([
-      state.tooth,
-      w,
-      h,
-      width,
-      height,
-      ratio,
-      state.framePadding,
-      state.yaw,
-      state.pitch,
-      state.pan,
-      state.zoom,
-      state.explode,
-    ])
+    const pad = state.framePadding
+    const padKey = pad ? pad[0] + ',' + pad[1] + ',' + pad[2] + ',' + pad[3] : ''
+    const viewKey =
+      current +
+      '|' +
+      state.tooth +
+      '|' +
+      state.yaw +
+      '|' +
+      state.pitch +
+      '|' +
+      state.pan[0] +
+      ',' +
+      state.pan[1] +
+      '|' +
+      state.zoom +
+      '|' +
+      padKey +
+      '|' +
+      levels[0] +
+      ',' +
+      levels[1] +
+      ',' +
+      levels[2] +
+      ',' +
+      levels[3] +
+      ',' +
+      levels[4] +
+      ',' +
+      levels[5] +
+      ',' +
+      levels[6] +
+      '|' +
+      state.face +
+      '|' +
+      state.solo +
+      '|' +
+      state.view +
+      '|' +
+      state.cut +
+      '|' +
+      state.normal[0] +
+      ',' +
+      state.normal[1] +
+      ',' +
+      state.normal[2] +
+      '|' +
+      state.open +
+      '|' +
+      state.explode +
+      '|' +
+      state.module +
+      '|' +
+      hideVessels +
+      '|' +
+      revision
+    const bounded = insideEnvelope(fx)
+    const useClipPlane = !state.open && !state.explode && bounded && state.cut < 12
+    let clipPlane = null
+    if (useClipPlane) {
+      clipBuf[0] = state.normal[0]
+      clipBuf[1] = state.normal[1]
+      clipBuf[2] = state.normal[2]
+      clipBuf[3] = state.cut
+      clipPlane = clipBuf
+    }
+    const gridKey =
+      state.tooth +
+      '|' +
+      w +
+      ',' +
+      h +
+      ',' +
+      width +
+      ',' +
+      height +
+      ',' +
+      ratio +
+      '|' +
+      padKey +
+      '|' +
+      state.yaw +
+      ',' +
+      state.pitch +
+      ',' +
+      state.pan[0] +
+      ',' +
+      state.pan[1] +
+      ',' +
+      state.zoom +
+      ',' +
+      state.explode +
+      (useClipPlane ? '|p:' + state.normal[0] + ',' + state.normal[1] + ',' + state.normal[2] + ',' + state.cut : '')
     uniform(
       'envelope',
-      grid.project(c, state.worn ? 1 : profile.sign, state.explode, gridKey, width, height, ratio),
+      grid.project(c, state.worn ? 1 : profile.sign, state.explode, gridKey, width, height, ratio, clipPlane),
     )
-    const bounded = insideEnvelope(fx)
     uniform('bounded', +bounded)
     const area = bounded ? grid.rect : null
     function drawVolume(destination, clip) {
@@ -369,14 +546,18 @@ export async function engine(canvas, invalidate = () => {}) {
       renderer.setRenderTarget(destination)
       renderer.clear()
       if (!clip && area) {
-        renderer.setScissor(...area)
+        if (!area[2] || !area[3]) {
+          renderer.setRenderTarget(null)
+          return
+        }
+        renderer.setScissor(area[0], area[1], area[2], area[3])
         renderer.setScissorTest(true)
       }
       renderer.render(scene, lens)
       renderer.setRenderTarget(null)
       renderer.setScissorTest(false)
     }
-    const stamp = viewKey + JSON.stringify(fx)
+    const stamp = state.module ? viewKey + '|' + fxStamp(fx) : viewKey
     if (cached !== stamp) {
       const box =
         cached && viewKey === priorView && !state.explode && changedRegion(priorEffect, fx, sites)
@@ -390,6 +571,7 @@ export async function engine(canvas, invalidate = () => {}) {
     }
     display.selected.value = state.highlight === instrumentID ? -1 : (state.highlight ?? -1)
     display.ratio.value = ratio
+    display.darkBacking.value = state.darkBacking ? 1 : 0
     // With the shell closed, an explicit selection can reveal an internal
     // structure. Render just that structure, without making the surrounding
     // enamel, roots, or neighbouring tissues translucent.
@@ -412,28 +594,54 @@ export async function engine(canvas, invalidate = () => {}) {
           depthBuffer: false,
           generateMipmaps: false,
         })
+        windowTarget.textures[0].minFilter = windowTarget.textures[0].magFilter = LinearFilter
         windowTarget.textures[1].format = RedFormat
         display.windowPaint.value = windowTarget.textures[0]
       }
-      uniform('alpha', ...[0, 1, 2, 3].map((n) => +(n === id)))
-      uniform('fibers', ...[4, 5, 6].map((n) => +(n === id)))
+      uniform('alpha', +(0 === id), +(1 === id), +(2 === id), +(3 === id))
+      uniform('fibers', +(4 === id), +(5 === id), +(6 === id))
       drawVolume(windowTarget, null)
       windowStamp = nextWindow
     }
-    const present = stamp + '|' + display.selected.value + '|' + reveal
+    const present =
+      stamp + '|' + display.selected.value + '|' + reveal + '|' + display.darkBacking.value
     if (!state.action && lastPresent === present) return c
     lastPresent = state.action ? null : present
-    renderer.clear()
-    if (area) {
-      renderer.setScissor(...area)
-      renderer.setScissorTest(true)
+    const drawScreen = () => {
+      if (!area || (area[2] && area[3])) {
+        if (area) {
+          renderer.setScissor(area[0], area[1], area[2], area[3])
+          renderer.setScissorTest(true)
+        }
+        renderer.render(screen, lens)
+        if (area) renderer.setScissorTest(false)
+      }
     }
-    renderer.render(screen, lens)
-    if (area) renderer.setScissorTest(false)
     activeInstrument = state.action?.automatic ? state.action : null
     if (state.action) {
+      // Composite 3D instruments in a lazy 4x MSAA render target so every
+      // mesh edge is anti-aliased without MSAA overhead on non-instrument frames.
+      if (!msaaTarget) {
+        msaaTarget = new WebGLRenderTarget(width, height, {
+          samples: 4,
+          minFilter: NearestFilter,
+          magFilter: NearestFilter,
+          depthBuffer: true,
+          generateMipmaps: false,
+        })
+        blitUniforms.src.value = msaaTarget.texture
+      }
+      renderer.setRenderTarget(msaaTarget)
+      renderer.clear()
+      drawScreen()
       kit ??= instruments(invalidate)
       c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
+      renderer.setRenderTarget(null)
+      renderer.clear()
+      renderer.render(blitScene, lens)
+    } else {
+      renderer.clear()
+      drawScreen()
     }
     return c
   }

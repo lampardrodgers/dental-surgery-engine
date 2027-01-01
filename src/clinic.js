@@ -504,7 +504,11 @@ function cart(g, shadow) {
   }
 }
 export function clinic(canvas) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    powerPreference: 'high-performance',
+  })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -545,8 +549,16 @@ export function clinic(canvas) {
     minAzimuthAngle: -0.69,
     maxAzimuthAngle: 0.69,
   })
+  let drawQueued = false
   function draw() {
+    drawQueued = false
     renderer.render(scene, cam)
+  }
+  function scheduleDraw() {
+    if (!drawQueued) {
+      drawQueued = true
+      requestAnimationFrame(draw)
+    }
   }
   function reset() {
     cam.position.set(0, 4.6, 14.58)
@@ -558,16 +570,22 @@ export function clinic(canvas) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
-    const dpr = Math.min(devicePixelRatio, Math.sqrt(2073600 / (w * h)))
-    renderer.setSize(w * dpr, h * dpr, false)
+    // Blurred backdrop only needs moderate pixels; interactive tour gets full crisp native DPR.
+    const dpr = controls.enabled
+      ? Math.min(3, Math.max(1, devicePixelRatio), Math.max(1, Math.sqrt(8000000 / (w * h))))
+      : Math.min(devicePixelRatio, 1, Math.sqrt(921600 / (w * h)))
+    const bw = Math.max(1, Math.round(w * dpr)),
+      bh = Math.max(1, Math.round(h * dpr))
+    if (canvas.width !== bw || canvas.height !== bh) renderer.setSize(bw, bh, false)
     cam.aspect = w / h
     cam.fov = cam.aspect < 1.36 ? Math.min(62, (36.5 * 1.36) / cam.aspect) : 36.5
     cam.updateProjectionMatrix()
     draw()
   }
+  resize()
   reset()
   new ResizeObserver(resize).observe(canvas)
-  controls.addEventListener('change', draw)
+  controls.addEventListener('change', scheduleDraw)
   return {
     reset,
     draw,
@@ -577,6 +595,7 @@ export function clinic(canvas) {
     },
     tour(on) {
       controls.enabled = on
+      resize()
       if (!on) reset()
     },
   }

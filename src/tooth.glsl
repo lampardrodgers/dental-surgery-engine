@@ -10,9 +10,15 @@ uniform vec3 fibers;
 uniform vec3 eye,right,up,center;
 uniform vec2 span,casePlane;
 uniform vec4 plane,alpha,design,archCut;
-uniform float compact,unroof;
+uniform float compact,unroof,pxSize,halfVol;
 #ifdef ENDODONTICS
 const float happy=0.,studio=1.,split=0.,bounded=1.;
+#elif defined(ENDO_SPLIT)
+const float happy=0.,studio=1.,bounded=1.;
+uniform float split;
+#elif defined(DISEASE) || defined(RESTORE) || defined(MANUAL)
+const float happy=0.;
+uniform float studio,split,bounded;
 #else
 uniform float happy,studio,split,bounded;
 #endif
@@ -70,9 +76,9 @@ vec4 tissues(vec4 s){
   return vec4(max(hard,s.y),max(max(s.x+s.w,-s.y),-s.z),
               max(max(hard,-s.y),max(-s.x-s.w,.008-s.w)),max(s.z,s.x));
 }
-vec4 anatomyFrom(vec3 p,vec4 s){
+vec4 anatomyFrom(vec3 p,vec4 s,bool marching){
   float clip=sectionDist(p);
-  vec4 d=operate(p,tissues(s),s);
+  vec4 d=marching?operateMarch(p,tissues(s),s):operate(p,tissues(s),s);
   if(cusp.z>.5 && disease.y>1.){
     vec3 q=unchip(p);
     vec3 detached=max(tissues(scan(q)).xyz,vec3(-.71*fissure(q)));
@@ -82,46 +88,91 @@ vec4 anatomyFrom(vec3 p,vec4 s){
   d.w=max(d.w,clip-(casePlane.x>2.5?0.:unroof*30.));
   return d;
 }
-vec4 anatomy(vec3 p){return anatomyFrom(p,scan(p));}
-vec4 scene(vec3 p){
+vec4 anatomy(vec3 p){
+  vec4 s=scan(p);
+  if(bounded>.5 && s.x>.032){
+    float shell=max(s.x,sectionDist(p));
+    return vec4(vec3(shell),(unroof>.5 && casePlane.x<=2.5)?s.x:shell);
+  }
+  return anatomyFrom(p,s,false);
+}
+vec4 marchScene(vec3 p,float visibleW,out bool fastEmpty,out vec4 sCache){
+  fastEmpty=false;
   if(split<.0001){
     vec4 s=scan(p);
-    if(bounded>.5 && s.x>.032){
-      float shell=max(s.x,sectionDist(p));
-      return vec4(vec3(shell),unroof>.5?s.x:shell);
+    sCache=s;
+    if(bounded>.5){
+      float clip=sectionDist(p);
+      if(s.x>.032){
+        fastEmpty=true;
+        float shell=max(s.x,clip);
+        return vec4(vec3(shell),(unroof>.5 && casePlane.x<=2.5)?s.x:shell);
+      }
+      if(clip>.032 && !canalGuide()){
+        float pulpMin=max(s.z-(treatment.z>.5?.093:0.),s.x);
+        if(casePlane.x>2.5)pulpMin=max(pulpMin,clip);
+        if(pulpMin>.032 || visibleW<=.001){
+          fastEmpty=true;
+          return vec4(vec3(clip),pulpMin);
+        }
+      }
     }
-    return anatomyFrom(p,s);
+    return anatomyFrom(p,s,true);
   }
+  sCache=vec4(0.);
   return vec4(anatomy(p-offset(0)).x,anatomy(p-offset(1)).y,
               anatomy(p-offset(2)).z,anatomy(p-offset(3)).w);
 }
-vec3 bundle(vec3 p){
+vec3 bundleWith(vec3 p,float sx){
   vec3 q=local(p);
   vec3 coord=vec3(124.-20.*q.z,125.+20.*q.x,122.-20.*q.y)/vec3(200.,256.,288.);
   vec3 d=(texture(bundles,coord).rgb*255.-128.)/340.;
-  if(studio>.5 && p.y< -5.7)d=max(d,vec3(scan(p).x+.015));
+  if(studio>.5 && p.y< -5.7)d=max(d,vec3(sx+.015));
   if(treatment.z>.5)d=max(d,vec3(vesselCut(p)));
   return max(d,vec3(sectionDist(p)-(casePlane.x>2.5?0.:unroof*30.)));
+}
+vec3 bundle(vec3 p){
+  return bundleWith(p,studio>.5 && p.y< -5.7 ? scan(p).x : 0.);
 }
 float distanceAt(vec3 p,int id){
   if(id>3)return bundle(p)[id-4];
   return anatomy(p)[id];
 }
 vec3 normalAt(vec3 p,int id){
-  vec3 d=vec3(id>3?.029:id==3?.076:.105,0,0);
-  return normalize(vec3(distanceAt(p+d,id)-distanceAt(p-d,id),
-                        distanceAt(p+d.yxz,id)-distanceAt(p-d.yxz,id),
-                        distanceAt(p+d.zyx,id)-distanceAt(p-d.zyx,id))+eye*.00001);
+  float h=(id>3?(halfVol>.5?.045:.029):id==3?.076:.105)*.6;
+  const vec2 k=vec2(1.,-1.);
+  return normalize(
+    k.xyy*distanceAt(p+k.xyy*h,id)+
+    k.yyx*distanceAt(p+k.yyx*h,id)+
+    k.yxy*distanceAt(p+k.yxy*h,id)+
+    k.xxx*distanceAt(p+k.xxx*h,id)+eye*.00001
+  );
 }
-float occlusion(vec3 p,vec3 n,int id){
+float occlusion(vec3 p,vec3 n,int id,bool section){
   if(id>3)return 1.;
+  if(section && unroof<.5)return 1.;
   float ao=0.;
+  vec4 mask=mix(vec4(2.),vec4(0.),greaterThan(alpha,vec4(.55)));
+  bool fastCut=split==0. && bounded>.5 && treatment.z<.5;
+  bool pulpVisible=unroof>.5 && casePlane.x<=2.5 && alpha.w>.55;
   for(int i=1;i<=5;i++){
     float r=float(i)*.14;
-    vec4 d=anatomy(p+r*n);
+    vec3 q=p+r*n;
+    if(fastCut){
+      float clip=sectionDist(q);
+      if(clip>=r){
+        if(pulpVisible){
+          vec4 qs=scan(q);
+          float a=min(clip,max(qs.z,qs.x));
+          ao+=clamp((r-a)/r,0.,1.)*.092;
+        }
+        continue;
+      }
+    }
+    vec4 d=anatomy(q);
     float a=d[id];
     if(split==0.){
-      d+=mix(vec4(2.),vec4(0.),greaterThan(alpha,vec4(.55)));
+      d+=mask;
       a=min(min(d.x,d.y),min(d.z,d.w));
     }
     ao+=clamp((r-a)/r,0.,1.)*.092;
@@ -130,7 +181,8 @@ float occlusion(vec3 p,vec3 n,int id){
 }
 float disc(vec2 p,vec2 r){
   float d=length(p/r);
-  return 1.-smoothstep(.965,1.035,d);
+  float w=max(.012,.75*pxSize/(design.y*min(r.x,r.y)));
+  return 1.-smoothstep(1.-w,1.+w,d);
 }
 vec3 smile(vec3 c,vec3 p){
   vec2 q=(p.xy-vec2(0.,design.z))/design.y;
@@ -149,7 +201,8 @@ vec3 smile(vec3 c,vec3 p){
   vec3 iris=mix(ink,vec3(.30,.427,.642),smoothstep(.16,.81,-v.y));
   iris=mix(iris,ink,smoothstep(.84,.97,d));
   iris+=.074*exp(-12.*dot(v-vec2(.17,-.52),v-vec2(.17,-.52)));
-  c=mix(c,iris,1.-smoothstep(.965,1.017,d));
+  float ew=max(.012,.75*pxSize/(design.y*.74));
+  c=mix(c,iris,1.-smoothstep(1.-ew,1.+ew,d));
   c=mix(c,vec3(1.),disc(v-vec2(-.213,.292),vec2(.234)));
   c=mix(c,vec3(.87,.982,1.),disc(v-vec2(.252,-.21),vec2(.118)));
   c=mix(c,vec3(.86,.932,1.),disc(v-vec2(.19,.46),vec2(.067)));
@@ -158,55 +211,64 @@ vec3 smile(vec3 c,vec3 p){
   float curve=(lip.y+.135-.274*lip.x*lip.x)*1.7;
   float bite=max(edge,curve)+.15*pow(max(0.,1.-abs(edge-curve)/.6),2.);
   vec3 mouth=mix(vec3(.232,.105,.199),vec3(1.,.438,.56),disc(lip+vec2(.0,.70),vec2(.658,.335)));
-  c=mix(c,mouth,1.-smoothstep(-.042,.013,bite));
+  float mw=max(.012,1.1*pxSize/design.y);
+  c=mix(c,mouth,1.-smoothstep(-mw,mw,bite));
   return c;
 }
-vec3 tissueNormal(vec3 p,int id,vec4 s){
-  // On an opaque external surface use the continuous outer field directly.
-  // The illumination does not need a second normal at a material interface.
-  if(id<3 && alpha[id]>=.99 && abs(s.x)<.02 && abs(sectionDist(p))>=.012){
-    vec3 x=vec3(.12,0.,0.), y=x.zxy,z=x.yzx;
-    return normalize(vec3(scan(p+x).x-scan(p-x).x,scan(p+y).x-scan(p-y).x,scan(p+z).x-scan(p-z).x));
+vec3 tissueNormal(vec3 p,int id,vec4 s,bool section){
+  if(section && unroof<.5)return plane.xyz;
+  // On an external hard-tissue surface use the continuous outer field directly.
+  if(!section && id<3 && abs(s.x)<.02){
+    const float h=.12*.6;
+    const vec2 k=vec2(1.,-1.);
+    return normalize(
+      k.xyy*scan(p+k.xyy*h).x+
+      k.yyx*scan(p+k.yyx*h).x+
+      k.yxy*scan(p+k.yxy*h).x+
+      k.xxx*scan(p+k.xxx*h).x+eye*.00001
+    );
   }
   return normalAt(p,id);
 }
-vec3 shade(vec3 p,int id,vec3 n,vec4 s){
-  bool section=abs(sectionDist(p))<.012&&(id<3||unroof<.5);
-  if(section&&unroof<.5)n=plane.xyz;
-  if(!section && id<3 && alpha[id]<.99 && abs(s.x)<.02) {
-    vec3 x=vec3(.12,0.,0.), y=x.zxy,z=x.yzx;
-    n=normalize(vec3(scan(p+x).x-scan(p-x).x,scan(p+y).x-scan(p-y).x,scan(p+z).x-scan(p-z).x));
+vec3 shade(vec3 p,int id,vec3 n,vec4 s,bool section){
+  vec3 light=normalize(-right*.67+up*.96+eye*.62);
+  float key=max(dot(n,light),0.);
+  vec3 fastColor;
+  if(earlyShade(p,id,key,s,section,fastColor)){
+    return min(fastColor,vec3(.91))+.09*(1.-exp(-max(fastColor-.91,vec3(0.))/.09));
   }
   float facing=clamp(dot(eye,n),0.,1.);
   float edge=pow(1.-facing,3.);
-  float grain=noise(p*vec3(22.,5.,22.))-.5;
-  float fine=noise(p*61.)-.5;
-  float clouds=noise(p*1.65)-.5;
   vec3 albedo;
   float gloss=.16;
   if(id>3){
     albedo=id==4?vec3(1.,.12,.12):id==5?vec3(.15,.54,1.):vec3(1.,.79,.12);
     gloss=.32;
-  }else if(id==0){
-    albedo=mix(vec3(1.,.955,.902),vec3(.97,.987,1.),smoothstep(3.2,8.8,p.y));
-    albedo+=grain*.009+clouds*.014+fine*.012;
-    gloss=.50;
-  }else if(id==1){
-    float interior=smoothstep(-.8,0.,s.z-.65);
-    albedo=mix(vec3(1.,.812,.435),vec3(1.,.69,.33),1.-interior);
-    albedo+=.013*grain+.017*fine+.015*clouds;
-    if(section) albedo+=.004*sin(atan(p.x,p.y-3.)*420.+clouds*4.);
-  }else if(id==2){
-    albedo=vec3(1.,.96,.892)+.009*grain+.018*fine+.016*clouds;
-    gloss=.16;
-  }else{
+  }else if(id==3){
+    float grain=noise(p*vec3(22.,5.,22.))-.5;
+    float clouds=noise(p*1.65)-.5;
     albedo=mix(vec3(.86,.085,.21),vec3(1.,.405,.43),.52+clouds*.39+grain*.11);
     gloss=.30;
+  }else{
+    float grain=noise(p*vec3(22.,5.,22.))-.5;
+    float fine=noise(p*61.)-.5;
+    float clouds=noise(p*1.65)-.5;
+    if(id==0){
+      albedo=mix(vec3(1.,.955,.902),vec3(.97,.987,1.),smoothstep(3.2,8.8,p.y));
+      albedo+=grain*.009+clouds*.014+fine*.012;
+      gloss=.50;
+    }else if(id==1){
+      float interior=smoothstep(-.8,0.,s.z-.65);
+      albedo=mix(vec3(1.,.812,.435),vec3(1.,.69,.33),1.-interior);
+      albedo+=.013*grain+.017*fine+.015*clouds;
+      if(section) albedo+=.004*sin(atan(p.x,p.y-3.)*420.+clouds*4.);
+    }else{
+      albedo=vec3(1.,.96,.892)+.009*grain+.018*fine+.016*clouds;
+      gloss=.16;
+    }
   }
-  vec3 light=normalize(-right*.67+up*.96+eye*.62);
-  float key=max(dot(n,light),0.);
   float fill=max(dot(n,normalize(right+.35*up+.23*eye)),0.);
-  float ao=occlusion(p,n,id);
+  float ao=occlusion(p,n,id,section);
   vec3 illumination=vec3(.61,.632,.682)+vec3(.372,.355,.344)*key+vec3(.105,.11,.14)*fill;
   vec3 color=albedo*illumination;
   vec3 refl=reflect(-eye,n);
@@ -269,13 +331,27 @@ void main(){
   float t=toothRange.x,end=toothRange.y;
   vec2 fiberRange=interval(ro-offset(3)+vec3(0.,.96,0.),inv,vec3(6.,7.,5.6));
   if(bounded>.5){
-    vec4 block=texelFetch(envelope,ivec2(gl_FragCoord.xy)/24,0);
+    vec4 block=texelFetch(envelope,ivec2(gl_FragCoord.xy)>>4,0);
     vec4 range=40.+(block*255.-128.)*vec4(-.25,.25,-.25,.25);
     t=max(t,range.x);
     end=min(end,range.y);
     fiberRange.x=max(fiberRange.x,range.z);
     fiberRange.y=min(fiberRange.y,range.w);
   }
+  if(unroof<.5 && split<.0001){
+    float dn=dot(plane.xyz,rd);
+    float d0=dot(plane.xyz,ro)-plane.w;
+    if(abs(dn)<1e-6){
+      if(d0>.004){frag=vec4(0.);surface=vec4(0.);gl_FragDepth=1.;return;}
+    }else{
+      float tPlane=-d0/dn;
+      if(dn<0.)t=max(t,tPlane);
+      else end=min(end,tPlane);
+    }
+  }
+  if(t>end){frag=vec4(0.);surface=vec4(0.);gl_FragDepth=1.;return;}
+  fiberRange.x=max(fiberRange.x,t);
+  fiberRange.y=min(fiberRange.y,end);
   bool seeFibers=any(greaterThan(fibers,vec3(.001)))&&fiberRange.x<=fiberRange.y;
   gl_FragDepth=1.;
   vec4 acc=vec4(0.);
@@ -283,29 +359,44 @@ void main(){
   float strongest=0.;
   vec4 visible=alpha;
   vec3 vessels=fibers;
-  for(int i=0;i<285;i++){
+  float prevT=t;
+  for(int i=0;i<240;i++){
     if(t>end)break;
     vec3 p=ro+rd*t;
-    vec4 d=scene(p);
+    bool fastEmpty=false;
+    vec4 sCache;
+    vec4 d=marchScene(p,visible.w,fastEmpty,sCache);
     d=mix(vec4(100.),d,greaterThan(visible,vec4(.001)));
     float stepDist=min(min(d.x,d.y),min(d.z,d.w));
     vec3 tubes=vec3(100.);
-    if(seeFibers&&t<=fiberRange.y&&any(greaterThan(vessels,vec3(.001)))){
+    float fiberClamp=100.;
+    if(seeFibers&&t<=fiberRange.y){
       if(t>=fiberRange.x-.005){
-        tubes=mix(vec3(100.),bundle(p-offset(3)),greaterThan(vessels,vec3(.001)));
-        stepDist=min(stepDist,min(tubes.x,min(tubes.y,tubes.z)));
-      }else stepDist=min(stepDist,fiberRange.x-t);
+        if(studio>.5 && split<.0001 && sCache.z>.25){
+          stepDist=min(stepDist,sCache.z-.15);
+        }else{
+          tubes=mix(vec3(100.),split<.0001?bundleWith(p,sCache.x):bundle(p-offset(3)),greaterThan(vessels,vec3(.001)));
+          stepDist=min(stepDist,min(tubes.x,min(tubes.y,tubes.z)));
+        }
+      }else fiberClamp=fiberRange.x-t;
     }
     if(stepDist<.004){
       int id=d.x==stepDist?0:d.y==stepDist?1:d.z==stepDist?2:3;
       if(tubes.x==stepDist)id=4;
       if(tubes.y==stepDist)id=5;
       if(tubes.z==stepDist)id=6;
+      bool refined=false;
+      if(abs(stepDist)>.0005 && t>prevT){
+        t=clamp(t+stepDist,prevT,end);
+        p=ro+rd*t;
+        refined=true;
+      }
       if(acc.a==0.)gl_FragDepth=t/80.;
       vec3 pos=p-offset(id);
       pick=id;
-      vec4 localField=scan(pos);
-      vec3 n=tissueNormal(pos,id,localField);
+      vec4 localField=(split<.0001 && !refined)?sCache:scan(pos);
+      bool section=abs(sectionDist(pos))<.012&&(id<3||unroof<.5);
+      vec3 n=tissueNormal(pos,id,localField,section);
       float edge=clamp(1.-abs(dot(n,eye)),0.,1.);
       vec3 c;
       float opacity=id<4?visible[id]:vessels[id-4];
@@ -314,12 +405,12 @@ void main(){
       float ghost=treatment.z>.5?1.-smoothstep(.42,.80,alpha.x):0.;
       if(id<3&&ghost>0.){
         c=mix(vec3(.415,.686,.919),vec3(.14,.372,.699),edge*edge);
-        if(ghost<1.)c=mix(shade(pos,id,n,localField),c,ghost);
+        if(ghost<1.)c=mix(shade(pos,id,n,localField,section),c,ghost);
       }else if(id==3 && emptyLumen(pos)){
         pick=pos.y>=chamberFloor()?PICK_OPENING:PICK_LUMEN;
         opacity=ghost*(pos.y>=chamberFloor()?.068+.27*edge:.18+.72*edge);
         c=mix(vec3(.51,.765,.86),vec3(.1,.31,.54),edge);
-      }else c=shade(pos,id,n,localField);
+      }else c=shade(pos,id,n,localField,section);
       if(id==3 && opacity>.5 && treatment.z<.5 ) {
         // Keep the pulp saturated while letting the smaller vessels read through it.
         c=mix(c,vec3(1.,.19,.21),.28*(1.-smoothstep(0.,.21,disease.z))*(1.-pathology.z));
@@ -344,10 +435,22 @@ void main(){
       }
       acc+=weight*vec4(c,1.);
       if(acc.a>.994)break;
-      if(id<4)visible[id]=0.;else vessels[id-4]=0.;
+      if(id<4)visible[id]=0.;
+      else{
+        vessels[id-4]=0.;
+        if(!any(greaterThan(vessels,vec3(.001))))seeFibers=false;
+      }
+      if(!any(greaterThan(visible,vec4(.001))) && !seeFibers)break;
       t+=.008;
+      prevT=t;
     }else{
-      t+=max(.005,stepDist*.66);
+      prevT=t;
+      #ifdef EXPLORE
+      float mult=fastEmpty?.92:.82;
+      #else
+      float mult=fastEmpty?.92:.74;
+      #endif
+      t+=min(fiberClamp,max(.005,stepDist*mult));
     }
   }
   frag=acc;

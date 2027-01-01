@@ -135,7 +135,12 @@ const dialog = () => $('#atlas')
 export async function createAtlas(openTooth) {
   const geometry = meshes(await readVolume('arch'))
   const canvas = $('#dentition')
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: true,
+    powerPreference: 'high-performance',
+  })
   const scene = new T.Scene()
   lighting(scene)
   const lens = new T.OrthographicCamera(-50, 50, 50, -50, 0.1, 500)
@@ -160,6 +165,7 @@ export async function createAtlas(openTooth) {
     $('#numbers').append(label)
     marks.set(code, { label, anchor })
   }
+  const scratch = new T.Vector3()
   let drawing = false
   function draw() {
     drawing = false
@@ -167,12 +173,11 @@ export async function createAtlas(openTooth) {
     const width = canvas.clientWidth,
       height = canvas.clientHeight
     if (width < 1 || height < 1) return
-    const ratio = Math.min(devicePixelRatio, 2)
-    if (
-      canvas.width !== Math.floor(width * ratio) ||
-      canvas.height !== Math.floor(height * ratio)
-    ) {
-      renderer.setSize(width * ratio, height * ratio, false)
+    const ratio = Math.min(3, Math.max(1, devicePixelRatio), Math.max(1, Math.sqrt(8000000 / (width * height))))
+    const bw = Math.round(width * ratio),
+      bh = Math.round(height * ratio)
+    if (canvas.width !== bw || canvas.height !== bh) {
+      renderer.setSize(bw, bh, false)
     }
     const a = mode === 'both' ? (Number($('#jawAngle').value) * Math.PI) / 180 : Math.PI * 0.5
     const extent =
@@ -198,12 +203,15 @@ export async function createAtlas(openTooth) {
     for (const obj of all) {
       const n = obj.userData.code
       const { label, anchor } = marks.get(n)
-      const pos = anchor.clone().applyMatrix4(obj.parent.matrixWorld).project(lens)
-      label.hidden =
+      const pos = scratch.copy(anchor).applyMatrix4(obj.parent.matrixWorld).project(lens)
+      const hide =
         !showNumbers || !obj.parent.visible || Math.abs(pos.x) > 0.967 || Math.abs(pos.y) > 0.967
-      if (!label.hidden) {
-        label.style.left = (pos.x + 1) * 50 + '%'
-        label.style.top = (1 - pos.y) * 50 + '%'
+      if (label.hidden !== hide) label.hidden = hide
+      if (!hide) {
+        const left = ((pos.x + 1) * 50).toFixed(2) + '%',
+          top = ((1 - pos.y) * 50).toFixed(2) + '%'
+        if (label.style.left !== left) label.style.left = left
+        if (label.style.top !== top) label.style.top = top
         label.classList.toggle('active', current === n)
       }
     }
