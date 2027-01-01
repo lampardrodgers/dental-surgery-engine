@@ -103,7 +103,7 @@ final class Studio: NSObject, WKNavigationDelegate {
 
     var tooth: Tooth? { catalogue.tooth(state.tooth) }
     var selectedLayer: Tissue? { catalogue.layers.first { $0.id == state.pinned } }
-    var lessons: [Lesson] { catalogue.lessons(for: state.module) }
+    var lessons: [Lesson] { catalogue.lessons(for: state.module, edition: state.edition) }
     var lesson: Lesson? { lessons.first { $0.id == state.caseIndex } }
 
     static func forApp() -> Studio {
@@ -137,7 +137,7 @@ final class Studio: NSObject, WKNavigationDelegate {
         do {
             catalogue = try Catalogue.load()
         } catch {
-            catalogue = Catalogue(teeth: [], layers: [], disease: [], procedure: [])
+            catalogue = Catalogue(teeth: [], layers: [], disease: [], procedure: [], simplified: [])
             failure = "未找到牙齿资料，请重新构建 App。"
         }
         super.init()

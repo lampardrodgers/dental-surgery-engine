@@ -21,6 +21,17 @@ final class StudioTests: XCTestCase {
         XCTAssertEqual(catalogue.layers.count, 7)
         XCTAssertEqual(catalogue.disease.count, 8)
         XCTAssertEqual(catalogue.procedure.map(\.stages.count), [16, 27, 1, 15, 10])
+        let short = catalogue.lessons(for: .procedure, edition: .simple)
+        XCTAssertEqual(short.map(\.stages.count), [8, 10, 1, 5, 4])
+        XCTAssertEqual(short.map(\.name), catalogue.procedure.map(\.name))
+        XCTAssertEqual(short[0].stages[5].title, "树脂充填")
+        XCTAssertEqual(short[1].stages[9].title, "戴入修复冠")
+        XCTAssertTrue(short[2].manual)
+        XCTAssertTrue(short[4].stages[3].observe)
+        for lesson in short where !lesson.manual {
+            XCTAssertTrue(lesson.stages.dropFirst().allSatisfy { $0.hint?.isEmpty == false && $0.group != nil })
+            XCTAssertEqual(lesson.chapters.flatMap(\.steps).map(\.id), lesson.stages.map(\.id))
+        }
         for lesson in catalogue.procedure where !lesson.manual {
             XCTAssertEqual(lesson.chapters.flatMap(\.steps).map(\.id), lesson.stages.map(\.id))
             XCTAssertTrue(lesson.stages.dropFirst().allSatisfy { $0.hint?.isEmpty == false && $0.group != nil })

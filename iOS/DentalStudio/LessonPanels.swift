@@ -21,6 +21,59 @@ private struct LessonPicker: View {
     }
 }
 
+/// A native segmented control fits the phone in portrait and the iPad
+/// sidebar. Fall back to a menu for narrow landscape and larger text.
+private struct EditionPicker: View {
+    @Environment(Studio.self) private var studio
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var choice: Binding<CourseEdition> {
+        Binding(get: { studio.state.edition }, set: { edition in
+            if edition != studio.state.edition {
+                studio.send("edition", edition.rawValue)
+            }
+        })
+    }
+
+    private func count(_ edition: CourseEdition) -> Int {
+        let lessons = studio.catalogue.lessons(for: .procedure, edition: edition)
+        return (lessons.first { $0.id == studio.state.caseIndex }?.stages.count ?? 1) - 1
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            if typeSize <= .xLarge {
+                Picker("流程版本", selection: choice) {
+                    ForEach(CourseEdition.allCases) { edition in
+                        Text(edition.title).tag(edition)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 124)
+                .accessibilityIdentifier("lesson.edition")
+            }
+            Menu {
+                Picker("流程版本", selection: choice) {
+                    ForEach(CourseEdition.allCases) { edition in
+                        Text("\(edition.title) · \(count(edition)) 步").tag(edition)
+                    }
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Text(studio.state.edition.title)
+                    Image(systemName: "chevron.down").font(.caption2.bold())
+                }
+                .font(.subheadline.weight(.medium)).fixedSize()
+                .frame(minHeight: 40)
+            }
+            .accessibilityLabel("流程版本")
+            .accessibilityValue(studio.state.edition.title)
+            .accessibilityIdentifier("lesson.editionMenu")
+        }
+        .accessibilityHint(studio.state.practice == nil ? "切换版本并暂停在相应步骤" : "两个版本的练习进度分别保留")
+    }
+}
+
 private struct StepsButton: View {
     @Environment(Studio.self) private var studio
     @Environment(Workspace.self) private var workspace
@@ -44,15 +97,19 @@ struct PlaybackPanel: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            HStack(spacing: 14) {
-                LessonPicker()
+            HStack(spacing: 4) {
+                LessonPicker().layoutPriority(1)
                 Spacer(minLength: 0)
-                StepsButton()
                 if studio.state.canPractice {
-                    Button("动手练习") { studio.send("practice") }
+                    EditionPicker()
+                    StepsButton().labelStyle(.iconOnly).frame(minWidth: 34, minHeight: 40)
+                    Button("练习") { studio.send("practice") }
                         .font(.subheadline.weight(.semibold))
                         .studioButton().fixedSize()
+                        .accessibilityLabel("动手练习")
                         .accessibilityIdentifier("lesson.practice")
+                } else {
+                    StepsButton()
                 }
             }
             if studio.state.notes {
@@ -200,10 +257,12 @@ struct PracticePanel: View {
     var body: some View {
         let stage = lesson.stages[min(exercise.phase + 1, lesson.stages.count - 1)]
         VStack(spacing: 7) {
-            HStack(spacing: 8) {
-                Text(lesson.name + "练习").font(.headline)
+            HStack(spacing: 4) {
+                Text(lesson.name).font(.headline).lineLimit(1).minimumScaleFactor(0.78)
+                    .layoutPriority(1)
                 Spacer(minLength: 0)
-                StepsButton()
+                EditionPicker()
+                StepsButton().labelStyle(.iconOnly).frame(minWidth: 34, minHeight: 40)
                 Button(exercise.completed ? "查看结果" : "退出练习") { studio.send("leaveAction") }
                     .font(.subheadline.weight(.semibold)).fixedSize()
                     .accessibilityIdentifier("practice.exit")
@@ -365,7 +424,7 @@ struct LessonRail: View {
                 proxy.scrollTo(min(lesson.stages.count - 1, next), anchor: .center)
             }
         }
-        .id(lesson.name)
+        .id(lesson.name + studio.state.edition.rawValue)
     }
 }
 

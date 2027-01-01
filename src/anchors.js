@@ -113,7 +113,7 @@ function operationPoint(data, index, sample, outer, contact) {
       action && contact ? contact : edgeSite(data, task.tool, value).point,
       task.tool === 'prepare' ? 1 : 2,
     ]
-  if (['trial', 'temporary', 'remove', 'cement'].includes(task.tool)) {
+  if (['trial', 'temporary', 'remove', 'cement', 'crown'].includes(task.tool)) {
     if (outer || value < 0.74) return [contact || data.highest, 0]
     // A cross-section can completely remove the highest cusp. Once seated,
     // point to the porcelain at the cut, or the thin luting line beneath it.

@@ -159,6 +159,81 @@ extension StudioUITests {
         try capture("Specimen")
     }
 
+    func testSwitchCourseEditions() throws {
+        tap("手术演示")
+        tap("lesson.choose")
+        tap("根管治疗")
+        try capture("CourseHeader")
+        let chooser = app.segmentedControls["lesson.edition"].firstMatch
+        XCTAssertTrue(chooser.waitForExistence(timeout: 6))
+        let scene = app.webViews.firstMatch
+        let frame = scene.frame
+        let play = button("lesson.play").frame
+        let short = chooser.buttons["简化版"]
+        let full = chooser.buttons["完整版"]
+        XCTAssertTrue(full.isSelected)
+        short.tap()
+        XCTAssertTrue(short.isSelected)
+        XCTAssertEqual(scene.frame, frame)
+        XCTAssertEqual(button("lesson.play").frame, play)
+        try capture("SimplePlayback")
+        tap("lesson.steps")
+        let last = button("stage.9")
+        if !last.isHittable { app.swipeUp() }
+        XCTAssertTrue(last.waitForExistence(timeout: 3))
+        XCTAssertFalse(button("stage.10").exists)
+        try capture("SimpleChapters")
+        tap("stage.9")
+        XCTAssertTrue(app.staticTexts["戴入修复冠"].waitForExistence(timeout: 4))
+        XCTAssertEqual(scene.frame, frame)
+        full.tap()
+        XCTAssertTrue(full.isSelected)
+        XCTAssertFalse(app.staticTexts["戴入修复冠"].exists)
+        short.tap()
+        XCTAssertTrue(app.staticTexts["戴入修复冠"].waitForExistence(timeout: 4))
+        try capture("SimpleCrown")
+        tap("lesson.practice")
+        XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 5))
+        let target = scene.buttons.firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 4))
+        target.press(forDuration: 0.32)
+        XCTAssertTrue(button("practice.undo").isEnabled)
+        try capture("SimpleExercise")
+        full.tap()
+        XCTAssertTrue(button("practice.confirm").waitForExistence(timeout: 4))
+        XCTAssertFalse(button("practice.undo").isEnabled)
+        short.tap()
+        XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 4))
+        XCTAssertTrue(button("practice.undo").isEnabled)
+        tap("practice.exit")
+        XCTAssertTrue(short.isSelected)
+        tap("lesson.choose")
+        tap("牙周洁治")
+        XCTAssertTrue(short.isSelected)
+        try capture("SimpleCleaning")
+        if app.frame.width < 700 {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(button("lesson.play").waitForExistence(timeout: 4))
+            if button("lesson.editionMenu").exists {
+                tap("lesson.editionMenu")
+                try capture("NarrowChoice")
+                tap("完整版 · 9 步")
+            } else {
+                full.tap()
+            }
+            XCUIDevice.shared.orientation = .portrait
+            XCTAssertTrue(chooser.waitForExistence(timeout: 5))
+            XCTAssertTrue(full.isSelected)
+        }
+        tap("lesson.choose")
+        tap("自由去除")
+        XCTAssertFalse(chooser.exists)
+        XCTAssertFalse(button("lesson.editionMenu").exists)
+        tap("病变演示")
+        XCTAssertFalse(chooser.exists)
+        XCTAssertFalse(button("lesson.editionMenu").exists)
+    }
+
     func testPlaybackAndPractice() throws {
         tap("病变演示")
         let canvas = app.webViews.firstMatch

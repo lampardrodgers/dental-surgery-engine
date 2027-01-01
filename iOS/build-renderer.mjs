@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fdiCodes, info, glbUrl } from '../src/dentition.js'
 import { layers } from '../src/state.js'
-import { lessons } from '../src/cases.js'
-import { treatments } from '../src/treatment.js'
+import { lessons, lessonsFor } from '../src/cases.js'
+import { plansFor } from '../src/treatment.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const output = process.argv[2]
@@ -60,28 +60,31 @@ const catalogue = {
   teeth,
   layers: layers.map(([name, color, detail], id) => ({ id, name, color, detail })),
   ...Object.fromEntries(
-    Object.entries(lessons).map(([mode, group]) => [
-      mode,
-      group.map(({ name, front, stages, manual }, id) => ({
-        id,
-        name,
-        front,
-        manual: !!manual,
-        stages: stages.map(([title, detail], n) => {
-          const task = mode === 'procedure' ? treatments[id]?.tasks[n - 1] : undefined
-          return {
-            id: n,
-            title,
-            detail,
-            device: task?.device,
-            material: task?.material,
-            hint: task?.hint,
-            group: task?.group,
-            observe: task?.kind === 'observe',
-          }
-        }),
-      })),
-    ]),
+    Object.entries({ ...lessons, simplified: lessonsFor('procedure', 'simple') }).map(
+      ([mode, group]) => [
+        mode,
+        group.map(({ name, front, stages, manual }, id) => ({
+          id,
+          name,
+          front,
+          manual: !!manual,
+          stages: stages.map(([title, detail], n) => {
+            const plans = plansFor(mode === 'simplified' ? 'simple' : 'full')
+            const task = mode === 'disease' ? undefined : plans[id]?.tasks[n - 1]
+            return {
+              id: n,
+              title,
+              detail,
+              device: task?.device,
+              material: task?.material,
+              hint: task?.hint,
+              group: task?.group,
+              observe: task?.kind === 'observe',
+            }
+          }),
+        })),
+      ],
+    ),
   ),
 }
 await writeFile(join(output, 'Catalogue.json'), JSON.stringify(catalogue))

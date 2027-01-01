@@ -10,6 +10,7 @@
     "offline": "npm run build && node tools/pack.mjs",
     "test:offline": "node tests/offline.mjs",
     "test:practice": "node tests/practice.mjs",
+    "test:editions": "node tests/editions.mjs",
     "record": "node tools/record.mjs",
     "test:inspect": "node tests/inspect.mjs",
     "test:layout": "node tests/layout.mjs",

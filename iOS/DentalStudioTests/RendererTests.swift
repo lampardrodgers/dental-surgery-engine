@@ -212,19 +212,80 @@ final class RendererTests: XCTestCase {
 }
 
 extension RendererTests {
-    func testAllExercisesThroughCompletion() async throws {
+    func testEditionSwitchAndRecovery() async throws {
+        try await studio.invoke("tooth", 16)
         try await studio.invoke("module", "procedure")
+        try await studio.invoke("lesson", 1)
+        try await studio.invoke("jump", 9.41)
+        try await waitFor("four canals") { self.studio.state.playback?.values.count == 4 }
+        let original = try XCTUnwrap(studio.state.playback)
+        XCTAssertEqual(original.section, 10)
+        XCTAssertEqual(original.edition, .full)
+        try await studio.invoke("edition", "simple")
+        try await waitFor("short course") { self.studio.state.playback?.edition == .simple }
+        let short = try XCTUnwrap(studio.state.playback)
+        XCTAssertEqual(short.section, 4)
+        XCTAssertEqual(short.title, "冲洗根管")
+        XCTAssertLessThan(short.duration, original.duration)
+        XCTAssertEqual(short.values, original.values)
+        XCTAssertEqual(studio.lesson?.stages.count, 10)
+
+        try await studio.invoke("practice")
+        try await waitFor("short practice") { self.studio.state.practice?.phase == 3 }
+        let shortWork = try XCTUnwrap(studio.state.practice)
+        XCTAssertEqual(shortWork.values, original.values)
+        try await studio.invoke("edition", "full")
+        try await waitFor("separate full practice") { self.studio.state.practice?.phase == 0 }
+        XCTAssertEqual(studio.state.edition, .full)
+        try await studio.invoke("confirmStep")
+        try await waitFor("full checkpoint") { self.studio.state.practice?.phase == 1 }
+        try await studio.invoke("edition", "simple")
+        try await waitFor("resume short") { self.studio.state.practice == shortWork }
+        try await studio.invoke("edition", "invalid")
+        XCTAssertEqual(studio.state.practice, shortWork)
+        try await studio.invoke("suspend")
+        let result = try await studio.invoke("export")
+        let json = try XCTUnwrap(result)
+        XCTAssertTrue(json.contains("dental-studio/5"))
+        try await waitFor("short checkpoint") { (try? String(contentsOf: self.saveURL, encoding: .utf8)) == json }
+        try await load()
+        XCTAssertEqual(studio.state.practice, shortWork)
+        XCTAssertEqual(studio.state.edition, .simple)
+        try await studio.invoke("leaveAction")
+        try await waitFor("short result") { self.studio.state.playback?.section == 3 }
+        try await studio.invoke("practice")
+        try await waitFor("same partial step") { self.studio.state.practice == shortWork }
+        try await studio.invoke("leaveAction")
+        try await studio.invoke("edition", "full")
+        try await studio.invoke("import", json)
+        try await waitFor("import short") { self.studio.state.practice == shortWork }
+        try await screenshot()
+    }
+
+    func testAllExercisesThroughCompletion() async throws {
+        try await exerciseAll(.full)
+    }
+
+    func testOriginalExercisesThroughCompletion() async throws {
+        try await exerciseAll(.simple)
+    }
+
+    private func exerciseAll(_ edition: CourseEdition) async throws {
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("edition", edition.rawValue)
+        try await waitFor("edition") { self.studio.state.playback?.edition == edition }
+        let lessons = studio.catalogue.lessons(for: .procedure, edition: edition)
         for index in [0, 1, 3, 4] {
             try await studio.invoke("lesson", index)
             try await studio.invoke("practice")
             try await waitFor("begin") { self.studio.state.practice != nil }
-            let count = studio.catalogue.procedure[index].stages.count - 1
+            let count = lessons[index].stages.count - 1
             for phase in 0..<count {
                 let exercise = try XCTUnwrap(studio.state.practice)
                 XCTAssertEqual(exercise.phase, phase)
                 let points = exercise.values.count
                 XCTAssertTrue((1...4).contains(points))
-                if studio.catalogue.procedure[index].stages[phase + 1].observe {
+                if lessons[index].stages[phase + 1].observe {
                     let marks = try await studio.webView.evaluateJavaScript("document.querySelectorAll('#spots .target').length")
                     XCTAssertEqual(marks as? Int, 0)
                     try await studio.invoke("confirmStep")

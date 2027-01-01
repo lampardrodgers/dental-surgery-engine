@@ -1,8 +1,8 @@
-import { demoFrame, track } from './timeline.js'
-import { treatments, targetCount, phaseOf, firstLayer } from './treatment.js'
+import { equivalentStep, track } from './timeline.js'
+import { treatments, plansFor, targetCount, phaseOf, firstLayer, attemptAt } from './treatment.js'
 import { info, fdiCodes } from './dentition.js'
 import { initial } from './state.js'
-import { lessons } from './cases.js'
+import { lessonsFor } from './cases.js'
 
 const keys = [
   'view',
@@ -21,9 +21,15 @@ const keys = [
   'pinned',
 ]
 export function saveSession(state, caseIndex, step, brushRadius, edits, attempt = null) {
+  const edition = attempt ? attempt.edition : state.edition
+  // Older readers interpret all step indices as full. Only opt into the
+  // new schema when needed so ordinary full exports still open in v4.
+  const simple = edition === 'simple'
+  const shortTimeline = simple && state.module === 'procedure' && !!plansFor(edition)[caseIndex]
   return JSON.stringify(
     {
-      format: 'dental-studio/4',
+      format: shortTimeline ? 'dental-studio/5' : 'dental-studio/4',
+      edition: simple ? edition : undefined,
       module: state.module || '',
       caseIndex,
       step: attempt?.phase ?? step,
@@ -43,21 +49,14 @@ export function saveSession(state, caseIndex, step, brushRadius, edits, attempt 
 
 // A saved integer in playback means the previous action has finished.
 // In practice the same integer denotes the next task, possibly half done.
-const legacyTools = [
-  ['bur', 'spray', 'brush', 'prime', 'inject', 'lamp', 'polish'],
-  ['bur', 'spoon', 'file', 'wash', 'dry', 'cone', 'inject', 'prepare', 'cement'],
-  [],
-  ['core', 'prepare', 'trial', 'cement'],
-  ['scaler', 'buff', 'review'],
-]
 function migrateTreatment(index, step, exercise, check) {
-  const old = legacyTools[index]
+  const old = plansFor('simple')[index]?.tasks || []
   check(Number.isFinite(step) && step >= 0 && step <= old.length)
   if (index === 2) return 0
   if (step === old.length) return treatments[index].tasks.length
   if (exercise) {
     check(index <= 1 && Number.isInteger(step))
-    if (index === 0 && old[step] === 'inject') {
+    if (index === 0 && old[step].tool === 'inject') {
       const amount = exercise.values?.[0]
       check(
         Array.isArray(exercise.values) &&
@@ -70,29 +69,15 @@ function migrateTreatment(index, step, exercise, check) {
       exercise.values = [first ? amount / firstLayer : (amount - firstLayer) / (1 - firstLayer)]
       return phaseOf(0, first ? 'base' : 'inject')
     }
-    return phaseOf(index, old[step])
+    const tool = old[step].tool
+    return phaseOf(index, tool === 'crown' ? 'cement' : tool)
   }
-  if (!step) return 0
-  if (Number.isInteger(step)) return phaseOf(index, old[step - 1]) + 1
-  const k = Math.floor(step)
-  if (index === 0 && old[k] === 'inject') {
-    // Old files stored a clock fraction, including instrument travel.
-    // Recover the amount, then find that level on the new two-pass curve.
-    const { intervals } = track('procedure', 0, 1)
-    const last = phaseOf(0, 'inject')
-    const frame = (phase, t) => demoFrame(0, phase, 1, intervals[phase] * t)
-    const amount = frame(last, step - k).value
-    const phase = amount < firstLayer ? phaseOf(0, 'base') : last
-    let lo = 0,
-      hi = 1
-    for (let i = 0; i < 30; i++) {
-      const mid = (lo + hi) / 2
-      if (frame(phase, mid).effect.resin < amount) lo = mid
-      else hi = mid
-    }
-    return phase + hi
-  }
-  return phaseOf(index, old[k]) + (step - k)
+  return equivalentStep(
+    index,
+    step,
+    track('procedure', index, 1, 'simple'),
+    track('procedure', index, 1),
+  )
 }
 
 export function readSession(text) {
@@ -104,18 +89,31 @@ export function readSession(text) {
   const vector = (v, n, min, max) =>
     Array.isArray(v) && v.length === n && v.every((t) => num(t, min, max))
   check(
-    ['dental-studio/1', 'dental-studio/2', 'dental-studio/3', 'dental-studio/4'].includes(
-      raw?.format,
-    ) && raw.controls,
+    [
+      'dental-studio/1',
+      'dental-studio/2',
+      'dental-studio/3',
+      'dental-studio/4',
+      'dental-studio/5',
+    ].includes(raw?.format) && raw.controls,
   )
+  const version5 = raw.format === 'dental-studio/5'
+  const legacy = !version5 && raw.format !== 'dental-studio/4'
   const { module, caseIndex, edits, brushRadius } = raw
   check(['', 'procedure', 'disease'].includes(module))
+  // A preference on a structural, freehand or disease file never changes
+  // the timeline. Those files can still be read by a version 4 app.
+  const course = module === 'procedure' && caseIndex !== 2
+  const edition = version5 ? raw.edition : !course && raw.edition === 'simple' ? 'simple' : 'full'
+  check(!version5 || (course && (edition === 'simple' || edition === 'full')))
+  check(version5 || !course || raw.edition == null || raw.edition === 'full')
   const s = raw.controls
   if (s.tooth === undefined) s.tooth = 37
   check(fdiCodes.includes(s.tooth))
   let step = raw.step
   if (module) {
-    check(Number.isInteger(caseIndex) && !!lessons[module][caseIndex])
+    const courses = lessonsFor(module, edition)
+    check(Number.isInteger(caseIndex) && !!courses[caseIndex])
     if (['dental-studio/1', 'dental-studio/2'].includes(raw.format)) {
       check(Number.isInteger(step) && step >= 0)
       if (module === 'procedure') {
@@ -142,26 +140,28 @@ export function readSession(text) {
         step = (raw.attempt ? active : landmarks)[caseIndex]?.[step]
       }
     }
-    if (raw.format !== 'dental-studio/4' && module === 'procedure') {
+    if (legacy && module === 'procedure') {
       step = migrateTreatment(caseIndex, step, raw.attempt, check)
     }
-    check(num(step, 0, lessons[module][caseIndex].stages.length - 1))
+    check(num(step, 0, courses[caseIndex].stages.length - 1))
   }
   let attempt = null
   if (raw.attempt != null) {
     const { index, values } = raw.attempt
     const phase = step
+    const plan = plansFor(edition)[index]
     check(
       module === 'procedure' &&
-        !!treatments[index] &&
-        (raw.format === 'dental-studio/4' || index < 2) &&
+        !!plan &&
+        (raw.attempt.edition ?? 'full') === edition &&
+        (!legacy || index < 2) &&
         index === caseIndex &&
         raw.attempt.phase === raw.step &&
         Number.isInteger(phase),
     )
-    const count = targetCount(treatments[index].tasks[phase], info(s.tooth).channels)
+    const count = targetCount(plan.tasks[phase], info(s.tooth).channels)
     check(vector(values, count, 0, 1) && (!count || values.some((v) => v < 1)))
-    attempt = { index, phase, values }
+    attempt = attemptAt(index, phase, values, edition)
   }
   check(num(brushRadius, 0.3, 1.8))
   check(
@@ -191,5 +191,6 @@ export function readSession(text) {
   const state = initial()
   for (const k of keys) state[k] = s[k]
   state.open = s.view === 'anatomy'
+  state.edition = edition
   return { state, module, caseIndex, step, brushRadius, edits, attempt }
 }

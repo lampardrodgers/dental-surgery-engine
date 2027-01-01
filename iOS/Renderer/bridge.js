@@ -204,6 +204,7 @@ export function connectStudio(controller) {
       if (!practice.active && Number.isInteger(i) && lessons[s.module]?.[i])
         controller.changeCase(i)
     },
+    edition: (id) => (practice.active ? practice : player).setEdition(id),
     step: player.step,
     jump: player.seek,
     cue: player.cue,

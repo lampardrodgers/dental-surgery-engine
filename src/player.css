@@ -447,3 +447,75 @@ main:not(.working) #labels g[data-layer]:has(rect) :is(circle, rect) {
   height: 100%;
   font-size: 16px;
 }
+
+/* The version switch shares the header row with the lesson title. */
+#lesson .editionTabs {
+  display: inline-flex;
+  padding: 3px;
+  background: #eaf1fb;
+  border-radius: 12px;
+}
+.editionTabs label {
+  position: relative;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 16px;
+  border-radius: 9px;
+  white-space: nowrap;
+  color: #516888;
+  cursor: pointer;
+}
+.editionTabs label:has(:checked) {
+  background: #fff;
+  box-shadow: 0 1px 4px #224f9721;
+  color: #1b62cc;
+}
+.editionTabs input[type='radio'],
+.editionMenu select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  font-size: 16px;
+}
+.editionTabs label:has(:focus-visible),
+.editionMenu:has(:focus-visible) {
+  outline: 2px solid #3176ed;
+  outline-offset: 1px;
+}
+.editionMenu {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 10px;
+  background: #eaf3ff;
+  color: #1b62cc;
+  font-size: 12px;
+  font-weight: 640;
+  padding-inline: 9px;
+  min-height: 30px;
+  white-space: nowrap;
+}
+.editionMenu::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+#lesson .editionMenu {
+  display: none;
+}
+#coach .workHead .editionMenu {
+  margin-left: auto;
+}
+#coach .workHead .editionMenu span {
+  display: inline;
+  font: inherit;
+  color: inherit;
+}

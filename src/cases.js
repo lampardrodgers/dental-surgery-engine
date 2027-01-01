@@ -1,4 +1,4 @@
-import { treatments, treatmentEffect } from './treatment.js'
+import { plansFor, treatmentEffect } from './treatment.js'
 // Indices are stable across saved demonstrations. The same progression can
 // be viewed on different teeth; the entry site comes from the loaded volume.
 export const lessons = {
@@ -92,7 +92,10 @@ export const lessons = {
       ],
     },
   ],
-  procedure: treatments.map((plan) =>
+  procedure: procedures('full'),
+}
+function procedures(edition) {
+  return plansFor(edition).map((plan) =>
     plan
       ? {
           name: plan.name,
@@ -105,10 +108,15 @@ export const lessons = {
             ['自由去除', '点击牙体做球形去除，拖动旋转。可随时切换视图检查内部。', { manual: 1 }],
           ],
         },
-  ),
+  )
 }
-export function effectAt(module, index, n, channels = 4) {
-  if (module === 'procedure') return treatmentEffect(index, n, [], channels)
+const simpleProcedures = procedures('simple')
+export function lessonsFor(module, edition) {
+  return module === 'procedure' && edition === 'simple' ? simpleProcedures : lessons[module]
+}
+
+export function effectAt(module, index, n, channels = 4, edition = 'full') {
+  if (module === 'procedure') return treatmentEffect(index, n, [], channels, edition)
   const lesson = lessons[module]?.[index]
   return {
     centered: [0, 2, 3, 6].includes(index),

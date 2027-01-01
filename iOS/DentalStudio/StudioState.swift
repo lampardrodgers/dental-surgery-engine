@@ -104,11 +104,18 @@ struct Lesson: Decodable, Identifiable {
     }
 }
 
+enum CourseEdition: String, CaseIterable, Decodable, Identifiable {
+    case simple, full
+    var id: Self { self }
+    var title: String { self == .simple ? "简化版" : "完整版" }
+}
+
 struct Catalogue: Decodable {
     let teeth: [Tooth]
     let layers: [Tissue]
     let disease: [Lesson]
     let procedure: [Lesson]
+    let simplified: [Lesson]
 
     static func load(bundle: Bundle = .main) throws -> Self {
         let file = bundle.bundleURL.appending(path: "Catalogue.json")
@@ -117,16 +124,17 @@ struct Catalogue: Decodable {
 
     func tooth(_ id: Int) -> Tooth? { teeth.first { $0.id == id } }
 
-    func lessons(for mode: StudioMode) -> [Lesson] {
+    func lessons(for mode: StudioMode, edition: CourseEdition = .full) -> [Lesson] {
         switch mode {
         case .explore: []
         case .disease: disease
-        case .procedure: procedure
+        case .procedure: edition == .simple ? simplified : procedure
         }
     }
 }
 
 struct Playback: Decodable, Equatable {
+    let edition: CourseEdition
     let title, description, spot: String
     let device, material, supply: String
     let section: Int
@@ -136,6 +144,7 @@ struct Playback: Decodable, Equatable {
 }
 
 struct Exercise: Decodable, Equatable {
+    let edition: CourseEdition
     let phase: Int
     let progress: Double
     let values: [Double]
@@ -179,6 +188,7 @@ struct StudioState: Decodable, Equatable {
     var practice: Exercise?
     var arch: Arch?
 
+    var edition: CourseEdition { practice?.edition ?? playback?.edition ?? .full }
     var isTeaching: Bool { module != .explore }
     var isModel: Bool { arch == nil && !touring }
     var canPractice: Bool { module == .procedure && !editing }

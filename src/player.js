@@ -1,8 +1,9 @@
 import { frameClock } from './pacing.js'
 import { clamp } from './state.js'
-import { lessons } from './cases.js'
-import { treatments, newAttempt } from './treatment.js'
-import { cueStart, lessonCamera, sampleLesson, track } from './timeline.js'
+import { lessonsFor } from './cases.js'
+import { plansFor, newAttempt } from './treatment.js'
+import { chooseEdition, editionPicker, preferredEdition } from './editions.js'
+import { cueStart, equivalentStep, lessonCamera, sampleLesson, track } from './timeline.js'
 import { callouts } from './callouts.js'
 
 const $ = (name) => document.querySelector(name)
@@ -44,6 +45,8 @@ function chapterMenu(plan) {
 }
 
 export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader }) {
+  s.edition = preferredEdition()
+  let tabs, menu, swap
   let line,
     course,
     index = 0,
@@ -89,6 +92,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     railSize.disconnect()
     pause()
     line = null
+    tabs = menu = swap = null
     cursor = 0
     s.action = null
     sample = null
@@ -156,8 +160,8 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
       const crumb = before ? (isOp ? '治疗前' : '健康对照') : title
       status(name, crumb, sample)
       if (isOp) {
-        const intro = treatments[index].tasks[0]
-        const object = ['temporary', 'remove', 'trial', 'cement'].includes(task?.tool)
+        const intro = line.plan.tasks[0]
+        const object = ['temporary', 'remove', 'trial', 'cement', 'crown'].includes(task?.tool)
         set(
           $('#deviceTitle'),
           object
@@ -271,6 +275,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     pause()
     if (!line) return
     before = false
+    swap = null
     cursor = clamp(pos, 0, line.last)
     display()
   }
@@ -300,6 +305,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     pause()
     if (!enabled()) return
     before = false
+    swap = null
     goal = target
     if (target === null && cursor >= line.last) cursor = 0
     if (target !== null && reduce()) {
@@ -320,14 +326,55 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     before = !before
     display()
   }
+  function buildChapters() {
+    const rail = $('#chapters')
+    rail.classList.toggle('conditions', !clinic())
+    $('#timeline').max = line.total
+    rail.replaceChildren(
+      ...course.stages.map(([title], i) => {
+        const button = document.createElement('button')
+        button.dataset.point = i
+        button.title = '查看' + title
+        button.setAttribute('aria-label', button.title)
+        button.textContent = clinic() ? i || '始' : landmarks[index][i]
+        return button
+      }),
+    )
+    if (!clinic()) return
+    const jump = chapterMenu(line.plan)
+    rail.prepend(jump)
+    jump.querySelector('select').onchange = (e) =>
+      seek(cueStart(index, Number(e.target.value), line))
+  }
+
+  function setEdition(edition) {
+    if (!enabled() || !clinic() || !chooseEdition(s, edition)) return
+    pause()
+    const next = track(module, index, sites().paths.length, edition)
+    // Many introductory checks have no short equivalent. A round trip
+    // without scrubbing or playing always restores the precise prior frame.
+    const target = swap ?? equivalentStep(index, cursor, line, next)
+    swap = cursor
+    cursor = target
+    line = next
+    course = lessonsFor(module, edition)[index]
+    before = false
+    cueKey = ''
+    tabs.sync(edition)
+    menu.sync(edition)
+    buildChapters()
+    display()
+    revealStep()
+  }
+
   function bind(which, label, autoplay) {
     close()
     module = s.module
     index = which
     name = label
-    course = lessons[module][which]
+    course = lessonsFor(module, s.edition)[which]
     if (course.manual) return
-    line = track(module, index, sites().paths.length)
+    line = track(module, index, sites().paths.length, s.edition)
     before = false
     wantsFollow = clinic()
     const panel = $('#lesson')
@@ -346,25 +393,8 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
         '<select id="rate" aria-label="播放速度">' +
         [0.5, 1, 1.5, 2].map((n) => '<option value="' + n + '">' + n + '×</option>').join('') +
         '</select></div>' +
-        '<div id="seekLine"><input id="timeline" type="range" min="0" step="1" max="' +
-        line.total +
-        '" aria-label="连续演示进度"></div>' +
-        '<div id="chapters">' +
-        course.stages
-          .map(
-            ([title], i) =>
-              '<button data-point="' +
-              i +
-              '" title="查看' +
-              title +
-              '" aria-label="查看' +
-              title +
-              '">' +
-              (clinic() ? i || '始' : landmarks[index][i]) +
-              '</button>',
-          )
-          .join('') +
-        '</div>' +
+        '<div id="seekLine"><input id="timeline" type="range" min="0" step="1" aria-label="连续演示进度"></div>' +
+        '<div id="chapters"></div>' +
         '<div class="steps"><button id="back">上一步</button><button id="play" class="primary">播放</button><button id="next">下一步</button></div>' +
         '<button id="compare">' +
         svg('ArrowLeftRight') +
@@ -374,13 +404,13 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
           : '') +
         '<small>本例仅供学习，实际治疗由牙医个别评估。</small>',
     )
-    $('#chapters').classList.toggle('conditions', !clinic())
+    buildChapters()
     if (clinic()) {
-      const jump = chapterMenu(treatments[index])
-      $('#chapters').prepend(jump)
+      tabs = editionPicker(index, s.edition, setEdition)
+      menu = editionPicker(index, s.edition, setEdition, true)
+      panel.querySelector('.head').append(tabs.container)
+      panel.querySelector('.playerTime').prepend(menu.container)
       railSize.observe($('#chapters'))
-      jump.querySelector('select').onchange = (e) =>
-        seek(cueStart(index, Number(e.target.value), line))
     }
     $('#rate').value = String(speed)
     $('#rate').onchange = (e) => setRate(Number(e.target.value))
@@ -410,10 +440,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     speed = value
   }
   function startPractice() {
-    if (!enabled() || !clinic() || !treatments[index]) return
+    if (!enabled() || !clinic() || !line.plan) return
     const inProgress = !before && cursor > 0 && cursor < line.last
     const attempt = inProgress
-      ? sample.attempt || newAttempt(index, sites().paths.length, Math.floor(cursor))
+      ? sample.attempt || newAttempt(index, sites().paths.length, Math.floor(cursor), s.edition)
       : null
     begin(index, attempt)
   }
@@ -421,16 +451,10 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
   function prepare(exercise, lastCut) {
     if (exercise) {
       displayed = exercise
-      const phase = exercise.section + ' / ' + treatments[exercise.index].tasks.length
-      status(treatments[exercise.index].name, exercise.title, exercise)
-      note.cue(
-        'procedure',
-        treatments[exercise.index].name,
-        exercise,
-        phase,
-        false,
-        materialTitle(exercise.task.tool),
-      )
+      const plan = plansFor(s.edition)[exercise.index]
+      const phase = exercise.section + ' / ' + plan.tasks.length
+      status(plan.name, exercise.title, exercise)
+      note.cue('procedure', plan.name, exercise, phase, false, materialTitle(exercise.task.tool))
     } else if (s.module && s.effect?.manual) {
       const continuous = $('#dragBur').getAttribute('aria-pressed') === 'true'
       status('', continuous ? '按住牙体拖动牙钻' : '点击牙体去除 · 拖动旋转')
@@ -478,14 +502,16 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
   })
   return {
     bind,
+    restoreEdition: (edition) => chooseEdition(s, edition),
     close,
     pause,
     toggle,
     compare,
     startPractice,
     setRate,
+    setEdition,
     cue: (section) => {
-      if (!enabled() || !Number.isInteger(section) || section<0 || section>line.last) return
+      if (!enabled() || !Number.isInteger(section) || section < 0 || section > line.last) return
       seek(clinic() ? cueStart(index, section, line) : section)
     },
     toggleFollow: () => follow(!wantsFollow),
@@ -501,11 +527,12 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     get playback() {
       if (!enabled() || !sample) return null
       const { title, description, spot, slot, n, section, values, task } = sample
-      const device = task || (clinic() ? treatments[index].tasks[0] : null)
+      const device = task || line.plan?.tasks[0]
       return {
         title,
         description,
         section,
+        edition: line.edition,
         playing,
         speed,
         before,

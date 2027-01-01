@@ -1,7 +1,15 @@
 import { clamp } from './state.js'
-import { targetCount, treatments, treatmentEffect, newAttempt } from './treatment.js'
+import {
+  targetCount,
+  plansFor,
+  treatmentEffect,
+  newAttempt,
+  attemptAt,
+  phaseOf,
+  firstLayer,
+} from './treatment.js'
 import { diseaseAt, diseaseDurations, diseaseCue } from './pathology.js'
-import { lessons } from './cases.js'
+import { lessonsFor } from './cases.js'
 import { canalNames, rootAngle, isSweep, sweepAngle } from './sites.js'
 
 export const smooth = (t, min = 0, max = 1) => {
@@ -15,13 +23,12 @@ const lerp = (a, b, t) => a + (b - a) * t
 export const lead = 940
 export const tail = 660
 export const passTime = (task) => task.ms + 1250
-export function track(module, index, channels) {
+export function track(module, index, channels, edition = 'full') {
+  const plan = module === 'procedure' ? plansFor(edition)[index] : null
   const intervals =
     module === 'disease'
       ? diseaseDurations(index)
-      : treatments[index]?.tasks.map(
-          (task) => lead + passTime(task) * targetCount(task, channels) + tail,
-        ) || []
+      : plan?.tasks.map((task) => lead + passTime(task) * targetCount(task, channels) + tail) || []
   const marks = [0]
   for (const duration of intervals) marks.push(marks.at(-1) + duration)
   const last = intervals.length,
@@ -37,11 +44,12 @@ export function track(module, index, channels) {
     const i = marks.findIndex((m) => m > time) - 1
     return i + (time - marks[i]) / intervals[i]
   }
-  return { intervals, marks, last, total, timeAt, positionAt }
+  return { intervals, marks, last, total, timeAt, positionAt, edition, plan }
 }
 
-export function demoFrame(index, phase, channels, time) {
-  const task = treatments[index].tasks[phase]
+export function demoFrame(index, phase, channels, time, edition = 'full') {
+  const plan = plansFor(edition)[index]
+  const task = plan.tasks[phase]
   const n = targetCount(task, channels)
   const span = passTime(task),
     duration = lead + tail + n * span
@@ -53,12 +61,12 @@ export function demoFrame(index, phase, channels, time) {
   const value = lerp(t, smooth(t), 0.38)
   const values = Array.from({ length: n }, (_, i) => (i < slot ? 1 : i > slot ? 0 : value))
   const attempt = values.every((x) => x >= 1)
-    ? newAttempt(index, channels, phase + 1)
-    : { index, phase, values }
+    ? newAttempt(index, channels, phase + 1, edition)
+    : attemptAt(index, phase, values, edition)
   // When the next task shares the same view, two empty camera holds used
   // to freeze the instrument for 1.6 s. Reuse that time for the exchange.
   const arrival = phase === 0 ? 360 : 95
-  const departure = duration - (phase === treatments[index].tasks.length - 1 ? tail : 95)
+  const departure = duration - (phase === plan.tasks.length - 1 ? tail : 95)
   const approach = slot === 0 ? smooth(time, arrival, lead + 0.155 * span) : smooth(local, 0, 0.155)
   const withdraw =
     slot === n - 1
@@ -86,7 +94,7 @@ export function demoFrame(index, phase, channels, time) {
           smooth(time, arrival, arrival + 240) * (1 - smooth(time, departure - 240, departure)),
       }
     : null
-  const effect = treatmentEffect(index, phase, values, channels)
+  const effect = treatmentEffect(index, phase, values, channels, edition)
   return {
     effect,
     attempt,
@@ -107,13 +115,50 @@ export function demoFrame(index, phase, channels, time) {
 // The first contact still starts at zero when entering practice from here.
 export function cueStart(index, section, line) {
   if (!section) return 0
-  const task = treatments[index].tasks[section - 1]
+  const task = line.plan.tasks[section - 1]
   return section - 1 + (lead + 0.14 * passTime(task)) / line.intervals[section - 1]
+}
+
+// Match the *operation*, not the relative length of the two programmes.
+// Integer cursors mean completed steps. For a full-only checkpoint keep
+// the last common result instead of skipping forward to an untreated step.
+export function equivalentStep(index, cursor, from, to) {
+  if (from.edition === to.edition || !cursor) return cursor
+  if (cursor >= from.last) return to.last
+  const k = Math.ceil(cursor) - 1
+  const tool = from.plan.tasks[k].tool
+  if (index === 0 && ['base', 'baseLight', 'inject'].includes(tool)) {
+    // The single pass fills the entire cavity. Preserve its level when
+    // switching to or from two passes, including the intervening light cure.
+    const time = from.intervals[k] * (cursor - k)
+    const amount = demoFrame(0, k, 1, time, from.edition).effect.resin
+    const first = to.edition === 'full' && amount < firstLayer
+    const phase = phaseOf(0, first ? 'base' : 'inject', to.edition)
+    if (amount <= 0) return cueStart(0, phase + 1, to)
+    if (amount >= 1) return phase + 1
+    let lo = 0,
+      hi = 1
+    for (let i = 0; i < 30; i++) {
+      const mid = (lo + hi) / 2
+      const frame = demoFrame(0, phase, 1, to.intervals[phase] * mid, to.edition)
+      if (frame.effect.resin < amount) lo = mid
+      else hi = mid
+    }
+    return phase + hi
+  }
+  for (let i = k; i >= 0; --i) {
+    const id = from.plan.tasks[i].tool
+    const match =
+      index === 1 && id === 'crown' ? 'cement' : index === 1 && id === 'cement' ? 'crown' : id
+    const phase = to.plan.tasks.findIndex((task) => task.tool === match)
+    if (phase >= 0) return phase + (i === k ? cursor - k : 1)
+  }
+  return 0
 }
 
 export function sampleLesson(module, index, position, sites, line) {
   const channels = sites.paths.length
-  const course = lessons[module][index]
+  const course = lessonsFor(module, line.edition)[index]
   const last = course.stages.length - 1
   const pos = clamp(position, 0, last)
   const k = Math.floor(pos),
@@ -133,9 +178,9 @@ export function sampleLesson(module, index, position, sites, line) {
   }
   if (!fraction) {
     const [title, description] = course.stages[k]
-    const task = treatments[index]?.tasks[k - 1]
+    const task = line.plan?.tasks[k - 1]
     return {
-      effect: treatmentEffect(index, k, [], channels),
+      effect: treatmentEffect(index, k, [], channels, line.edition),
       title,
       description,
       section: k,
@@ -145,7 +190,7 @@ export function sampleLesson(module, index, position, sites, line) {
       action: null,
     }
   }
-  const frame = demoFrame(index, k, channels, fraction * line.intervals[k])
+  const frame = demoFrame(index, k, channels, fraction * line.intervals[k], line.edition)
   const task = frame.task
   const spot =
     task.kind === 'canals'
@@ -192,8 +237,8 @@ function primary(index, sites) {
   if (index === 4) return shot('whole', -0.32, 0.15, 0.93)
   return shot('anatomy', sites.front ? 1.37 : -0.31, sites.front ? 0.13 : 0.24)
 }
-export function taskShot(index, phase, sites) {
-  const task = treatments[index]?.tasks[phase]
+export function taskShot(index, phase, sites, edition = 'full') {
+  const task = plansFor(edition)[index]?.tasks[phase]
   if (!task) return primary(index, sites)
   const { tool, kind } = task
   if (tool === 'debride') return shot('anatomy', 0.06, 0.13, 1.21, 0, 0.43)
@@ -207,7 +252,7 @@ export function taskShot(index, phase, sites) {
   if (tool === 'follow') return primary(index, sites)
   if (kind === 'canals' || tool === 'verify' || tool === 'exam')
     return shot('xray', rootAngle(sites.paths), 0.128, 0.826, 0, 1.56)
-  if (['temporary', 'remove', 'trial'].includes(tool))
+  if (['temporary', 'remove', 'trial', 'crown'].includes(tool))
     return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
   if (tool === 'cement') return shot('whole', -0.31, 0.175, 0.738, 0, 2.6)
   if (isSweep(tool))
@@ -233,19 +278,19 @@ export function lessonCamera(index, pos, sites, line) {
   const phase = Math.min(Math.floor(pos), count - 1)
   const duration = line.intervals[phase],
     ms = (pos - phase) * duration
-  const current = taskShot(index, phase, sites)
+  const current = taskShot(index, phase, sites, line.edition)
   const sealed = shot('anatomy', -0.28, 0.16, 0.96)
   const prior =
-    treatments[index].tasks[phase - 1]?.tool === 'cement'
+    line.plan.tasks[phase - 1]?.tool === 'cement'
       ? sealed
-      : taskShot(index, phase - 1, sites)
-  const task = treatments[index].tasks[phase]
+      : taskShot(index, phase - 1, sites, line.edition)
+  const task = line.plan.tasks[phase]
   if (task.tool === 'cement') {
-    const { value } = demoFrame(index, phase, sites.paths.length, ms)
+    const { value } = demoFrame(index, phase, sites.paths.length, ms, line.edition)
     return blendShot(current, sealed, smooth(value, 0.63, 0.99))
   }
   if (isSweep(task.tool)) {
-    const { value } = demoFrame(index, phase, sites.paths.length, ms)
+    const { value } = demoFrame(index, phase, sites.paths.length, ms, line.edition)
     current.yaw = sweepAngle(value) + 0.64
   }
   // Inspection is a short change of vantage, never a cut or an injection.
