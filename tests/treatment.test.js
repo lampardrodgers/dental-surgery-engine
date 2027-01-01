@@ -40,7 +40,7 @@ test('Every entry is on the surface with dentine between the restorative cavity 
 })
 test('All 32 positions allow manual treatment to reach every playback state', () => {
   for (const tooth of fdiCodes)
-    for (const index of [0, 1, 3, 4]) {
+    for (const index of [0, 1, 3, 4, 5, 6]) {
       const channels = info(tooth).channels
       const plan = treatments[index]
       let a = newAttempt(index, channels)
@@ -145,7 +145,7 @@ test('All 16 crown forms are closed shells with a smooth margin', () => {
 test('Every clinical chapter has readable steps, distinct identifiers and non-operative checkpoints', () => {
   assert.deepEqual(
     treatments.map((plan) => plan?.tasks.length ?? 0),
-    [15, 26, 0, 14, 9],
+    [15, 26, 0, 14, 9, 10, 14],
   )
   for (const plan of treatments.filter(Boolean)) {
     const seen = new Set()

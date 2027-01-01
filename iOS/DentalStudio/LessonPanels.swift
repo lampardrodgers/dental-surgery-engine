@@ -1,22 +1,44 @@
 import SwiftUI
 
-private struct LessonPicker: View {
-    @Environment(Studio.self) private var studio
+/// Keep the native menu stable while the renderer advances the playhead.
+/// The catalogue and titles only change with the mode, tooth or edition.
+private struct LessonPicker: View, Equatable {
+    let studio: Studio
+    let module: StudioMode
+    let edition: CourseEdition
+    let tooth: Int
+    let selected: Int
+
+    init(_ studio: Studio) {
+        self.studio = studio
+        let state = studio.state
+        module = state.module
+        edition = state.edition
+        tooth = state.tooth
+        selected = state.caseIndex
+    }
+
     var body: some View {
+        let choices = studio.catalogue.lessons(for: module, edition: edition)
+        let model = studio.catalogue.tooth(tooth)
         Menu {
             Picker("选择示例", selection: Binding(
-                get: { studio.state.caseIndex }, set: { if $0 != studio.state.caseIndex { studio.send("lesson", $0) } }
+                get: { selected }, set: { id in if id != selected { studio.send("lesson", id) } }
             )) {
-                ForEach(studio.lessons.sorted { !$0.manual && $1.manual }) { lesson in
-                    Text(lesson.title(for: studio.tooth)).tag(lesson.id)
+                ForEach(choices.sorted { !$0.manual && $1.manual }) { lesson in
+                    Text(lesson.title(for: model)).foregroundStyle(.primary).tag(lesson.id)
                 }
             }
+            .pickerStyle(.inline)
         } label: {
             HStack(spacing: 6) {
-                Text(studio.lesson?.title(for: studio.tooth) ?? "选择示例").font(.headline)
+                Text(choices.first { $0.id == selected }?.title(for: model) ?? "选择示例").font(.headline)
                 Image(systemName: "chevron.up.chevron.down").font(.caption.bold())
-            }.lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 37)
+            }
+            .foregroundStyle(.primary)
+            .lineLimit(1).minimumScaleFactor(0.75).frame(minHeight: 37)
         }
+        .tint(.primary)
         .accessibilityIdentifier("lesson.choose")
     }
 }
@@ -97,7 +119,7 @@ struct PlaybackPanel: View {
     var body: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
-                LessonPicker().layoutPriority(1)
+                LessonPicker(studio).equatable().layoutPriority(1)
                 Spacer(minLength: 0)
                 if studio.state.canPractice {
                     EditionPicker()
@@ -376,7 +398,7 @@ struct DrillPanel: View {
     var body: some View {
         VStack(spacing: 6) {
             HStack {
-                LessonPicker()
+                LessonPicker(studio).equatable()
                 Spacer()
                 Toggle("连续牙钻", isOn: Binding(get: { state.dragBur }, set: { _ in studio.send("dragBur") }))
                     .font(.subheadline).fixedSize()
@@ -540,7 +562,7 @@ struct StageList: View {
                 .background(active ? Color.accentColor : Color.secondary.opacity(0.11), in: Circle())
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(stage.title).font(.subheadline.weight(.semibold))
+                    Text(stage.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
                     Spacer(minLength: 3)
                     if stage.observe {
                         Label("观察", systemImage: "eye").font(.caption2.weight(.medium))
@@ -548,7 +570,7 @@ struct StageList: View {
                     }
                 }.frame(minHeight: 26)
                 if stage.group == nil || didChoose != nil && (active || exercise != nil) {
-                    Text(stage.detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(stage.detail).font(.footnote).foregroundStyle(stage.group == nil ? Color.primary : Color.secondary)
                     if let device = stage.device, let material = stage.material {
                         Text(device + " · " + material).font(.caption).foregroundStyle(.secondary)
                     }

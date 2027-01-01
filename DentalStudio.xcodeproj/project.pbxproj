@@ -270,7 +270,13 @@
 			files = ();
 			inputPaths = ();
 			name = "Bundle offline 3D renderer";
-			outputPaths = ();
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Renderer",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Models",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Catalogue.json",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Sources.md",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/ThirdParty.txt",
+			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "sh \"$SRCROOT/iOS/build-renderer.sh\"";
@@ -346,8 +352,8 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CURRENT_PROJECT_VERSION = 11;
-				MARKETING_VERSION = 0.19.1;
+				CURRENT_PROJECT_VERSION = 12;
+				MARKETING_VERSION = 0.21.0;
 				INFOPLIST_KEY_CFBundleDisplayName = "牙齿实验室";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -374,8 +380,8 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CURRENT_PROJECT_VERSION = 11;
-				MARKETING_VERSION = 0.19.1;
+				CURRENT_PROJECT_VERSION = 12;
+				MARKETING_VERSION = 0.21.0;
 				INFOPLIST_KEY_CFBundleDisplayName = "牙齿实验室";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

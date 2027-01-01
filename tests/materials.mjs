@@ -115,6 +115,70 @@ try {
   assert.match(await $('#tissueTip span').textContent(), /次氯酸钠/)
   assert.equal(await $('#lesson.instrument').count(), 1)
   await shot('toolhover')
+  // Body IDs must change with the actual replacement parts, including
+  // when an earlier phase is restored by scrubbing back from the crown.
+  const hitTarget = async (name) => {
+    const r = await $('#targetMark').boundingBox()
+    assert.ok(r, name)
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2)
+    await frame()
+    assert.ok(await $('#tissueTip').isVisible(), name)
+    assert.equal(await $('#tissueTip b').innerText(), name)
+    await p.mouse.move(2, 2)
+  }
+  await click('[data-case="5"]')
+  const extraction = track('procedure', 5, 3)
+  await seek(extraction.timeAt(9))
+  await hitTarget('血凝块')
+  await seek(extraction.timeAt(10))
+  await hitTarget('牙龈')
+  await click('[data-case="6"]')
+  const implant = track('procedure', 6, 3)
+  await click('#tags')
+  const legends = async (names) => {
+    await frame()
+    const labels = $('#labels g[data-layer]')
+    assert.deepEqual(await labels.allTextContents(), names)
+    const controls = await $('#setting').boundingBox()
+    const bounds = await $('#viewport').boundingBox()
+    for (const item of await labels.all()) {
+      const r = await item.boundingBox()
+      assert.ok(
+        r.x >= bounds.x - 1 && r.x + r.width <= bounds.x + bounds.width + 1,
+        await item.textContent(),
+      )
+      if (controls)
+        assert.ok(
+          r.y + r.height <= controls.y || r.x > controls.x + controls.width,
+          await item.textContent(),
+        )
+    }
+  }
+  await seek(implant.total)
+  const final = ['牙龈', '种植牙冠', '修复基台', '种植体', '牙槽骨']
+  await legends(final)
+  await hitTarget('修复基台')
+  await click('[data-view=explode]')
+  await legends(['种植牙冠', '修复基台', '种植体', '牙槽骨'])
+  await click('[data-view=anatomy]')
+  await seek(implant.timeAt(8))
+  await legends(['牙龈', '愈合基台', '种植体', '牙槽骨'])
+  await hitTarget('种植体')
+  await seek(implant.timeAt(9))
+  await legends(['牙龈', '种植体', '牙槽骨'])
+  await seek(implant.timeAt(10))
+  await legends(['牙龈', '修复基台', '种植体', '牙槽骨'])
+  await seek(implant.total)
+  await legends(final)
+  await p.setViewportSize({ width: 320, height: 656 })
+  await legends(final)
+  await click('[data-view=explode]')
+  await legends(['种植牙冠', '修复基台', '种植体', '牙槽骨'])
+  await $('#setting input').evaluate((el) => {
+    el.value = '25'
+    el.dispatchEvent(new Event('input'))
+  })
+  await legends(final)
   assert.deepEqual(errors, [])
   console.log('Clinical hover, linked labels, materials, tools and descriptions passed')
 } finally {

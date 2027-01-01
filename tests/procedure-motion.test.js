@@ -6,6 +6,7 @@ import { info, fdiCodes } from '../src/dentition.js'
 import { camera } from '../src/camera.js'
 import { corePoint, edgeSite, measureSites } from '../src/sites.js'
 import { cavityPoint, debridement, scanPoint } from '../src/procedure-motion.js'
+import { jawContact, neckY, releasePoint } from '../src/oral-motion.js'
 import { canalRoute } from '../src/canal-motion.js'
 import { instruments } from '../src/instruments.js'
 import { track, lead, tail, passTime, sampleLesson, lessonCamera } from '../src/timeline.js'
@@ -29,8 +30,17 @@ function* teeth() {
 test('Tools meet the rendered surface, prepared crown, fracture and both root margins', () => {
   for (const s of teeth()) {
     const label = 'FDI ' + s.profile.code
+    for (const side of [-1, 1]) {
+      const x = jawContact(s, side)
+      assert.equal(Math.sign(x), side)
+      assert.ok(Math.abs(s.distance(x, neckY, 0)) < 0.003, label + ' forceps')
+    }
     for (let i = 0; i <= 80; i++) {
       const t = i / 80
+      assert.ok(
+        Math.abs(s.distance(...releasePoint(s, t).point)) < 0.003,
+        label + ' gingival margin',
+      )
       const point = cavityPoint(s, { task: { tool: 'polish' }, value: t })
       assert.ok(Math.abs(s.distance(...point)) < 0.003, label + ' polish')
       assert.ok(Math.abs(s.distance(...scanPoint(s, t)) + 0.68) < 0.002, label + ' scan')
@@ -97,7 +107,7 @@ test('Tool tips and guide rings meet continuously at every exchange in either ed
   for (const sites of teeth()) {
     await kit.prepareCrown(sites)
     for (const edition of ['simple', 'full'])
-      for (const index of [0, 1, 3, 4]) {
+      for (const index of [0, 1, 3, 4, 5, 6]) {
         const line = track('procedure', index, sites.paths.length, edition)
         const at = (time) => {
           const pos = line.positionAt(time)

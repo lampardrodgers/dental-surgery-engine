@@ -177,6 +177,36 @@ final class RendererTests: XCTestCase {
         XCTAssertFalse(studio.state.lights)
     }
 
+    func testOralLabelsOnShortAndTallStages() async throws {
+        func names() async throws -> [String] {
+            let result = try await studio.webView.callAsyncJavaScript("""
+              await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+              return Array.from(document.querySelectorAll('#labels g[data-layer] text'), n => n.textContent)
+            """, arguments: [:], in: nil, contentWorld: .page)
+            return try XCTUnwrap(result as? [String])
+        }
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("lesson", 6)
+        try await studio.invoke("jump", 14)
+        try await studio.invoke("view", "explode")
+        try await studio.invoke("tags")
+        for height in [242, 336, 500] {
+            studio.webView.frame = CGRect(x: 0, y: 0, width: 360, height: height)
+            try await studio.invoke("amount", 0.92)
+            let parts = try await names()
+            XCTAssertEqual(parts, ["种植牙冠", "修复基台", "种植体", "牙槽骨"])
+            try await studio.invoke("amount", 0.25)
+            let key = try await names()
+            XCTAssertEqual(key, ["牙龈", "种植牙冠", "修复基台", "种植体", "牙槽骨"])
+        }
+        try await studio.invoke("lesson", 5)
+        try await studio.invoke("jump", 10)
+        try await studio.invoke("view", "explode")
+        try await studio.invoke("tags")
+        let socket = try await names()
+        XCTAssertEqual(socket, ["牙槽骨"])
+    }
+
     func testPracticeRoundTripAndRecovery() async throws {
         try await studio.invoke("tooth", 16)
         try await studio.invoke("module", "procedure")
@@ -275,7 +305,7 @@ extension RendererTests {
         try await studio.invoke("edition", edition.rawValue)
         try await waitFor("edition") { self.studio.state.playback?.edition == edition }
         let lessons = studio.catalogue.lessons(for: .procedure, edition: edition)
-        for index in [0, 1, 3, 4] {
+        for index in [0, 1, 3, 4, 5, 6] {
             try await studio.invoke("lesson", index)
             try await studio.invoke("practice")
             try await waitFor("begin") { self.studio.state.practice != nil }

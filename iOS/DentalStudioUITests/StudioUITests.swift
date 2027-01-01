@@ -569,4 +569,88 @@ extension StudioUITests {
         XCTAssertTrue(button("scene.reset").isHittable)
         tap("scene.reset")
     }
+
+    func testExampleMenus() throws {
+        tap("病变演示")
+        tap("lesson.choose")
+        XCTAssertTrue(button("牙周病").isEnabled)
+        try capture("DiseaseOptions")
+        tap("牙周病")
+        tap("lesson.steps")
+        XCTAssertTrue(button("stage.1").isEnabled)
+        try capture("DiseaseSteps")
+        tap("stage.1")
+        tap("lesson.choose")
+        XCTAssertTrue(button("牙髓炎").isEnabled)
+        try capture("DiseasePaused")
+        tap("牙髓炎")
+        tap("手术演示")
+        tap("lesson.choose")
+        XCTAssertTrue(button("拔牙").isEnabled)
+        XCTAssertTrue(button("种植牙").isEnabled)
+        try capture("SurgeryOptions")
+        tap("根管治疗")
+    }
+
+    func testExtractionAndImplant() throws {
+        tap("手术演示")
+        let chooser = app.segmentedControls["lesson.edition"].firstMatch
+        let canvas = app.webViews.firstMatch
+        let frame = canvas.frame
+        for (name, intro, third, id) in [
+            ("拔牙", "认识牙槽窝", "清洁拔牙窝", "Extraction"),
+            ("种植牙", "观察缺牙区", "植入种植体", "Implant"),
+        ] {
+            tap("lesson.choose")
+            tap(name)
+            XCTAssertTrue(app.staticTexts[intro].waitForExistence(timeout: 5))
+            XCTAssertTrue(chooser.buttons["完整版"].isSelected)
+            XCTAssertEqual(canvas.frame, frame)
+            try capture(id + "Overview")
+            chooser.buttons["简化版"].tap()
+            tap("lesson.steps")
+            tap("stage.3")
+            XCTAssertTrue(app.staticTexts[third].waitForExistence(timeout: 5))
+            try capture(id + "Simple")
+            chooser.buttons["完整版"].tap()
+            XCTAssertTrue(app.staticTexts[third].waitForExistence(timeout: 5))
+            tap("lesson.rewind")
+            XCTAssertTrue(app.staticTexts[intro].waitForExistence(timeout: 5))
+            let time = app.sliders["slider.time"]
+            time.adjust(toNormalizedSliderPosition: name == "拔牙" ? 0.39 : 0.235)
+            try capture(id + "InProgress")
+            XCTAssertEqual(canvas.frame, frame)
+            tap("lesson.compare")
+            try capture(id + "Before")
+            tap("lesson.compare")
+            if name == "种植牙" {
+                tap("lesson.steps")
+                tap("lesson.chapters")
+                tap("chapter.14")
+                tap("stage.14")
+                XCTAssertTrue(app.staticTexts["复诊与日常维护"].waitForExistence(timeout: 5))
+                try capture("ImplantRestored")
+                tap("scene.tags")
+                try capture("ImplantLabels")
+                tap("view.explode")
+                XCTAssertTrue(app.sliders["slider.amount"].waitForExistence(timeout: 4))
+                XCTAssertTrue(button("view.explode").isSelected)
+                try capture("ImplantParts")
+                tap("scene.tags")
+                tap("view.anatomy")
+            }
+            tap("lesson.rewind")
+            tap("lesson.practice")
+            XCTAssertTrue(button("practice.confirm").waitForExistence(timeout: 5))
+            tap("practice.confirm")
+            tap("practice.confirm")
+            XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 5))
+            let target = canvas.buttons.firstMatch
+            XCTAssertTrue(target.waitForExistence(timeout: 4))
+            target.press(forDuration: 0.48)
+            XCTAssertTrue(button("practice.undo").isEnabled)
+            try capture(id + "Practice")
+            tap("practice.exit")
+        }
+    }
 }

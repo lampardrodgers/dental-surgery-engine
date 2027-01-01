@@ -56,7 +56,7 @@ export function callouts(s, render, statusLeader) {
     layoutDirty = true
   }
   const layoutObserver = new ResizeObserver(invalidateLayout)
-  for (const el of [viewport, card, status, $('.left'), $('.right'), $('#coach')])
+  for (const el of [viewport, card, status, $('.left'), $('.right'), $('#coach'), $('#setting')])
     if (el) layoutObserver.observe(el)
   window.addEventListener('resize', invalidateLayout)
   toggle.onclick = () => {
@@ -135,7 +135,12 @@ export function callouts(s, render, statusLeader) {
       : 0
     const edge = $('.right').getBoundingClientRect()
     const right = edge.width ? Math.max(0, rect.right - edge.left + 14) : 12
+    // On desktop the split and section sliders float above the canvas.
+    // Reserve their actual overlap, including when notes are switched off.
+    const controls = wideMenu && $('#setting')?.getBoundingClientRect()
+    const overlay = controls?.height ? Math.max(0, rect.bottom - controls.top + 12) : 0
     metrics = {
+      overlay,
       w,
       h,
       wideMenu,
@@ -169,7 +174,8 @@ export function callouts(s, render, statusLeader) {
       // The full explanation lives outside this canvas. Keep the compact
       // stage title centred between the native controls, even while panning.
       badgeBounds = [w / 2, w / 2]
-      s.framePadding = [0, 0, 36, w < 440 ? 34 : 24]
+      const oralParts = s.view === 'explode' && s.effect?.oral
+      s.framePadding = [0, 0, 36, oralParts ? 16 : w < 440 ? 34 : 24]
       if (visible) {
         frame = { x: 0, y: h, w, h, cw: w, ch: 0, bottom: true, strip: true, tagRow: h - 16 }
       }
@@ -182,17 +188,19 @@ export function callouts(s, render, statusLeader) {
       const mw = badgeBounds[1] - badgeBounds[0] + 'px'
       if (status.style.maxWidth !== mw) status.style.maxWidth = mw
     }
+    // Keep the right-hand part clear of the floating reset button.
+    const inset = bottom && s.view === 'explode' && s.effect?.oral ? Math.min(52, right) : 0
     if (!visible) {
-      s.framePadding = [0, 0, top, 0]
+      s.framePadding = [0, inset, top, metrics.overlay]
       return
     }
-    const tags = s.tags && s.view !== 'explode'
+    const tags = s.tags && (s.view !== 'explode' || !!s.effect?.oral)
     if (bottom) {
       // A stable lower band keeps the tooth motionless as paragraphs wrap.
       const x = (w - cw) / 2
       const y = h - Math.max(reserve - 10, ch) - 5
       const tagHeight = tags ? 32 : 0
-      s.framePadding = [0, 0, top, Math.min(h * 0.46, Math.max(reserve, ch + 10) + tagHeight)]
+      s.framePadding = [0, inset, top, Math.min(h * 0.46, Math.max(reserve, ch + 10) + tagHeight)]
       frame = { x, y, w, h, cw, ch, bottom, strip: true, tagRow: y - 19 }
     } else {
       // Keep the normal exploration centre whenever the model and notes fit.
@@ -202,7 +210,7 @@ export function callouts(s, render, statusLeader) {
       const space = Math.max(1, maxX - gap - left)
       const reach = s.effect?.fragment ? 0.49 : s.module === 'procedure' ? 0.42 : 0.36
       const strip = tags && h < 420
-      const footer = strip ? 32 : 0
+      const footer = metrics.overlay + (strip ? 32 : 0)
       const half = Math.min(space / 2, (h - top - footer) * reach)
       const center = s.explode ? left + space / 2 : clamp(w / 2, left + half, left + space - half)
       s.framePadding = [center - space / 2, w - center - space / 2, top, footer]
@@ -260,7 +268,7 @@ export function callouts(s, render, statusLeader) {
         if (above >= minY && (below > maxY || v > frame.y + ch / 2)) frame.y = above
         else if (below <= maxY) frame.y = below
       }
-      frame.tagRow = strip ? h - 13 : frame.y + ch + 30
+      frame.tagRow = strip ? h - metrics.overlay - 13 : frame.y + ch + 30
     }
     const { x, y } = frame
     const transform = 'translate3d(' + x.toFixed(2) + 'px,' + y.toFixed(2) + 'px,0)'
@@ -284,9 +292,12 @@ export function callouts(s, render, statusLeader) {
         cw * 0.5 - 21,
         Math.max(cw * 0.33, data.profile.radii[0] * cam.unit + 14),
       )
-      ex = w * 0.5 - reach
+      // On a parts diagram the middle gap is the clear lane. Keep the
+      // leader in it even when the selected part is on the other side.
+      const parts = s.effect?.oral && s.view === 'explode'
+      ex = parts ? clamp(center, x + 21, x + cw - 21) : w * 0.5 - reach
       ey = y + 1
-      elbow = [ex, Math.min(ey - 12, v + Math.min((ey - v) * 0.38, 46))]
+      elbow = [ex, parts ? v : Math.min(ey - 12, v + Math.min((ey - v) * 0.38, 46))]
     } else if (!sample.following && !frame.flipped && u > x - 18 && (v < y || v > y + ch)) {
       ex = clamp(u, x + 22, x + cw - 22)
       ey = v < y ? y + 1 : y + ch - 1

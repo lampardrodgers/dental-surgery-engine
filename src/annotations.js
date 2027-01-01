@@ -1,3 +1,5 @@
+import { describeFeature, features } from './features.js'
+import { capLift, ceramicLift, fixtureLift, postLift } from './oral-motion.js'
 import { along, canalPoint, focus } from './sites.js'
 
 // Legend colors describe the current demonstration, including material that
@@ -13,6 +15,33 @@ export function annotations(s, sites) {
     const i = values?.findIndex((x) => x > 0)
     if (i >= 0) add(name, color, canalPoint(sites.paths[i], 0.54))
     return i >= 0
+  }
+  if (fx.oral) {
+    const include = (id) => {
+      const [name, tone] = describeFeature(id, fx)
+      add(name, tone)
+    }
+    include(features.GUM)
+    const showInside = inside || s.view === 'section' || s.view === 'explode'
+    if (fx.oral === 'extraction') {
+      if (fx.extract < 0.72) include(0)
+      else if (fx.clot > 0.08 && fx.healing < 0.93) include(features.CLOT)
+      else if (fx.healing < 0.9) include(features.SOCKET)
+    } else {
+      const parts = implantParts(fx)
+      if (parts.crown) include(features.CERAMIC)
+      if (parts.abutment && (!parts.crown || showInside)) include(parts.abutment)
+      if (parts.fixture && (showInside || !parts.abutment)) include(features.FIXTURE)
+      else if (!parts.fixture && fx.socket > 0.01) include(features.BED)
+    }
+    if (
+      s.view === 'section' ||
+      s.view === 'anatomy' ||
+      s.view === 'explode' ||
+      (fx.expose > 0.1 && !fx.cap)
+    )
+      include(features.BONE)
+    return entries
   }
   if (fx.gum) {
     if (fx.calculus) add('牙石', '#c89947')
@@ -81,4 +110,32 @@ export function annotations(s, sites) {
   if (fx.apical) add('根尖周改变', '#ff703f', sites.apex)
   if (!entries.length) add('牙冠表面', '#b6dafa', site.point)
   return entries
+}
+
+function implantParts(fx) {
+  return {
+    crown: ceramicLift(fx.ceramic) < 13,
+    abutment:
+      postLift(fx.abutment) < 13
+        ? features.ABUTMENT
+        : capLift(fx.cap, fx.uncap) < 13
+          ? features.CAP
+          : null,
+    fixture: fixtureLift(fx.fixture) < 16,
+  }
+}
+
+// Labels under the separated parts must follow the active case. Once a
+// part leaves the field it must not be described as a natural tooth layer.
+export function oralSplit(fx) {
+  if (!fx?.oral) return null
+  const gum = [describeFeature(features.BONE, fx)[0], -10.55]
+  if (fx.oral === 'extraction') return [fx.extract < 0.74 ? ['天然牙', -9] : null, null, gum, null]
+  const { crown, abutment, fixture } = implantParts(fx)
+  return [
+    crown && [describeFeature(features.CERAMIC)[0], 0.1],
+    abutment && [describeFeature(abutment)[0], -1.61],
+    gum,
+    fixture && [describeFeature(features.FIXTURE)[0], -8.2],
+  ]
 }

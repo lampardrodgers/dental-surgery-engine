@@ -39,8 +39,23 @@ try {
     await click('#download')
     await $('#importFile').setInputFiles(file)
   }
+  const checkInk = async (count) => {
+    const options = $('#lesson .cases button')
+    assert.equal(await options.count(), count)
+    assert.deepEqual(
+      await options.evaluateAll((buttons) => [
+        ...new Set(buttons.map((b) => getComputedStyle(b).color)),
+      ]),
+      ['rgb(0, 0, 0)'],
+    )
+  }
   await ready()
+  await click('[data-module=disease]')
+  await checkInk(8)
   await click('[data-module=procedure]')
+  await checkInk(7)
+  assert.equal(await $('[data-case="5"]').innerText(), '拔牙')
+  assert.equal(await $('[data-case="6"]').innerText(), '种植牙')
   assert.equal(await $('.editionTabs input:checked').inputValue(), 'full')
   await click('[data-case="1"]')
   const full = track('procedure', 1, 3)
@@ -155,6 +170,7 @@ try {
     await page.setViewportSize({ width, height })
     const menu = $('#lesson .editionMenu select')
     await menu.waitFor({ state: 'visible' })
+    await checkInk(7)
     await menu.selectOption('simple')
     assert.equal(await $('#chapterJump option').count(), 8)
     for (const sel of [
@@ -185,10 +201,11 @@ try {
     assert.equal(await menu.inputValue(), 'full')
   }
   await click('[data-module=disease]')
+  await checkInk(8)
   assert.equal(await $('.editionTabs,.editionMenu').count(), 0)
   assert.deepEqual(errors, [])
   console.log(
-    'Both editions, playback, save, handoff, all 23 original steps and five touch layouts passed',
+    'Both editions, playback, save, handoff, all 36 simplified steps and five touch layouts passed',
   )
 } finally {
   await browser.close()
