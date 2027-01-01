@@ -1,5 +1,6 @@
 import { frameClock } from './pacing.js'
-import { advance, newAttempt, progress, treatmentEffect, treatments } from './treatment.js'
+import { chooseEdition, editionPicker } from './editions.js'
+import { advance, newAttempt, progress, treatmentEffect, plansFor } from './treatment.js'
 import { anchorsFor } from './instruments.js'
 import { taskShot } from './timeline.js'
 import { canalNames, rootAngle, sweepAngle, isSweep } from './sites.js'
@@ -31,7 +32,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     marks = [],
     key = '',
     guided = true
-  const plan = () => treatments[attempt.index]
+  const plan = () => plansFor(attempt.edition)[attempt.index]
   const current = () => plan().tasks[attempt.phase]
   const taskValues = () => attempt.values
   const completed = () => !current()
@@ -49,9 +50,9 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       task.kind === 'observe' ||
       ['mirror', 'dam', 'scan', 'bite', 'core', 'debride'].includes(task.tool) ||
       isSweep(task.tool) ||
-      ['temporary', 'remove', 'trial', 'cement'].includes(task.tool)
+      ['temporary', 'remove', 'trial', 'cement', 'crown'].includes(task.tool)
     ) {
-      const shot = taskShot(attempt.index, attempt.phase, sites())
+      const shot = taskShot(attempt.index, attempt.phase, sites(), attempt.edition)
       if (isSweep(task.tool)) shot.yaw = sweepAngle(taskValues()[0]) + 0.64
       switchView(shot.cut < 9.9 ? 'anatomy' : shot.opacity[0] < 0.55 ? 'xray' : 'whole')
       Object.assign(s, shot)
@@ -108,19 +109,31 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     s.rotate = false
   }
   function begin(index, saved = null, reframe = false) {
-    if (attempt) close()
+    const switching = !!attempt
+    if (switching) close()
     stop()
     s.rotate = false
-    key = s.tooth + '-' + index
+    key = [s.tooth, index, s.edition].join('-')
     const cached = cache.get(key)
-    const reuse = !saved && cached && treatments[index].tasks[cached.attempt.phase]
-    attempt = saved || (reuse ? cached.attempt : newAttempt(index, channels()))
+    // Leaving practice returns to the last completed step. Re-entering
+    // there should retain a partly treated canal, even after switching modes.
+    // A file import (reframe=false) always takes priority over cached work.
+    const resume =
+      !saved || (reframe && saved.phase === cached?.attempt.phase && !saved.values.some(Boolean))
+    const reuse =
+      resume && cached && (switching || plansFor(s.edition)[index].tasks[cached.attempt.phase])
+    attempt = reuse ? cached.attempt : saved || newAttempt(index, channels(), 0, s.edition)
     undo = reuse ? cached.undo : []
     $('.left').classList.remove('expanded')
     main.classList.add('working')
     $('#model').disabled = true
     $('#orbit').disabled = true
     drawTask(!saved || reframe)
+  }
+  function setEdition(edition) {
+    if (!attempt || !chooseEdition(s, edition)) return
+    begin(attempt.index)
+    $('#coach .editionMenu select').focus({ preventScroll: true })
   }
   function updateExercise() {
     const { index, phase, values } = attempt
@@ -129,6 +142,7 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       showingBefore ? 0 : phase,
       showingBefore ? [] : values,
       channels(),
+      attempt.edition,
     )
     $('#workMeter').value = progress(attempt) * 100
     $('#workPercent').textContent = Math.round(progress(attempt) * 100) + '%'
@@ -211,6 +225,8 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
       '</button><small>' +
       hint +
       '</small>'
+    const menu = editionPicker(index, s.edition, setEdition, true)
+    $('#leaveWork').before(menu.container)
     const list = $('#taskList')
     const now = list.querySelector('.now') || list.lastElementChild
     now.setAttribute('aria-current', task ? 'step' : 'false')
@@ -225,15 +241,15 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
     $('#leaveAction').onclick = leave
     $('#restart').onclick = () => {
       undo = []
-      attempt = newAttempt(index, channels())
+      attempt = newAttempt(index, channels(), 0, s.edition)
       drawTask()
     }
     $('#stepUndo').onclick = () => {
       attempt =
         undo.pop() ||
         (taskValues().some(Boolean)
-          ? newAttempt(index, channels(), phase)
-          : newAttempt(index, channels(), Math.max(phase - 1, 0)))
+          ? newAttempt(index, channels(), phase, s.edition)
+          : newAttempt(index, channels(), Math.max(phase - 1, 0), s.edition))
       drawTask()
     }
     if (observe)

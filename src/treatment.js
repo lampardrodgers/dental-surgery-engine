@@ -1,3 +1,5 @@
+import { originalCourses } from './simple.js'
+
 // Timings control the animation only. The same chapters drive playback,
 // practice, native controls and the file format on both platforms.
 // Visual split of the illustrative filling, not a clinical dimension.
@@ -552,37 +554,46 @@ export const treatments = [
   },
 ]
 
-const phases = treatments.map(
-  (plan) => plan && Object.fromEntries(plan.tasks.map(({ tool }, i) => [tool, i])),
-)
-export function phaseOf(index, tool) {
-  const phase = phases[index]?.[tool]
+const simplified = originalCourses(treatments)
+export const plansFor = (edition) => (edition === 'simple' ? simplified : treatments)
+const lookup = (plans) =>
+  plans.map((plan) => plan && Object.fromEntries(plan.tasks.map(({ tool }, i) => [tool, i])))
+const phases = lookup(treatments)
+const simplePhases = lookup(simplified)
+export function phaseOf(index, tool, edition = 'full') {
+  const phase = (edition === 'simple' ? simplePhases : phases)[index]?.[tool]
   if (!Number.isInteger(phase)) throw new Error('Unknown treatment step: ' + tool)
   return phase
 }
 export function targetCount(task, channels) {
   return task?.kind === 'zones' ? 3 : task?.kind === 'canals' ? channels : task ? 1 : 0
 }
-export function newAttempt(index, channels, phase = 0) {
-  const task = treatments[index].tasks[phase]
-  return { index, phase, values: new Array(targetCount(task, channels)).fill(0) }
+// Keep full-course attempts compatible with existing version 4 files.
+export function attemptAt(index, phase, values, edition) {
+  return edition === 'simple' ? { index, phase, values, edition } : { index, phase, values }
+}
+export function newAttempt(index, channels, phase = 0, edition = 'full') {
+  const task = plansFor(edition)[index].tasks[phase]
+  return attemptAt(index, phase, new Array(targetCount(task, channels)).fill(0), edition)
 }
 export function progress(attempt) {
   const { index, phase, values } = attempt
   const fraction = values.reduce((sum, x) => sum + x, 0) / (values.length || 1)
-  return (phase + fraction) / treatments[index].tasks.length
+  return (phase + fraction) / plansFor(attempt.edition)[index].tasks.length
 }
 export function advance(attempt, slot, amount, channels) {
   if (!Number.isFinite(amount) || amount <= 0 || attempt.values[slot] === undefined) return attempt
   const values = attempt.values.slice()
   values[slot] = Math.min(1, values[slot] + amount)
-  if (values.every((x) => x >= 1)) return newAttempt(attempt.index, channels, attempt.phase + 1)
+  if (values.every((x) => x >= 1))
+    return newAttempt(attempt.index, channels, attempt.phase + 1, attempt.edition)
   return { ...attempt, values }
 }
 
-export function treatmentEffect(index, phase, values = [], channels = 4) {
+export function treatmentEffect(index, phase, values = [], channels = 4, edition = 'full') {
+  const simple = edition === 'simple'
   const at = (tool, i = 0) => {
-    const n = phaseOf(index, tool)
+    const n = phaseOf(index, tool, edition)
     return n < phase ? 1 : n > phase ? 0 : values[i] || 0
   }
   const group = (tool, count) => Array.from({ length: count }, (_, i) => at(tool, i))
@@ -595,23 +606,24 @@ export function treatmentEffect(index, phase, values = [], channels = 4) {
       decay: cuts.every((n) => n >= 1) ? 0 : 0.67,
       spray: at('spray'),
       bond: at('brush'),
-      air: at('air'),
+      air: simple ? 0 : at('air'),
       primer: at('prime'),
-      resin: firstLayer * at('base') + (1 - firstLayer) * at('inject'),
-      baseCure: at('baseLight'),
+      resin: simple ? at('inject') : firstLayer * at('base') + (1 - firstLayer) * at('inject'),
+      baseCure: at(simple ? 'lamp' : 'baseLight'),
       cure: at('lamp'),
       polish: at('polish'),
     }
   }
   if (index === 1 || index === 3) {
-    const cement = at('cement')
+    const combined = index === 1 && simple
+    const cement = combined ? 0 : at('cement')
     const lift = Math.sin(Math.PI * Math.min(1, cement / 0.74)) ** 2
-    const temporary = at('temporary') * (1 - at('remove'))
+    const temporary = simple ? 0 : at('temporary') * (1 - at('remove'))
     const restoration = {
       reduction: at('prepare'),
-      crown: temporary + at('trial') * (1 - lift),
+      crown: combined ? at('crown') : temporary + at('trial') * (1 - lift),
       temporary,
-      trial: at('trial') * (1 - cement),
+      trial: combined ? 0 : at('trial') * (1 - cement),
       cement,
     }
     if (index === 3) return { ...restoration, core: at('core'), fracture: at('core') < 1 ? 2 : 0 }
@@ -638,7 +650,7 @@ export function treatmentEffect(index, phase, values = [], channels = 4) {
     return {
       gum: 2 - at('review'),
       calculus: 1 - at('scaler'),
-      subgingival: 1 - at('debride'),
+      subgingival: simple ? 0 : 1 - at('debride'),
       buff: at('buff'),
     }
   return { manual: 1 }

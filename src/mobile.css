@@ -763,7 +763,7 @@
 .handheld #coach .workHead {
   display: contents;
 }
-.handheld #coach .workHead span,
+.handheld #coach .workHead > span,
 .handheld #coach #taskList,
 .handheld #coach small,
 .handheld #coach:has(.workKit) #leaveAction {
@@ -1429,4 +1429,69 @@
 }
 .sideways .left #lesson.timeline #chapters:not(.conditions) button {
   min-width: 33px;
+}
+
+/* Keep the timeline, controls and teaching viewport at the same height
+   in both versions. The native selector also works in the collapsed tray. */
+.handheld #lesson .editionMenu {
+  display: inline-flex;
+  grid-column: 1/3;
+  grid-row: 2;
+  justify-self: start;
+  height: 32px;
+  min-width: 66px;
+}
+.handheld:not(.sideways) #lesson.timeline:has(.editionMenu) #seekLine {
+  margin-left: 72px;
+}
+.sideways #lesson.timeline .editionMenu {
+  min-width: 0;
+  font-size: 11px;
+  padding-inline: 6px;
+  flex-shrink: 0;
+}
+.handheld main.working #coach {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: 6px;
+}
+.handheld #coach .workHead .editionMenu {
+  grid-column: 2;
+  grid-row: 1;
+  min-height: 32px;
+}
+.handheld #coach .workHead #leaveWork {
+  grid-column: 3;
+}
+@media (max-width: 360px) {
+  .handheld #coach .workTitle > span {
+    display: none;
+  }
+}
+
+@media (max-width: 789px) {
+  .sideways #lesson.timeline:has(.editionMenu) .playerTime {
+    position: relative;
+    justify-content: space-between;
+  }
+  .sideways #lesson.timeline:has(.editionMenu) #elapsed {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    line-height: 36px;
+  }
+  .sideways #lesson.timeline:has(.editionMenu) #seekLine {
+    margin-right: 68px;
+  }
+  .sideways #lesson.timeline .steps button:is(#next, #back) {
+    font-size: 0;
+  }
+  .sideways #lesson.timeline .steps button:is(#next, #back)::before {
+    display: block;
+  }
+  .sideways #coach .workHead {
+    gap: 4px;
+  }
+  .sideways #coach .workHead > span svg {
+    display: none;
+  }
 }

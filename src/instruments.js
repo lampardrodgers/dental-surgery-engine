@@ -274,7 +274,7 @@ export function anchorsFor(task, sites) {
   if (task.kind === 'canals') return sites.paths.map((line) => canalPoint(line, 0.24))
   if (task.tool === 'spoon') return [[0, 2.91, 0]]
   if (task.tool === 'prepare') return [[0, sites.top - 0.7, 0]]
-  if (['temporary', 'trial', 'remove', 'cement', 'lab', 'scan', 'bite'].includes(task.tool))
+  if (['temporary', 'trial', 'remove', 'cement', 'crown', 'lab', 'scan', 'bite'].includes(task.tool))
     return [sites.highest]
   if (task.tool === 'dam') return [sites.surfaceAt(0, 2.4).point]
   if (task.tool === 'debride') return [sites.surfaceAt(1.16, 1.99).point]
@@ -626,7 +626,7 @@ export function instruments(invalidate) {
       if (model === 'inject') {
         const depth = action.index === 0 ? site.cavity : site.length
         const level =
-          action.index === 0
+          action.index === 0 && !task.singleFill
             ? tool === 'base'
               ? firstLayer * t
               : firstLayer + (1 - firstLayer) * t
