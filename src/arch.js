@@ -1,3 +1,4 @@
+import { canvasGesture } from './gesture.js'
 import * as T from 'three'
 import { group, lighting, v } from './shapes.js'
 import { fdiCodes, info } from './dentition.js'
@@ -281,33 +282,23 @@ export async function createAtlas(openTooth, onChange = () => {}) {
       false,
     )[0]?.object.userData.code
   }
-  const pointers = new Map()
-  let moved = 0
-  function gap() {
-    const [a, b] = pointers.values()
-    return Math.hypot(a.x - b.x, a.y - b.y)
-  }
+  const pointers = canvasGesture()
   canvas.onpointerdown = (e) => {
     canvas.setPointerCapture(e.pointerId)
-    pointers.set(e.pointerId, e)
-    moved = pointers.size === 1 ? 0 : 10
+    pointers.begin(e)
   }
   canvas.onpointermove = (e) => {
-    const start = pointers.get(e.pointerId)
-    if (start) {
-      const pinching = pointers.size === 2
-      const dist = pinching ? gap() : 0
-      pointers.set(e.pointerId, e)
-      const dx = e.x - start.x,
-        dy = e.y - start.y
-      moved += Math.abs(dx) + Math.abs(dy)
-      if (pinching && dist > 0) zoom = clamp((zoom * gap()) / dist, 0.57, 2.95)
+    if (pointers.size) {
+      const motion = pointers.move(e)
+      if (!motion) return
+      const { dx, dy, pinch } = motion
+      if (pinch) zoom = clamp(zoom * pinch.scale, 0.57, 2.95)
       else {
         yAngle += dx * 0.009
         xAngle = clamp(xAngle + dy * 0.009, -1.48, 1.48)
       }
       update()
-    } else {
+    } else if (e.pointerType !== 'touch') {
       const over = hit(e)
       if (over !== hover) {
         hover = over
@@ -320,10 +311,9 @@ export async function createAtlas(openTooth, onChange = () => {}) {
     hover = null
     update()
   }
-  canvas.onpointercancel = (e) => pointers.delete(e.pointerId)
+  canvas.onpointercancel = canvas.onlostpointercapture = (e) => pointers.end(e)
   canvas.onpointerup = (e) => {
-    pointers.delete(e.pointerId)
-    if (moved > 6) return
+    if (!pointers.end(e)) return
     const code = hit(e)
     if (code) select(code)
   }
@@ -350,7 +340,8 @@ export async function createAtlas(openTooth, onChange = () => {}) {
       b.title = info(n).name
       b.setAttribute('aria-label', n + ' ' + info(n).name)
       b.onclick = () => {
-        if (mode !== 'both') setMode(n < 30 ? 'upper' : 'lower')
+        const target = n < 30 ? 'upper' : 'lower'
+        if (mode !== 'both' && mode !== target) setMode(target)
         select(n)
       }
       if (i % 2) row.append(b)

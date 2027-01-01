@@ -2,15 +2,18 @@ import SwiftUI
 
 struct ControlPanel: View {
     @Environment(Studio.self) private var studio
-    @Environment(Workspace.self) private var workspace
-    @State private var contentHeight: CGFloat = 54
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var contentHeight: CGFloat = 78
     let wide: Bool
     let compact: Bool
     let available: CGSize
     private var state: StudioState { studio.state }
 
     var body: some View {
-        let maxHeight = max(138, available.height - (state.isModel ? 372 : 292))
+        // Reserve another line for the inspector at larger text sizes so the
+        // last layer is not clipped by the view switcher on a short phone.
+        let reserve: CGFloat = typeSize > .large && !state.isTeaching ? 346 : 372
+        let maxHeight = max(138, available.height - (state.isModel ? reserve : 292))
         let shape = UnevenRoundedRectangle(topLeadingRadius: 23, bottomLeadingRadius: wide ? 23 : 0,
                                           bottomTrailingRadius: wide ? 23 : 0, topTrailingRadius: 23,
                                           style: .continuous)
@@ -80,7 +83,7 @@ struct ProjectionBar: View {
             ForEach(Projection.allCases) { view in
                 let selected = studio.state.view == view
                 Button {
-                    studio.send("view", view.rawValue)
+                    if !selected { studio.send("view", view.rawValue) }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: view.icon)
@@ -114,90 +117,158 @@ struct LayerPanel: View {
     let tablet: Bool
     let narrow: Bool
     private var state: StudioState { studio.state }
-    private var expanded: Bool { workspace.expanded || wide || tablet }
+    private var collapsible: Bool { !wide && !tablet }
+    private var expanded: Bool { !collapsible || workspace.expanded }
+
     private var columns: Int {
-        if narrow || typeSize.isAccessibilitySize { return 1 }
+        if wide || narrow || typeSize.isAccessibilitySize { return 1 }
         if tablet { return typeSize > .xLarge ? 3 : 4 }
-        return typeSize > .xLarge ? 1 : 2
+        return 2
     }
 
     var body: some View {
         VStack(spacing: 4) {
-            if !wide && !tablet { handle }
-            else {
-                HStack {
-                    Label("组织图层", systemImage: "square.3.layers.3d")
-                        .font(.headline).foregroundStyle(.tint)
-                    Spacer()
-                    if wide { restoreAll }
-                    if tablet, !state.worn, let tooth = studio.tooth {
-                        Text(tooth.description).font(.footnote).foregroundStyle(.secondary)
-                    }
-                }
-            }
+            inspector
             if expanded {
-                if wide {
-                    ForEach(studio.catalogue.layers) { layer in
-                        LayerRow(tissue: layer)
-                    }
-                } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: columns), spacing: 1) {
-                        ForEach(studio.catalogue.layers) { layer in
-                            LayerRow(tissue: layer)
-                            if columns == 1 && layer.id == state.pinned { TissueDetail(tissue: layer) }
-                        }
-                        restoreAll
-                    }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: columns), spacing: 2) {
+                    ForEach(studio.catalogue.layers) { layer in LayerRow(tissue: layer) }
+                    Button("全部显示", systemImage: "eye") { studio.send("all") }
+                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
+                        .accessibilityIdentifier("layers.all")
                 }
-            }
-            if let selected = studio.selectedLayer, !expanded || wide || columns > 1 {
-                TissueDetail(tissue: selected)
-            } else if wide && !state.worn, let tooth = studio.tooth {
-                Text(tooth.description).font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
             }
         }
     }
 
-    private var restoreAll: some View {
-        Button("全部显示", systemImage: "eye") { studio.send("all") }
-            .font(.subheadline.weight(.medium)).frame(minHeight: 40)
-            .accessibilityIdentifier("layers.all")
-    }
-
-    private var handle: some View {
-        Button {
-            workspace.expanded.toggle()
-        } label: {
-            VStack(spacing: 2) {
+    // The same two rows host the hint and the active tissue. In particular,
+    // a pick never adds a view below the grid or changes the WebGL viewport.
+    private var inspector: some View {
+        VStack(spacing: 0) {
+            if collapsible {
                 Capsule().fill(.tertiary).frame(width: 35, height: 4)
-                HStack(spacing: 8) {
-                    Image(systemName: "square.3.layers.3d").foregroundStyle(.tint)
-                    Text("组织图层").font(.headline)
-                    Spacer()
-                    if !expanded {
-                        HStack(spacing: -3) {
-                            ForEach(studio.catalogue.layers) { tissue in
-                                Circle().fill(tissue.swatch.gradient)
-                                    .overlay(Circle().stroke(Color.studioPanel, lineWidth: 1.5))
-                                    .frame(width: 16, height: 16)
-                                    .opacity(state.opacity[tissue.id] > 0 ? 1 : 0.17)
-                            }
-                        }
-                    }
-                    Image(systemName: expanded ? "chevron.down" : "chevron.up")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                .frame(minHeight: 40).padding(.horizontal, 3)
             }
-            .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if collapsible {
+                    Button { workspace.expanded.toggle() } label: {
+                        HStack(spacing: 5) {
+                            heading
+                            Image(systemName: expanded ? "chevron.down" : "chevron.up")
+                                .font(.caption.bold()).foregroundStyle(.secondary)
+                        }
+                        .frame(height: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(expanded ? "收起组织图层" : "展开组织图层")
+                    .accessibilityIdentifier("layers.toggle")
+                } else {
+                    heading
+                }
+                if let tissue = studio.selectedLayer {
+                    opacityEditor(tissue)
+                } else {
+                    swatches
+                }
+            }
+            .frame(height: 44)
+            context
+                .font(.footnote)
+                .lineLimit(narrow || typeSize > .large ? 2 : 1, reservesSpace: true)
+                .minimumScaleFactor(0.78)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 5)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(expanded ? "收起组织图层" : "展开组织图层")
-        .accessibilityIdentifier("layers.toggle")
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { gesture in
-            if abs(gesture.translation.height) > 15 { workspace.expanded = gesture.translation.height < 0 }
+        .padding(.horizontal, 3)
+        .contentShape(Rectangle())
+        .simultaneousGesture(DragGesture(minimumDistance: 14).onEnded { gesture in
+            let delta = gesture.translation
+            if collapsible && abs(delta.height) > max(18, abs(delta.width) * 1.5) {
+                workspace.expanded = delta.height < 0
+            }
         })
+    }
+
+    private var heading: some View {
+        let shortTitle = narrow || (!tablet && typeSize > .large)
+        return HStack(spacing: 6) {
+            if !shortTitle || typeSize <= .xLarge {
+                Image(systemName: "square.3.layers.3d").foregroundStyle(.tint)
+            }
+            Text(shortTitle ? "图层" : "组织图层")
+        }
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .lineLimit(1).minimumScaleFactor(0.74)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    @ViewBuilder private var swatches: some View {
+        let summary = HStack(spacing: -3) {
+            ForEach(studio.catalogue.layers) { tissue in
+                Circle().fill(tissue.swatch.gradient)
+                    .overlay(Circle().stroke(Color.studioPanel, lineWidth: 1.5))
+                    .frame(width: 17, height: 17)
+                    .opacity(state.opacity[tissue.id] > 0 ? 1 : 0.18)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+        .contentShape(Rectangle())
+        if collapsible {
+            Button { workspace.expanded.toggle() } label: { summary }
+                .buttonStyle(.plain).accessibilityHidden(true)
+        } else {
+            summary.accessibilityHidden(true)
+        }
+    }
+
+    private func opacityEditor(_ tissue: Tissue) -> some View {
+        let value = 1 - state.opacity[tissue.id]
+        return HStack(spacing: 4) {
+            if !narrow || typeSize <= .xLarge {
+                Text("透明度").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
+            ControlSlider(tissue.name + "透明度", value: value, action: "transparency")
+                .frame(minWidth: 76)
+                .id(tissue.id)
+            PercentLabel(value: value)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            Button { studio.send("select", tissue.id) } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    .frame(width: 38, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("取消选择")
+            .accessibilityIdentifier("layers.clear")
+        }
+    }
+
+    @ViewBuilder private var context: some View {
+        if let tissue = studio.selectedLayer {
+            HStack(spacing: 6) {
+                Circle().fill(tissue.swatch.gradient).frame(width: 10, height: 10)
+                Text(tissue.name).fontWeight(.semibold).foregroundStyle(.primary)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(tissue.detail).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("layers.selection")
+        } else {
+            Text(instruction).foregroundStyle(.secondary)
+        }
+    }
+
+    private var instruction: String {
+        if wide || tablet, !state.worn, let tooth = studio.tooth { return tooth.description }
+        if expanded { return "点名称查看组织，准星独显，眼睛切换显隐。" }
+        switch state.view {
+        case .whole: return "轻点牙齿查看组织，向上滑动展开图层。"
+        case .anatomy: return "轻点组织或标注查看详情，再点一次取消。"
+        case .section: return "切换切面方向，拖动滑杆查看不同深度。"
+        case .xray: return "轻点组织调整透明度，观察内部结构。"
+        case .explode: return "拖动滑杆分开各层，轻点组织查看详情。"
+        }
     }
 }
 
@@ -247,28 +318,6 @@ private struct LayerRow: View {
     }
 }
 
-private struct TissueDetail: View {
-    @Environment(Studio.self) private var studio
-    let tissue: Tissue
-
-    var body: some View {
-        let value = 1 - studio.state.opacity[tissue.id]
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Text(tissue.name + "透明度").font(.subheadline.weight(.semibold))
-                ControlSlider("透明度", value: value, action: "transparency")
-                PercentLabel(value: value)
-                Button { studio.send("select", tissue.id) } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 30, height: 40)
-                }
-                .accessibilityLabel("取消选择")
-            }
-            Text(tissue.detail).font(.footnote).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }.padding(.horizontal, 4).padding(.bottom, 5)
-    }
-}
-
 private struct SectionControls: View {
     @Environment(Studio.self) private var studio
     var body: some View {
@@ -305,6 +354,7 @@ struct PercentLabel: View {
 struct ControlSlider: View {
     @Environment(Studio.self) private var studio
     @State private var draft: Double?
+    @State private var revision = 0
     let title: String
     let value: Double
     let action: String
@@ -322,10 +372,18 @@ struct ControlSlider: View {
     var body: some View {
         Slider(value: Binding(
             get: { min(range.upperBound, max(range.lowerBound, draft ?? value)) },
-            set: { draft = $0; studio.send(action, $0) }
+            set: { sample in
+                draft = sample
+                revision += 1
+                let latest = revision
+                studio.send(action, sample) {
+                    // The user may already have moved the thumb again while
+                    // the renderer was acknowledging an earlier sample.
+                    if revision == latest { draft = nil }
+                }
+            }
         ), in: range, step: step, onEditingChanged: { editing in
             if editing && action == "time" { studio.send("pause") }
-            if !editing { draft = nil }
         })
         .accessibilityLabel(title)
         .accessibilityIdentifier("slider." + action)

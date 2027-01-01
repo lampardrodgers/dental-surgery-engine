@@ -111,6 +111,19 @@ try {
   await tap('[data-view=anatomy]')
   await settle()
   const original = await modelBox()
+  const center = await rect('#viewport canvas')
+  const touchX = center.x + center.width / 2
+  const touchY = center.y + center.height / 2
+  await swipe([[touchX, touchY]], [[touchX + 3, touchY + 3]])
+  assert.equal(
+    await $('#list [data-pick][aria-pressed=true]').count(),
+    1,
+    'A slight wobble is a tap',
+  )
+  await page.touchscreen.tap(touchX, touchY)
+  await settle()
+  assert.deepEqual(await modelBox(), original, 'Inspecting the tooth never nudges it')
+  assert.equal(await $('#list [data-pick][aria-pressed=true]').count(), 0)
   await swipe(
     [
       [149, 396],
@@ -134,8 +147,17 @@ try {
   const handle = await rect('#drawer')
   await swipe([[180, handle.y + 20]], [[180, handle.y - 40]])
   assert.equal(await $('#drawer').getAttribute('aria-expanded'), 'true')
+  await settle()
+  const layerScene = await rect('#viewport canvas')
+  const layerRow = await rect('[data-pick="3"]')
   await tap('[data-pick="3"]')
   await page.waitForTimeout(180)
+  assert.deepEqual(
+    await rect('#viewport canvas'),
+    layerScene,
+    'Opacity editor must not resize the scene',
+  )
+  assert.deepEqual(await rect('[data-pick="3"]'), layerRow, 'Layer picks stay under the finger')
   await shot('layers')
   assert.equal(await $('#details').getAttribute('data-layer'), '3')
   await tap('[data-pick="3"]')
@@ -143,7 +165,14 @@ try {
   assert.equal(await $('#details').getAttribute('data-layer'), null)
   assert.equal(await $('#list .inspecting, #list .selected, #labels .inspecting').count(), 0)
   assert.ok(await $('#details input').isHidden())
+  assert.deepEqual(await rect('#viewport canvas'), layerScene)
+  await tap('[data-pick="2"]')
   await tap('[data-eye="5"]')
+  assert.equal(
+    await $('#details').getAttribute('data-layer'),
+    '2',
+    'Keep inspecting the selected tissue',
+  )
   assert.equal(await $('[data-eye="5"]').getAttribute('data-visible'), 'false')
   await tap('#all')
   await tap('[data-view=section]')
@@ -259,6 +288,26 @@ try {
   await touch('touchEnd', [])
   await tap('#leaveWork')
   await settle()
+  await tap('[data-case="2"]')
+  await tap('#dragBur')
+  const surface = await rect('#viewport canvas')
+  const x = surface.x + surface.width / 2
+  const y = surface.y + surface.height / 2
+  await swipe(
+    [
+      [x - 20, y],
+      [x + 20, y],
+    ],
+    [
+      [x - 28, y],
+      [x + 28, y],
+    ],
+  )
+  assert.ok(await $('#undo').isDisabled(), 'Pinching cannot leave a drill mark')
+  await page.touchscreen.tap(x, y)
+  assert.equal(await $('#count').innerText(), '1 次')
+  await tap('#undo')
+  assert.ok(await $('#undo').isDisabled())
   await tap('[data-module=""]')
   await $('#model').selectOption('scan')
   await $('#loading').waitFor({ state: 'hidden' })

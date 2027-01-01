@@ -92,6 +92,16 @@ struct StudioView: View {
         }
         .onChange(of: studio.state.module) { _, _ in workspace.expanded = false }
         .onChange(of: studio.state.arch != nil) { _, _ in workspace.expanded = false }
+        .sensoryFeedback(.selection, trigger: studio.state.pinned) { _, next in
+            next >= 0 && phase == .active
+        }
+        .sensoryFeedback(.selection, trigger: studio.state.arch?.current) { previous, next in
+            previous != nil && next != nil
+        }
+        .sensoryFeedback(.success, trigger: studio.state.practice?.phase) { previous, next in
+            guard let previous, let next else { return false }
+            return next > previous
+        }
         .onChange(of: studio.failure) { _, error in
             if error != nil { workspace.immersive = false }
         }
@@ -188,7 +198,6 @@ struct SceneTools: View {
                         tool("复位视角", "arrow.counterclockwise", id: "reset") { studio.send("reset") }
                             .floatingSurface()
                     }
-                    .padding(.bottom, state.tags && state.view != .explode ? (state.isTeaching ? 32 : 48) : 0)
                     .overlay(alignment: .bottom) {
                         if !state.tags && !state.isTeaching && hasSpace && state.pinned == -1 && !state.rotate {
                             Label("拖动旋转 · 双指缩放和平移", systemImage: "hand.draw")

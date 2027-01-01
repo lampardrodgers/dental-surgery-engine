@@ -179,3 +179,30 @@ main:not(.tour):not(.plain)::before {
     border-color: #3d5165;
   }
 }
+
+#labels .legendHit {
+  fill: transparent;
+  pointer-events: all;
+  touch-action: manipulation;
+}
+#labels .legendText {
+  fill: #3c5877;
+  font-weight: 500;
+}
+#labels .inspecting .legendHit {
+  fill: #f9ad3136;
+}
+#labels .inspecting .legendText {
+  fill: #91470b;
+  stroke: none;
+  font-weight: 700;
+}
+@media (prefers-color-scheme: dark) {
+  main:not(.plain) #labels .legendText {
+    fill: #e2efff;
+  }
+  main:not(.plain) #labels .inspecting .legendText {
+    fill: #ffda9e;
+    stroke: none;
+  }
+}

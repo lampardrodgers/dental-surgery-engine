@@ -1,4 +1,5 @@
-import { connectStudio, statusLeader } from '../iOS/Renderer/bridge.js'
+import { canvasGesture } from './gesture.js'
+import { canalRow, connectStudio, stageLegend, statusLeader } from '../iOS/Renderer/bridge.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
@@ -213,7 +214,12 @@ function updateLabels(refine = false) {
       name +
       '</text>'
   }
-  if (s.tags && s.module && s.view !== 'explode') {
+  if (isIOS && s.tags && s.view !== 'explode' && (s.module || w < 620)) {
+    const items = s.module
+      ? annotations(s, app.sites)
+      : layers.map(([name, tone], i) => ({ name, tone, hidden: !s.opacity[i] }))
+    text = stageLegend(items, w, h, !!s.module)
+  } else if (s.tags && s.module && s.view !== 'explode') {
     const items = annotations(s, app.sites)
     const note = player.noteFrame
     const compact =
@@ -435,10 +441,12 @@ function draw() {
   const exercise = practice.prepare()
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
   if (isIOS && !s.module) {
-    // The native inspector can make the canvas shorter than a full web page.
-    // Keep the two rows of tap targets clear of roots in the compact legend.
-    s.framePadding =
-      s.tags && canvas.clientWidth < 620 && s.view !== 'explode' ? [0, 0, 0, 44] : null
+    // The labels are overlays. Only the available screen size affects framing.
+    const gutter =
+      canvas.clientWidth < 620 && s.view !== 'explode'
+        ? clamp(68 - canvas.clientHeight * 0.08, 12, 44)
+        : 0
+    s.framePadding = [0, 0, 0, gutter]
   }
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   cam = app.render(s)
@@ -747,47 +755,51 @@ canvas.onwheel = (e) => {
   zoom(Math.exp(-e.deltaY * 0.0016))
 }
 canvas.oncontextmenu = (e) => e.preventDefault()
-const pointers = new Map()
-const gap = () => {
-  const [a, b] = pointers.values()
-  return Math.hypot(a.x - b.x, a.y - b.y)
-}
+const pointers = canvasGesture()
 canvas.onpointerdown = (e) => {
   s.rotate = false
   on('#orbit', false)
   canvas.setPointerCapture(e.pointerId)
-  if (dragBur && s.effect?.manual && e.button === 0 && !e.shiftKey && s.explode === 0) {
-    if (!stroke) {
-      stroke = { id: e.pointerId, added: false }
-      applyBur(e)
-    }
+  pointers.begin(e)
+  if (pointers.size > 1) {
+    endBrush()
     return
   }
-  pointers.set(e.pointerId, e)
+  if (
+    dragBur &&
+    s.effect?.manual &&
+    e.isPrimary &&
+    e.button === 0 &&
+    !e.shiftKey &&
+    s.explode === 0
+  ) {
+    // Hold the first touch until it is a tap or a real stroke. A second
+    // finger arriving for a pinch should not leave a hole in the tooth.
+    stroke = { id: e.pointerId, added: false, origin: { offsetX: e.offsetX, offsetY: e.offsetY } }
+  }
 }
 canvas.onpointermove = (e) => {
+  const motion = pointers.move(e)
+  if (!motion || !cam) return
   if (stroke?.id === e.pointerId) {
-    applyBur(e)
+    if (stroke.origin) {
+      const origin = stroke.origin
+      stroke.origin = null
+      applyBur(origin)
+    }
+    if (stroke) applyBur(e)
     return
   }
-  const prev = pointers.get(e.pointerId)
-  if (!prev || !cam) return
-  if (e.x === prev.x && e.y === prev.y) return
   player.manualCamera()
-  const pinch = pointers.size === 2
-  const dist = pinch ? gap() : 0
-  pointers.set(e.pointerId, e)
-  const dx = e.x - prev.x,
-    dy = e.y - prev.y
-  if (pinch && dist > 0) {
+  const { dx, dy, pinch } = motion
+  if (pinch) {
     // Preserve the point between both fingers when zooming off centre.
-    const [a, b] = pointers.values()
     const rect = canvas.getBoundingClientRect()
-    const oldX = (a.x + b.x - dx) * 0.5 - rect.left,
-      oldY = (a.y + b.y - dy) * 0.5 - rect.top
+    const oldX = pinch.x - rect.left,
+      oldY = pinch.y - rect.top
     const [left, right, top, bottom] = s.framePadding || [0, 0, 0, 0]
     const lastZoom = s.zoom
-    zoom(gap() / dist)
+    zoom(pinch.scale)
     const scale = s.zoom / lastZoom
     const unit = (cam.unit * lastZoom) / (gestureZoom || lastZoom)
     s.pan[0] -= ((oldX - (rect.width + left - right) * 0.5) * (1 - 1 / scale)) / unit
@@ -804,8 +816,13 @@ canvas.onpointermove = (e) => {
   render()
 }
 canvas.onpointerup = canvas.onpointercancel = (e) => {
-  if (stroke?.id === e.pointerId) endBrush()
-  pointers.delete(e.pointerId)
+  const tapped = pointers.end(e)
+  if (stroke?.id === e.pointerId) {
+    if (tapped && stroke.origin) applyBur(stroke.origin)
+    endBrush()
+  } else if (tapped && !dragBur && s.effect?.manual && app) {
+    drillOnce(e)
+  }
   render()
 }
 canvas.onkeydown = (e) => {
@@ -831,6 +848,7 @@ const player = makePlayer({
 })
 const practice = createPractice({
   s,
+  canalRow: isIOS ? canalRow : null,
   sites: () => app.sites,
   render,
   switchView,
@@ -1121,8 +1139,7 @@ click('#modules', (e) => {
   const b = e.target.closest('button')
   if (b) enterModule(b.dataset.module)
 })
-let startPointer = null,
-  stroke = null,
+let stroke = null,
   dragBur = false
 function endBrush() {
   if (!stroke) return
@@ -1166,21 +1183,10 @@ function applyBur(e) {
   strokeStatus()
 }
 canvas.addEventListener('lostpointercapture', (e) => {
-  pointers.delete(e.pointerId)
+  pointers.end(e)
   if (stroke?.id === e.pointerId) endBrush()
 })
-canvas.addEventListener('pointerdown', (e) => {
-  startPointer = e.isPrimary && e.button === 0 ? [e.x, e.y] : null
-})
-canvas.addEventListener('pointerup', (e) => {
-  if (
-    dragBur ||
-    !s.effect?.manual ||
-    !startPointer ||
-    !app ||
-    Math.hypot(e.x - startPointer[0], e.y - startPointer[1]) > 5
-  )
-    return
+function drillOnce(e) {
   if (s.explode > 0) {
     toast('请切回外观或剖切视图后去除')
     return
@@ -1198,8 +1204,7 @@ canvas.addEventListener('pointerup', (e) => {
     toast('请点击牙齿表面')
     render()
   }
-  startPointer = null
-})
+}
 
 new ResizeObserver(() => render()).observe(viewport)
 $('#model').disabled = true

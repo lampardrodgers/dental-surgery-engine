@@ -85,7 +85,12 @@ final class Studio: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let saveURL: URL?
     @ObservationIgnored private var lastCheckpoint: String?
-    @ObservationIgnored private var commands: [(String, Any)] = []
+    private struct Command {
+        let name: String
+        let value: Any
+        let didFinish: (() -> Void)?
+    }
+    @ObservationIgnored private var commands: [Command] = []
     @ObservationIgnored private var dispatching = false
     @ObservationIgnored private var failedRestarts = 0
     let catalogue: Catalogue
@@ -247,23 +252,24 @@ final class Studio: NSObject, WKNavigationDelegate {
         ) as? String
     }
 
-    func send(_ action: String, _ value: Any = 0) {
-        guard ready else { return }
+    func send(_ action: String, _ value: Any = 0, didFinish: (() -> Void)? = nil) {
+        guard ready else { didFinish?(); return }
         // Coalesce drag samples so a slow GPU cannot build a backlog of
         // obsolete slider positions. Preserve order across distinct actions.
-        if commands.last?.0 == action, ["time", "amount", "radius", "angle", "transparency"].contains(action) {
+        if commands.last?.name == action, ["time", "amount", "radius", "angle", "transparency"].contains(action) {
             commands.removeLast()
         }
-        commands.append((action, value))
+        commands.append(Command(name: action, value: value, didFinish: didFinish))
         guard !dispatching else { return }
         dispatching = true
         Task {
             defer { dispatching = false }
             while !commands.isEmpty {
-                let (command, parameter) = commands.removeFirst()
-                busy = ["tooth", "atlas", "goTooth", "goAnatomy"].contains(command)
-                do { try await invoke(command, parameter) }
+                let command = commands.removeFirst()
+                busy = ["tooth", "atlas", "goTooth", "goAnatomy"].contains(command.name)
+                do { try await invoke(command.name, command.value) }
                 catch { alert = "操作未能完成。\n" + error.localizedDescription }
+                command.didFinish?()
                 busy = false
             }
         }

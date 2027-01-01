@@ -33,6 +33,44 @@ export function statusLeader({ u, v, badgeX, halfBadge, radius, sample, width, s
   )
 }
 
+// The legend occupies the gap between the two bottom SwiftUI buttons. Its
+// hit boxes and the camera inset stay put when layers are hidden or picked.
+export function stageLegend(items, width, height, teaching) {
+  const available = Math.min(520, width - (width < 350 ? 108 : 126))
+  const columns = teaching ? Math.min(items.length, Math.max(2, Math.floor(available / 75))) : 4
+  if (!columns || available < 116) return ''
+  const cell = Math.min(teaching ? 112 : 90, available / columns)
+  const rows = Math.ceil(items.length / columns)
+  return items
+    .map(({ name, tone, hidden }, index) => {
+      if (hidden) return ''
+      const row = Math.floor(index / columns)
+      const count = Math.min(columns, items.length - row * columns)
+      const x = width / 2 + ((index % columns) - (count - 1) / 2) * cell
+      const y = height - 17 - (rows - row - 1) * 24
+      const size = Math.min(12, (cell - 16) / name.length)
+      const left = x - (name.length * size + 13) / 2
+      return `<rect class="legendHit" x="${x - cell / 2 + 1}" y="${y - 11}"
+      width="${cell - 2}" height="23" rx="8"/>
+      <circle cx="${left + 4}" cy="${y}" r="4" fill="${tone}"/>
+      <text class="legendText" x="${left + 13}" y="${y + 4}" font-size="${size}">${name}</text>`
+    })
+    .join('')
+}
+
+// Use the available vertical span as a pair. Clamping each handle separately
+// can place the upper label on the lower button on short phones.
+export function canalRow(side, index, anchors, bottom) {
+  const top = 54
+  if (side.length === 1) return Math.max(top, anchors[index][1] - 32)
+  side.sort((a, b) => anchors[a][1] - anchors[b][1])
+  const spacing = Math.min(80, (bottom - top) / (side.length - 1))
+  const span = spacing * (side.length - 1)
+  const middle = (anchors[side[0]][1] + anchors[side.at(-1)][1]) / 2
+  const first = Math.max(top, Math.min(middle - span / 2, bottom - span))
+  return first + side.indexOf(index) * spacing
+}
+
 // Keep state in one place. SwiftUI sends semantic actions and receives small,
 // immutable snapshots. Picking, gestures and animation never cross the bridge.
 export function connectStudio(controller) {

@@ -3,6 +3,8 @@ import SwiftUI
 struct StudioHeader: View {
     @Environment(Studio.self) private var studio
     @Environment(Workspace.self) private var workspace
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var pendingMode: StudioMode?
     let horizontal: Bool
     let compact: Bool
 
@@ -10,12 +12,29 @@ struct StudioHeader: View {
 
     private var modePicker: some View {
         Picker("学习模式", selection: Binding(
-            get: { state.module }, set: { studio.send("module", $0.rawValue) }
+            get: { state.module }, set: { mode in
+                guard mode != state.module else { return }
+                if let practice = state.practice, !practice.completed, practice.progress > 0 {
+                    pendingMode = mode
+                } else {
+                    studio.send("module", mode.rawValue)
+                }
+            }
         )) {
             ForEach(StudioMode.allCases) { mode in Text(mode.title).tag(mode) }
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("studio.mode")
+        .alert("退出当前练习？", isPresented: Binding(
+            get: { pendingMode != nil }, set: { if !$0 { pendingMode = nil } }
+        ), presenting: pendingMode) { destination in
+            Button("退出并切换", role: .destructive) {
+                studio.send("module", destination.rawValue)
+            }
+            Button("继续练习", role: .cancel) {}
+        } message: { destination in
+            Text("切换到「\(destination.title)」后，未完成的操作不会保留。")
+        }
     }
 
     var body: some View {
@@ -59,10 +78,13 @@ struct StudioHeader: View {
                     }
                     if state.practice == nil {
                         Button { studio.send("atlas") } label: {
-                            Label("牙弓", systemImage: "viewfinder")
+                            let label = Label("牙弓", systemImage: "viewfinder")
                                 .font(.subheadline.weight(.semibold))
-                                .labelStyle(.titleAndIcon)
-                                .fixedSize()
+                            if typeSize > .xLarge && (!horizontal || compact) {
+                                label.labelStyle(.iconOnly).frame(minWidth: 28, minHeight: 29)
+                            } else {
+                                label.labelStyle(.titleAndIcon).fixedSize()
+                            }
                         }
                         .buttonStyle(.bordered).buttonBorderShape(.capsule)
                         .accessibilityLabel("全口牙弓").accessibilityIdentifier("studio.atlas")
@@ -125,6 +147,7 @@ struct ToothTitle: View {
             Text(tooth.map { String($0.id) } ?? "CT")
                 .font(.system(compact ? .headline : .title3, design: .rounded).weight(.bold))
                 .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
                 .foregroundStyle(.white)
                 .frame(width: compact ? 36 : 42, height: compact ? 36 : 42)
                 .background(LinearGradient(colors: [Color(red: 0.25, green: 0.65, blue: 1),
@@ -140,8 +163,17 @@ struct ToothTitle: View {
                     }
                 }
                 if !compact {
-                    Text(tooth?.features.joined(separator: " · ") ?? "显微 CT · 仅供结构观察")
+                    if let tooth {
+                        let full = tooth.features.joined(separator: " · ")
+                        ViewThatFits(in: .horizontal) {
+                            Text(full).fixedSize()
+                            Text(tooth.features.prefix(2).joined(separator: " · "))
+                        }
                         .font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel(full)
+                    } else {
+                        Text("显微 CT · 仅供结构观察").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
             .lineLimit(1).minimumScaleFactor(0.76)

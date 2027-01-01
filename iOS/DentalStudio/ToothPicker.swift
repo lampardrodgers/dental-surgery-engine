@@ -7,19 +7,23 @@ struct ToothPicker: View {
     @State private var quadrant = 3
     private var arch: Arch? { studio.state.arch }
     private var selected: Int { arch?.current ?? (studio.state.worn ? 0 : studio.state.tooth) }
+    private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var teeth: [Tooth] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return studio.catalogue.teeth.filter { tooth in
+        studio.catalogue.teeth.filter { tooth in
             term.isEmpty ? tooth.id / 10 == quadrant :
                 tooth.title.localizedStandardContains(term) || (term == "智齿" && tooth.id % 10 == 8)
         }
     }
 
+    private var showsSpecimen: Bool {
+        arch == nil && (term.isEmpty || "显微 CT 三根磨牙标本".localizedStandardContains(term))
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                if query.isEmpty {
+                if term.isEmpty {
                     Section {
                         Picker("选择象限", selection: $quadrant) {
                             Text("右上").tag(1)
@@ -36,7 +40,9 @@ struct ToothPicker: View {
                 Section {
                     ForEach(teeth) { tooth in
                         Button {
-                            studio.send(arch == nil ? "tooth" : "fdi", tooth.id)
+                            if tooth.id != selected {
+                                studio.send(arch == nil ? "tooth" : "fdi", tooth.id)
+                            }
                             dismiss()
                         } label: {
                             HStack(spacing: 12) {
@@ -55,12 +61,12 @@ struct ToothPicker: View {
                         .buttonStyle(.plain).accessibilityIdentifier("tooth.\(tooth.id)")
                         .accessibilityAddTraits(tooth.id == selected ? .isSelected : [])
                     }
-                    if teeth.isEmpty { Text("未找到匹配的恒牙").foregroundStyle(.secondary) }
+                    if teeth.isEmpty && !showsSpecimen { Text("未找到匹配的牙位").foregroundStyle(.secondary) }
                 }
-                if arch == nil {
+                if showsSpecimen {
                     Section {
                         Button {
-                            studio.send("tooth", 0)
+                            if selected != 0 { studio.send("tooth", 0) }
                             dismiss()
                         } label: {
                             HStack {
@@ -77,6 +83,7 @@ struct ToothPicker: View {
                 }
             }
             .onAppear { quadrant = selected == 0 ? 3 : selected / 10 }
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle("选择牙位")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
@@ -88,6 +95,7 @@ struct ToothPicker: View {
 
 struct ArchPanel: View {
     @Environment(Studio.self) private var studio
+    @Environment(\.dynamicTypeSize) private var typeSize
     let arch: Arch
     let wide: Bool
 
@@ -109,14 +117,21 @@ struct ArchPanel: View {
             }
             .toggleStyle(.button).font(.subheadline.weight(.medium))
 
-            if arch.mode == "both" {
-                HStack(spacing: 12) {
-                    Text("开合").font(.subheadline)
-                    ControlSlider("开合角度", value: arch.angle, action: "angle", range: 0...90, step: 1)
-                    Text("\(Int(arch.angle))°").font(.subheadline.monospacedDigit())
-                        .frame(minWidth: 35, alignment: .trailing)
+            Group {
+                if arch.mode == "both" {
+                    HStack(spacing: 12) {
+                        Text("开合").font(.subheadline)
+                        ControlSlider("开合角度", value: arch.angle, action: "angle", range: 0...90, step: 1)
+                        Text("\(Int(arch.angle))°").font(.subheadline.monospacedDigit())
+                            .frame(minWidth: 35, alignment: .trailing)
+                    }
+                } else {
+                    Label("轻点牙齿或编号，选择要查看的牙位。", systemImage: "hand.tap")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .frame(minHeight: 44)
             Divider()
             if let tooth = studio.catalogue.tooth(arch.current) {
                 ToothTitle(tooth: tooth)
@@ -124,6 +139,8 @@ struct ArchPanel: View {
                     .accessibilityIdentifier("arch.selected")
                 Text(tooth.description)
                     .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(wide || typeSize > .large ? 2 : 1, reservesSpace: true)
+                    .minimumScaleFactor(0.82)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -29,17 +29,35 @@ final class StudioUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Selection is a change of content, never a request to resize the scene.
+    private func fixedGeometry() -> [CGRect] {
+        let scene = app.webViews.firstMatch
+        return [scene.frame, button("scene.reset").frame, button("scene.immersive").frame,
+                button("view.anatomy").frame, button("studio.tooth").frame]
+    }
+
+    private func assertStationary(_ expected: [CGRect], file: StaticString = #filePath, line: UInt = #line) {
+        let actual = fixedGeometry()
+        print("Scene before \(expected[0]), after \(actual[0])")
+        XCTAssertEqual(actual, expected, "Scene or controls moved", file: file, line: line)
+    }
+
     func testStructure() throws {
         try capture("Home")
         tap("view.anatomy")
         if !isWide { tap("layers.toggle") }
+        let grid = fixedGeometry()
+        let selectedRow = button("layer.3").frame
         tap("layer.3")
         let transparency = app.sliders["slider.transparency"]
         XCTAssertTrue(transparency.waitForExistence(timeout: 4))
         transparency.adjust(toNormalizedSliderPosition: 0.37)
         try capture("Layers")
+        assertStationary(grid)
+        XCTAssertEqual(button("layer.3").frame, selectedRow)
         tap("layer.3")
-        XCTAssertFalse(transparency.exists)
+        XCTAssertTrue(transparency.waitForNonExistence(timeout: 4))
+        assertStationary(grid)
         tap("solo.5")
         tap("layers.all")
         tap("visible.0")
@@ -71,8 +89,10 @@ extension StudioUITests {
         tap("studio.atlas")
         XCTAssertTrue(button("arch.anatomy").waitForExistence(timeout: 8))
         try capture("Arch")
+        let archScene = app.webViews.firstMatch.frame
         tap("上颌")
         XCTAssertFalse(app.sliders["slider.angle"].exists)
+        XCTAssertEqual(app.webViews.firstMatch.frame, archScene)
         app.descendants(matching: .any)["arch.gums"].firstMatch.tap()
         app.descendants(matching: .any)["arch.ids"].firstMatch.tap()
         tap("arch.teeth")
@@ -83,6 +103,7 @@ extension StudioUITests {
         }
         tap("tooth.16")
         XCTAssertTrue(button("arch.anatomy").wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertEqual(app.webViews.firstMatch.frame, archScene)
         tap("arch.anatomy")
         XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
         XCTAssertTrue(button("studio.tooth").label.contains("第一磨牙"))
@@ -98,29 +119,44 @@ extension StudioUITests {
 
     func testPlaybackAndPractice() throws {
         tap("病变演示")
+        let canvas = app.webViews.firstMatch
+        let disease = canvas.frame
         tap("lesson.play")
         let slider = app.sliders["slider.time"]
         XCTAssertTrue(slider.waitForExistence(timeout: 4))
         slider.adjust(toNormalizedSliderPosition: 0.66)
         try capture("Disease")
+        XCTAssertEqual(canvas.frame, disease)
         tap("lesson.compare")
+        XCTAssertEqual(canvas.frame, disease)
         tap("lesson.compare")
         tap("手术演示")
         tap("lesson.choose")
         tap("根管治疗")
+        let procedure = canvas.frame
+        let controls = button("lesson.play").frame
         tap("lesson.steps")
         tap("stage.3")
         try capture("Canal")
+        XCTAssertEqual(canvas.frame, procedure)
+        XCTAssertEqual(button("lesson.play").frame, controls)
         tap("lesson.play")
         tap("lesson.play")
         tap("lesson.practice")
         XCTAssertTrue(button("practice.recenter").waitForExistence(timeout: 5))
         try capture("Practice")
+        let practice = canvas.frame
         let target = app.webViews.firstMatch.buttons.firstMatch
         XCTAssertTrue(target.waitForExistence(timeout: 5))
         target.press(forDuration: 0.55)
         XCTAssertTrue(button("practice.undo").isEnabled)
+        XCTAssertEqual(canvas.frame, practice)
+        tap("结构探索")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
+        tap("继续练习")
+        XCTAssertTrue(button("practice.undo").isEnabled)
         tap("practice.undo")
+        XCTAssertEqual(canvas.frame, practice)
         tap("view.section")
         tap("practice.recenter")
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -142,7 +178,12 @@ extension StudioUITests {
         try capture("FreeDrill")
         tap("drill.undo")
         XCTAssertFalse(button("drill.undo").isEnabled)
+        let surface = canvas.frame
         app.switches["drill.continuous"].tap()
+        XCTAssertEqual(canvas.frame, surface)
+        canvas.pinch(withScale: 1.38, velocity: 2)
+        XCTAssertFalse(button("drill.undo").isEnabled, "Pinching cannot cut the tooth")
+        tap("scene.reset")
         let start = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.45))
         let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.45))
         start.press(forDuration: 0.3, thenDragTo: end)
@@ -168,13 +209,16 @@ extension StudioUITests {
     func testSceneGestures() throws {
         let canvas = app.webViews.firstMatch
         let center = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.51))
+        let baseline = fixedGeometry()
         center.tap()
         let slider = app.sliders["slider.transparency"]
         XCTAssertTrue(slider.waitForExistence(timeout: 4))
         try capture("Pinned")
+        assertStationary(baseline)
         let empty = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.82))
         empty.tap()
         XCTAssertTrue(slider.waitForNonExistence(timeout: 4))
+        assertStationary(baseline)
         center.press(forDuration: 0.1, thenDragTo: center.withOffset(CGVector(dx: 104, dy: 6)))
         try capture("Turned")
         canvas.pinch(withScale: 1.45, velocity: 2)
@@ -184,10 +228,32 @@ extension StudioUITests {
         XCTAssertFalse(button("scene.face").isSelected)
         tap("scene.tags")
         XCTAssertTrue(button("scene.tags").isSelected)
+        assertStationary(baseline)
         try capture("Labels")
+        if canvas.frame.width < 620 {
+            // The bottom-centre label is the vein, between the other two
+            // entries. Hit the edge of its touch area, outside the glyphs.
+            let legend = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+            legend.withOffset(CGVector(dx: -24, dy: -17)).tap()
+            XCTAssertTrue(slider.waitForExistence(timeout: 4))
+            XCTAssertTrue(slider.label.contains("静脉"))
+            assertStationary(baseline)
+            tap("layers.clear")
+            XCTAssertTrue(slider.waitForNonExistence(timeout: 4))
+            assertStationary(baseline)
+        }
     }
 
     func testShareAndFiles() throws {
+        // The system file picker runs in another process. The app's
+        // underlying controls can exist before they can receive a tap.
+        func dismissPicker(returningTo id: String) {
+            let cancel = button("取消")
+            XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 6))
+            cancel.tap()
+            XCTAssertTrue(button(id).wait(for: \.isHittable, toEqual: true, timeout: 6))
+        }
+
         tap("studio.more")
         tap("保存图片")
         XCTAssertTrue(button("image.files").waitForExistence(timeout: 6))
@@ -195,18 +261,19 @@ extension StudioUITests {
         tap("image.files")
         XCTAssertTrue(button("取消").waitForExistence(timeout: 6))
         try capture("ImageExport")
-        tap("取消")
+        dismissPicker(returningTo: "image.close")
         tap("image.close")
+        XCTAssertTrue(button("studio.more").wait(for: \.isHittable, toEqual: true, timeout: 6))
         tap("studio.more")
         tap("保存当前演示")
         XCTAssertTrue(button("取消").waitForExistence(timeout: 6))
         try capture("Export")
-        if button("取消").exists { tap("取消") } else { app.swipeDown() }
+        dismissPicker(returningTo: "studio.more")
         tap("studio.more")
         tap("载入演示")
         XCTAssertTrue(button("取消").waitForExistence(timeout: 6))
         try capture("Import")
-        if button("取消").exists { tap("取消") } else { app.swipeDown() }
+        dismissPicker(returningTo: "studio.more")
         tap("studio.more")
         tap("操作说明与资料")
         try capture("Guide")

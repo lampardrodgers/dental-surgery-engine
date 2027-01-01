@@ -5,7 +5,7 @@ private struct LessonPicker: View {
     var body: some View {
         Menu {
             Picker("选择示例", selection: Binding(
-                get: { studio.state.caseIndex }, set: { studio.send("lesson", $0) }
+                get: { studio.state.caseIndex }, set: { if $0 != studio.state.caseIndex { studio.send("lesson", $0) } }
             )) {
                 ForEach(studio.lessons.sorted { !$0.manual && $1.manual }) { lesson in
                     Text(lesson.title(for: studio.tooth)).tag(lesson.id)
@@ -135,6 +135,7 @@ struct PlaybackPanel: View {
 }
 
 private struct CuePanel: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title, detail, status, spot: String
     let values: [Double]
     let device, material, supply: String
@@ -153,16 +154,22 @@ private struct CuePanel: View {
             Text(detail)
                 .font(.footnote)
                 .lineSpacing(2)
+                .lineLimit(typeSize.isAccessibilitySize ? 5 : typeSize > .large ? 3 : 2, reservesSpace: true)
+                .minimumScaleFactor(0.78)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !device.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { supplies }.fixedSize(horizontal: true, vertical: false)
-                    VStack(alignment: .leading, spacing: 2) { supplies }
+                Group {
+                    if typeSize > .xLarge {
+                        VStack(alignment: .leading, spacing: 2) { supplies }
+                    } else {
+                        HStack(spacing: 8) { supplies }
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
                 }
                 .font(.caption.weight(.medium))
             }
-            if values.count > 1 {
+            if procedure {
                 HStack(spacing: 4) {
                     ForEach(values.indices, id: \.self) { i in
                         ProgressView(value: values[i])
@@ -170,6 +177,7 @@ private struct CuePanel: View {
                             .accessibilityLabel("操作点 \(i + 1)")
                     }
                 }
+                .frame(height: 4)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
@@ -192,14 +200,14 @@ struct PracticePanel: View {
     var body: some View {
         let stage = lesson.stages[min(exercise.phase + 1, lesson.stages.count - 1)]
         VStack(spacing: 7) {
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 Text(lesson.name + "练习").font(.headline)
                 Spacer(minLength: 0)
                 StepsButton()
                 Button(exercise.completed ? "查看结果" : "退出练习") { studio.send("leaveAction") }
                     .font(.subheadline.weight(.semibold)).fixedSize()
                     .accessibilityIdentifier("practice.exit")
-            }.frame(minHeight: 34)
+            }.frame(minHeight: 40)
             HStack {
                 ProgressView(value: exercise.progress).tint(.teal).accessibilityIdentifier("practice.progress")
                 PercentLabel(value: exercise.progress)
@@ -253,6 +261,7 @@ struct DrillPanel: View {
                 Text(state.view == .explode ? "切回外观或剖切视图后可继续去除。" :
                      state.dragBur ? "按住牙体拖动去除，抬手完成一笔。关闭牙钻可旋转。" : "轻点牙体做球形去除，拖动旋转。开启连续牙钻可沿表面移动。")
                     .font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(2, reservesSpace: true).minimumScaleFactor(0.78)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {

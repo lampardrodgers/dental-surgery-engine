@@ -65,6 +65,68 @@ final class RendererTests: XCTestCase {
         XCTAssertGreaterThan(colored.count, 50, "Empty frame for \(studio.state)")
     }
 
+    // Catch a camera reframe even when the native WKWebView itself did not move.
+    private func modelBounds() async throws -> [Int] {
+        let pixels = try await studio.webView.callAsyncJavaScript("""
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+          const source = document.querySelector('#viewport canvas')
+          const copy = document.createElement('canvas')
+          const w = copy.width = source.width, h = copy.height = source.height
+          const context = copy.getContext('2d')
+          context.drawImage(source, 0, 0)
+          const rgba = context.getImageData(0, 0, w, h).data
+          let left = w, right = 0, top = h, bottom = 0
+          for (let y = 0; y < h; y++) {
+            for (let x = 0, k = 4 * y * w + 3; x < w; x++, k += 4) {
+              if (rgba[k] < 20) continue
+              left = Math.min(x, left)
+              right = Math.max(x, right)
+              top = Math.min(y, top)
+              bottom = Math.max(y, bottom)
+            }
+          }
+          return [w, h, left, top, right, bottom]
+          """, arguments: [:], in: nil, contentWorld: .page)
+        let box = try XCTUnwrap(pixels as? [Int])
+        XCTAssertEqual(box.count, 6)
+        XCTAssertGreaterThan(box[4] - box[2], 100)
+        XCTAssertGreaterThan(box[5] - box[3], 100)
+        return box
+    }
+
+    func testSelectionAndLabelsPreserveFraming() async throws {
+        let original = try await modelBounds()
+        try await studio.invoke("select", 2)
+        try await waitFor("pin cementum") { self.studio.state.pinned == 2 }
+        let selection = try await modelBounds()
+        XCTAssertEqual(selection, original)
+        try await studio.invoke("tags")
+        let tagged = try await modelBounds()
+        XCTAssertEqual(tagged, original)
+        let layer = try await studio.webView.evaluateJavaScript("""
+          (() => {
+            const box = document.querySelector('#labels [data-layer="2"] rect').getBoundingClientRect()
+            const hit = document.elementFromPoint(box.left + 3, box.top + 10)
+            return hit.closest('[data-layer]')?.dataset.layer
+          })()
+          """)
+        XCTAssertEqual(layer as? String, "2")
+        try await studio.invoke("visible", 5)
+        try await waitFor("hide vein") { self.studio.state.opacity[5] == 0 }
+        XCTAssertEqual(studio.state.pinned, 2)
+        try await studio.invoke("select", 2)
+        try await waitFor("clear") { self.studio.state.pinned == -1 }
+        let cleared = try await modelBounds()
+        XCTAssertEqual(cleared, original)
+
+        try await studio.invoke("module", "disease")
+        try await studio.invoke("jump", 1)
+        let paused = try await modelBounds()
+        try await studio.invoke("tags")
+        let annotated = try await modelBounds()
+        XCTAssertEqual(annotated, paused)
+    }
+
     func testAllTeethAndSpecimen() async throws {
         for tooth in studio.catalogue.teeth {
             try await studio.invoke("tooth", tooth.id)

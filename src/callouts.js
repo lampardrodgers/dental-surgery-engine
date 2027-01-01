@@ -102,9 +102,8 @@ export function callouts(s, render, statusLeader) {
     if (statusLeader) {
       // The full explanation lives outside this canvas. Keep the compact
       // stage title centred between the native controls, even while panning.
-      const tags = s.tags && s.view !== 'explode'
       badgeBounds = [w / 2, w / 2]
-      s.framePadding = [0, 0, 36, tags ? 36 : 6]
+      s.framePadding = [0, 0, 36, w < 440 ? 34 : 24]
       if (visible) {
         frame = { x: 0, y: h, w, h, cw: w, ch: 0, bottom: true, strip: true, tagRow: h - 16 }
       }

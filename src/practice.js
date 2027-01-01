@@ -11,7 +11,7 @@ function guideElement(tag, attributes) {
   for (const [name, value] of Object.entries(attributes)) e.setAttribute(name, value)
   return e
 }
-export function createPractice({ s, sites, render, switchView, sync, exit, stop, icon }) {
+export function createPractice({ s, sites, render, switchView, sync, exit, stop, icon, canalRow }) {
   const main = $('main'),
     coach = $('#coach'),
     spots = $('#spots'),
@@ -419,14 +419,20 @@ export function createPractice({ s, sites, render, switchView, sync, exit, stop,
         path.style.visibility = s.view === 'xray' ? 'visible' : 'hidden'
         const rank = order.indexOf(i),
           left = rank < Math.ceil(order.length * 0.5)
-        const branch = left ? rank : order.length - 1 - rank
         u = clamp(
           cam.project([0, 0, 0])[0] +
             (left ? -1 : 1) * (sites().profile.radii[0] * cam.unit + 0.086 * w),
           leftLimit,
           rightLimit,
         )
-        b = y + (branch === 0 ? -32 : 43)
+        if (canalRow) {
+          const split = Math.ceil(order.length / 2)
+          const side = left ? order.slice(0, split) : order.slice(split)
+          b = canalRow(side, i, actual, bottomLimit)
+        } else {
+          const branch = left ? rank : order.length - 1 - rank
+          b = y + (branch === 0 ? -32 : 43)
+        }
       } else if (current().kind === 'zones') {
         u =
           actual[1][0] +
