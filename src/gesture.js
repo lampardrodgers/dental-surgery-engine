@@ -115,6 +115,33 @@ export function panWindow(previous, pose, w, h) {
   // the visible area would leave that margin or lose too much detail.
   const scale = 1 / 1.16
   const edge = (1 - scale) / 2
-  const source = { ...pose, unit: pose.unit * scale }
+  // Project disease changes in the larger source image. Callout labels
+  // and picking rays still belong to the live, uncropped camera.
+  const source = {
+    ...pose,
+    unit: pose.unit * scale,
+    project(point) {
+      const [x, y] = pose.project(point)
+      return [edge * w + scale * x, edge * h + scale * y]
+    },
+    ray(x, y) {
+      return pose.ray((x - edge * w) / scale, (y - edge * h) / scale)
+    },
+  }
   return { source, w, h, crop: [edge, edge, scale] }
+}
+
+// Keep the label attached to its part. As the part moves off screen, fade
+// the entire name before a partial word or an overlay button can cover it.
+// Split labels use full-width CJK glyphs. No DOM measurement during a drag.
+export function splitLabel(x, y, title, font, w, h, cornerTools = false) {
+  const horizontal = Math.min(x, w - x) - (font * title.length) / 2 - 3
+  const vertical = Math.min(y - font, h - y - 4) - 2
+  // The iOS scene places 44 pt buttons with padding in the four corners.
+  const clearance = cornerTools ? Math.max(horizontal - 56, vertical - 54) : Infinity
+  const opacity = Math.max(0, Math.min(1, Math.min(horizontal, vertical, clearance) / 12))
+  return {
+    transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})`,
+    opacity: String(Math.round(opacity * 100) / 100),
+  }
 }

@@ -1,4 +1,4 @@
-import { canvasGesture, pinchFrame } from './gesture.js'
+import { canvasGesture, pinchFrame, splitLabel } from './gesture.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
 import { inspector } from './inspector.js'
@@ -177,12 +177,14 @@ function toast(text) {
 }
 let tagCache = {},
   oldLabels,
+  splitLabels,
   snapTimer,
   anchorKey,
   snapped = new Map()
 function updateLabels(refine = false) {
   clearTimeout(snapTimer)
-  let text = ''
+  let text = '',
+    splitPositions
   const w = canvas.clientWidth,
     h = canvas.clientHeight
   const label = (x, y, name, color, side, dx, dy) => {
@@ -350,6 +352,9 @@ function updateLabels(refine = false) {
       })
       .join('')
   } else if (s.tags && s.explode > 0.45) {
+    // Moving a part should not replace its SVG label, hit target or highlight.
+    // Keep positions out of the markup key so a pan only moves existing text.
+    splitPositions = []
     const oral = oralSplit(s.effect)
     const font = oral && w < 620 ? clamp(Math.floor(cam.unit * s.explode * 3.6), 10, 13) : 13
     for (const [i, a] of [
@@ -358,6 +363,7 @@ function updateLabels(refine = false) {
       [3, 7.8],
       [2, 23.4],
     ]) {
+      if (!s.opacity[i]) continue
       if (oral && !oral[i]) continue
       const [title, baseline] = oral
         ? oral[i]
@@ -372,17 +378,9 @@ function updateLabels(refine = false) {
           : [a * s.explode, baseline - (oral && i === 0 ? s.explode * 5 : 0), 0],
       )
       const y = bottom + (oral ? 6 : 0)
-      if (s.opacity[i])
-        text +=
-          '<text x="' +
-          x +
-          '" y="' +
-          y +
-          '" text-anchor="middle" font-size="' +
-          font +
-          '" fill="#536d93">' +
-          title +
-          '</text>'
+      splitPositions.push(splitLabel(x, y, title, font, w, h))
+      text +=
+        '<text text-anchor="middle" font-size="' + font + '" fill="#536d93">' + title + '</text>'
     }
   } else if (s.tags) {
     const outer = s.view === 'whole'
@@ -482,8 +480,10 @@ function updateLabels(refine = false) {
     oldLabels = text
     const labels = $('#labels')
     labels.innerHTML = text
+    const nodes = labels.querySelectorAll('text')
+    splitLabels = splitPositions ? nodes : null
     {
-      for (const text of labels.querySelectorAll('text')) {
+      for (const text of nodes) {
         const id = s.module
           ? featureByName(text.textContent, s.effect)
           : layers.findIndex(([name]) => name === text.textContent)
@@ -507,6 +507,16 @@ function updateLabels(refine = false) {
       }
     }
   }
+  if (splitPositions?.length) {
+    splitLabels.forEach((node, i) => {
+      const { transform, opacity } = splitPositions[i]
+      if (node.getAttribute('transform') !== transform) node.setAttribute('transform', transform)
+      if (node.style.opacity !== opacity) {
+        node.style.opacity = opacity
+        node.style.visibility = opacity === '0' ? 'hidden' : ''
+      }
+    })
+  }
 }
 let cachedLeftLimit = null
 function draw() {
@@ -517,10 +527,13 @@ function draw() {
   player.prepare(exercise, s.effect?.manual ? app.cuts.history.at(-1)?.[0] : null)
   if (s.action?.automatic) s.action.overlay = s.view !== 'whole'
   const moving =
-    player.inMotion ||
-    !!(s.action?.down && !s.action.automatic) ||
-    (motionPreviewEnabled() && (cameraMoving || s.rotate))
-  cam = app.render(s, 0, moving, moving && pointers.size === 2)
+    motionPreviewEnabled() &&
+    (cameraMoving || s.rotate) &&
+    (!player.inMotion || player.playbackRun !== 0)
+  cam = app.render(s, 0, {
+    gesture: moving ? (cameraMoving && reframing ? 'pan' : 'turn') : null,
+    playback: player.playbackRun,
+  })
   gestureZoom = s.zoom
   inspection.afterDraw()
   player.position(cam)
@@ -812,6 +825,7 @@ click('#orbit', () => {
 // A brief pause with fingers still down should also restore the sharp image.
 // Camera gestures never change the model data, canvas size or capture quality.
 let cameraMoving = false,
+  reframing = false,
   settleCamera
 function motionPreviewEnabled() {
   return !!s.module || s.view === 'anatomy' || s.view === 'explode' || s.view === 'xray'
@@ -822,14 +836,14 @@ function finishMotion() {
   clearTimeout(settleCamera)
   render()
 }
-function trackMotion() {
+function trackMotion(reuseRays = false) {
   if (!motionPreviewEnabled()) return
+  reframing = reuseRays
   cameraMoving = true
   clearTimeout(settleCamera)
   settleCamera = setTimeout(finishMotion, 125)
 }
 function zoom(k) {
-  trackMotion()
   player.manualCamera()
   if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
@@ -839,6 +853,7 @@ click('#zoomIn', () => zoom(1.2))
 click('#zoomOut', () => zoom(1 / 1.2))
 canvas.onwheel = (e) => {
   e.preventDefault()
+  trackMotion(true)
   zoom(Math.exp(-e.deltaY * 0.0016))
 }
 canvas.oncontextmenu = (e) => e.preventDefault()
@@ -884,11 +899,12 @@ canvas.onpointermove = (e) => {
     return
   }
   player.manualCamera()
-  trackMotion()
+  const pan = e.buttons !== 1 || e.shiftKey
+  trackMotion(!!motion.pinch || pan)
   const { dx, dy } = motion
   if (motion.pinch) {
     pinch.add(motion)
-  } else if (e.buttons !== 1 || e.shiftKey) {
+  } else if (pan) {
     s.pan[0] += dx / cam.unit
     s.pan[1] += dy / cam.unit
   } else {

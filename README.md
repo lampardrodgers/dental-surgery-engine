@@ -14,7 +14,7 @@
 
 [下载新旧画面对照](https://github.com/lampardrodgers/dental-surgery-engine/releases/download/V0.18.1/Dental-Studio-Review.html) 后可离线切换龋损阶段，比较牙弓、牙冠、髓室和神经分支。
 
-配套录像由 V0.20.1 的离线工作台录制，包含 23 个章节和 112 条可选中文字幕。也可按病例下载单独的演示与练习录像。
+配套录像由 V0.20.2 的离线工作台录制，包含 23 个章节和 112 条可选中文字幕。也可按病例下载单独的演示与练习录像。
 
 [龋齿修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Caries.mp4) · [根管治疗](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Root-Canal.mp4) · [牙冠修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Crown.mp4) · [牙周洁治](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Scaling.mp4) · [拔牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Extraction.mp4) · [种植牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Implant.mp4)
 
@@ -171,16 +171,23 @@ npm run dev
 - `npm run build` 生成静态网页。`npm run offline` 构建离线工作台、静态网页和分层模型包，输出到 dist 目录。
 - 本机预览手机布局可先运行 `npm run build`，再在可信局域网运行 `npm run preview:phone`。手机连同一 Wi-Fi，打开终端显示的 Network 地址。预览完成后用 Ctrl+C 停止服务。
 - 构建离线版后，`npm run test:offline`、`npm run test:inspect`、`npm run test:practice`、`npm run test:editions`、`npm run test:playback` 和 `npm run test:materials` 使用本机 Edge 断网检查三维场景、牙位选择、缩放平移清晰度、七层联动、病变中间帧、材料拾取、器械提示、进度恢复、播放转练习和不同根管数量的操作。
-- `npm run test:picker` 检查两种选牙方式、重新载入后的偏好、禁用存储时的回退、手机横竖屏、取消与演示中换牙。`npm run test:clarity` 在 3 倍手机和 2 倍桌面视窗上逐像素比较播放首帧与暂停画面，并检查后续运动帧的实际绘制尺寸和器械采样数。
+- `npm run test:picker` 检查两种选牙方式、重新载入后的偏好、禁用存储时的回退、手机横竖屏、取消与演示中换牙。`npm run test:clarity` 在 3 倍手机和 2 倍桌面视窗上逐像素比较播放首帧与暂停画面，并检查后续运动帧的实际绘制尺寸、器械采样数、放大 4 倍平移时的指示线对齐，以及暂停后能否精确还原。
 - `npm run test:mobile` 在 Edge 触屏模拟环境验证双指缩放和平移、单指旋转、抽屉、选牙、长按、材料提示和横竖屏切换。设置 `TEST_URL` 可以对已部署的静态网页执行同样的测试。
 - `npm run test:layout` 在五种桌面尺寸下测量说明卡与牙体边缘的实际距离，对比各模式的底部菜单位置，检查上方状态、平移避让、治疗前后对照和练习按钮。
 - `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--simple` 检查简化版，附加 `--phone` 使用手机视窗和触摸输入。两项可同时使用。`npm run test:caries` 比较早期受损范围在后续各阶段的保留情况和倒拖结果。
+- `npm run bench -- --diseases` 从头到尾播放 8 种病变，分别记录时间轴帧率、最长间隔和超过 50 毫秒的间隔次数。
 - `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。`npm run bench -- --oral --gpu` 可单独测量拔牙与种植牙。`npm run bench -- --courses` 可连续播放六套完整流程，分别统计时间轴刷新、器械活动期间最长绘制间隔和静止后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
 - `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出六套示例及练习片段。
 
+### 病变播放与放大观察
+
+V0.20.2 的 8 种病变在播放和拖动进度时使用与暂停相同的牙体分辨率和边缘滤波。高负载的放大播放会在同一视角下分块检测变化。每次轮换检查块内的像素，重绘变化区域、邻近区域和高反差边缘。细小变化可能稍后刷新，暂停、跳转、切换视角或导出时恢复精确画面。
+
+在解剖、透视、拆解或暂停病变时，可以双指缩放和平移，也可以使用滚轮和右键拖动。当前角度下的画面会保留一圈余量，平移时复用已经做过边缘抗锯齿的组织。标注与选取跟随当前视角。转动模型时按新角度重新绘制，连续掉帧后降低采样密度，手势停稳时恢复完整细节。
+
 ### 手术播放清晰度与性能
 
-V0.20.1 在手术播放、拖动进度和练习过程中使用与暂停时相同的画布分辨率、牙体边缘滤波和器械 4 倍抗锯齿。牙体和器械在一个渲染通道中合成，只输出一次最终颜色，不再复制中间颜色和深度。
+从 V0.20.1 起，手术播放、拖动进度和练习过程中使用与暂停时相同的画布分辨率、牙体边缘滤波和器械 4 倍抗锯齿。牙体和器械在一个渲染通道中合成，只输出一次最终颜色，不再复制中间颜色和深度。
 
 以下是同一台 Apple M5 Max 上两版各一次 `npm run bench -- --gpu` 取样。Edge 窗口为 1920 × 1080，设备像素比为 2，牙齿画布为 3456 × 1900，使用 37 号牙与完整版。首行为龋齿修复，后续各行来自根管治疗，逐管阶段取第一条根管。
 
@@ -201,7 +208,7 @@ V0.20.1 在手术播放、拖动进度和练习过程中使用与暂停时相同
 
 [src/inspector.js](src/inspector.js) 联动模型、组织行、说明和标注。体渲染一次同时输出颜色、深度、表面坐标及可见组织编号。鼠标从同一缓冲读取命中，不依赖近似包围盒。[src/inspect.glsl](src/inspect.glsl) 以屏幕像素为单位勾勒轮廓，悬停无需重复体渲染。
 
-[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。[src/pacing.js](src/pacing.js) 仍为结构观察手势与病变预览控制绘制量。手术演示与练习不降采样，播放暂停时可继续使用同一份牙体像素和深度。
+[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。[src/pacing.js](src/pacing.js) 根据连续帧的用时调整手势采样密度。[src/gesture.js](src/gesture.js) 将当前取景和触摸位置映射到同一份牙体图像。病变和手术的进度条沿用暂停时的绘制密度。
 
 ### 新增演示
 

@@ -1,7 +1,7 @@
 import { camera } from './camera.js'
 export { camera } from './camera.js'
 import { envelope } from './envelope.js'
-import { motionDensity } from './pacing.js'
+import { gestureLoad, motionDensity } from './pacing.js'
 import { panWindow } from './gesture.js'
 import { changedRegion, projectRegion, insideEnvelope } from './regions.js'
 import { instruments } from './instruments.js'
@@ -23,6 +23,8 @@ import {
   Scene,
   Mesh,
   GLSL3,
+  AlwaysDepth,
+  LessEqualDepth,
   NoBlending,
   Vector3,
 } from 'three'
@@ -39,6 +41,7 @@ const fragment = source
   .replace('// ORAL_SCENE', oralDimensions + '\n' + oralSource)
 import { depth, loadVolumes } from './volume.js'
 
+const changeTile = 4
 const vertex = `
 in vec3 position;
 out vec2 uv;
@@ -49,10 +52,35 @@ void main(){
 const blitFragment = `
 precision highp float;
 precision highp sampler2D;
+in vec2 uv;
 out vec4 frag;
 uniform sampler2D src;
+uniform vec3 crop;
+// Interpolate an already antialiased source without adding another soft
+// edge. Combine the middle cubic weights into hardware-linear samples.
+vec4 resample(vec2 coord){
+  vec2 size=vec2(textureSize(src,0));
+  vec2 pos=coord*size-.5;
+  vec2 f=fract(pos), g=1.-f;
+  vec2 lo=-.5*f*g*g, hi=-.5*g*f*f;
+  vec2 mid=1.-lo-hi;
+  vec2 base=floor(pos)+.5;
+  vec2 t=f*(.5+f*(2.-1.5*f))/mid;
+  vec2 uv1=(base+t)/size;
+  vec2 uv0=(base-1.)/size, uv2=(base+2.)/size;
+  vec4 nw=texture(src,base/size), ne=texture(src,(base+vec2(1.,0.))/size);
+  vec4 sw=texture(src,(base+vec2(0.,1.))/size), se=texture(src,(base+1.)/size);
+  vec4 a=mix(mix(nw,ne,t.x),mix(sw,se,t.x),t.y);
+  vec4 x=lo.x*texture(src,vec2(uv0.x,uv1.y))+hi.x*texture(src,vec2(uv2.x,uv1.y));
+  vec4 y=lo.y*texture(src,vec2(uv1.x,uv0.y))+hi.y*texture(src,vec2(uv1.x,uv2.y));
+  vec4 color=(mid.x*mid.y*a+x*mid.y+y*mid.x)/(1.-(lo.x+hi.x)*(lo.y+hi.y));
+  // Bound the reconstruction to the four adjacent colours. This keeps a
+  // bright rim from appearing around dark vessels and the transparent edge.
+  color=clamp(color,min(min(nw,ne),min(sw,se)),max(max(nw,ne),max(sw,se)));
+  return vec4(min(color.rgb,vec3(color.a)),color.a);
+}
 void main(){
-  frag=texelFetch(src,ivec2(gl_FragCoord.xy),0);
+  frag=crop.z>0.?resample(crop.xy+uv*crop.z):texelFetch(src,ivec2(gl_FragCoord.xy),0);
 }`
 function field(bytes, size, format) {
   const map = new Data3DTexture(bytes, ...size)
@@ -156,6 +184,9 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       glslVersion: GLSL3,
       uniforms,
       defines,
+      // Updated tissue may recede behind its previous depth. The volume
+      // is a single quad, so an updated ray always owns its depth sample.
+      depthFunc: defines.DISEASE ? AlwaysDepth : LessEqualDepth,
       blending: NoBlending,
     }))
   const exploreMat = getMaterial('explore', { EXPLORE: 1 })
@@ -182,11 +213,12 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   target.textures[0].minFilter = target.textures[0].magFilter = LinearFilter
   const screen = new Scene()
   const fullFrame = [0, 0, 1]
-  let panFrame
+  const panLoad = gestureLoad(),
+    turnLoad = gestureLoad(),
+    playbackLoad = gestureLoad()
+  let panFrame, panRatio
   const display = {
     paint: { value: target.textures[0] },
-    moving: { value: false },
-    motionCrop: { value: fullFrame },
     windowOpen: { value: false },
     windowPaint: { value: target.textures[0] },
     surface: { value: target.textures[1] },
@@ -196,12 +228,15 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     darkBacking: { value: 0 },
     invSize: { value: [1, 1] },
   }
-  function tissueLayer() {
+  function tissueLayer(withDepth = false) {
     const quad = new Mesh(
       tooth.geometry,
       new RawShaderMaterial({
         vertexShader: vertex,
         fragmentShader: inspect,
+        defines: withDepth ? { WRITE_DEPTH: 1 } : {},
+        depthWrite: withDepth,
+        depthTest: withDepth,
         uniforms: display,
         glslVersion: GLSL3,
         blending: NoBlending,
@@ -212,12 +247,15 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   }
   screen.add(tissueLayer())
   const blitScene = new Scene()
-  const blitUniforms = { src: { value: null } }
+  const noCrop = [0, 0, 0]
+  const blitUniforms = { src: { value: null }, crop: { value: noCrop } }
   const blitQuad = new Mesh(
     tooth.geometry,
     new RawShaderMaterial({
       vertexShader: vertex,
       fragmentShader: blitFragment,
+      depthWrite: false,
+      depthTest: false,
       uniforms: blitUniforms,
       glslVersion: GLSL3,
       blending: NoBlending,
@@ -225,13 +263,27 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   )
   blitQuad.frustumCulled = false
   blitScene.add(blitQuad)
+  renderer.compile(blitScene, lens)
+  function presentColor(source, crop = noCrop) {
+    blitUniforms.src.value = source.texture
+    blitUniforms.crop.value = crop
+    renderer.setRenderTarget(null)
+    renderer.clear()
+    renderer.render(blitScene, lens)
+  }
   let cached = null,
+    motionColor,
+    resolved = null,
     priorView = null,
     priorEffect = null,
     windowTarget,
     msaaTarget,
     windowStamp,
     lastPresent = null
+  let changeMap,
+    sampleIndex = 0,
+    partial = false,
+    previousRun = 0
   const clipBuf = [0, 0, 0, 0]
   canvas.addEventListener('webglcontextlost', () => {
     cached = windowStamp = lastPresent = null
@@ -267,7 +319,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     }
     return s
   }
-  function render(state, dprOverride = 0, interacting = false, pinching = false) {
+  function render(state, dprOverride = 0, { gesture, playback = 0 } = {}) {
     const w = Math.max(1, canvas.clientWidth),
       h = Math.max(1, canvas.clientHeight)
     const nativeDpr = Math.min(3, Math.max(1.5, devicePixelRatio))
@@ -276,53 +328,58 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     const screenW = Math.round(w * canvasRatio),
       screenH = Math.round(h * canvasRatio)
     if (canvas.width !== screenW || canvas.height !== screenH) {
+      panFrame = null
       renderer.setSize(screenW, screenH, false)
       stillTarget.setSize(screenW, screenH)
       cached = windowStamp = lastPresent = null
       msaaTarget?.setSize(screenW, screenH)
     }
 
-    // Magnified cutaways, split parts and translucent tissues can fill
-    // the screen with costly rays. Limit the volume pass alone during
-    // motion. Keep the canvas, overlays and image exports at full density.
-    // A procedure keeps the same rays, depth, edge filter and tool coverage
-    // across playback, scrubbing and pause. This also preserves the cached
-    // tissue outside the treatment site through instrument handoffs.
+    // Lessons keep the same rays, edge filter, depth and tissue IDs across
+    // playback, scrubbing and pause. A local change can then reuse the rest
+    // of the previous frame, even when playback starts or the thumb lifts.
     const procedure = state.module === 'procedure' || !!state.action
-    const moving =
-      interacting &&
-      !dprOverride &&
-      !procedure &&
-      (compact || pinching || canvasRatio > 1.5 || !!state.module)
-    const ratio = moving ? motionDensity(w, h, canvasRatio, compact) : canvasRatio
+    const preview = gesture && !dprOverride && !procedure && (compact || canvasRatio > 1.5)
+    const pose = camera(state, w, h)
+    const previous = panFrame
+    panFrame = preview && gesture === 'pan' ? panWindow(previous, pose, w, h) : null
+    // Continue using the original rays until this crop actually needs a
+    // new projection. A load change must never invalidate a reusable pan.
+    let ratio = canvasRatio
+    if (panFrame) {
+      const pressure = panLoad()
+      if (panFrame.source !== previous?.source) {
+        panRatio = motionDensity(w, h, canvasRatio, compact, true, pressure)
+      }
+      ratio = panRatio
+    } else if (preview) {
+      ratio = motionDensity(w, h, canvasRatio, compact, false, turnLoad())
+    }
+    const reduced = ratio < canvasRatio
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
-    if (moving) {
+    if (reduced) {
       if (!gestureTarget) {
         gestureTarget = makeTarget()
         gestureTarget.textures[0].minFilter = gestureTarget.textures[0].magFilter = LinearFilter
       }
-      gestureTarget.setSize(width, height)
+      if (gestureTarget.width !== width || gestureTarget.height !== height) {
+        gestureTarget.setSize(width, height)
+        cached = lastPresent = windowStamp = null
+      }
     }
-    const next = moving ? gestureTarget : stillTarget
+    const next = reduced ? gestureTarget : stillTarget
     if (target !== next) {
       target = next
       display.paint.value = target.textures[0]
       display.surface.value = target.textures[1]
       display.depthMap.value = target.depthTexture
-      display.moving.value = moving
       cached = lastPresent = windowStamp = null
     }
     display.invSize.value[0] = 1 / width
     display.invSize.value[1] = 1 / height
-    const pose = camera(state, w, h)
-    // Only a static study can reuse rays across a gesture. Lessons, tools,
-    // changed viewing angles and exports always render from the live pose.
-    panFrame =
-      moving && pinching && !state.module && !state.action ? panWindow(panFrame, pose, w, h) : null
     const c = panFrame?.source ?? pose
     const crop = panFrame?.crop ?? fullFrame
-    display.motionCrop.value = crop
     lens.left = -w / (2 * c.unit)
     lens.right = -lens.left
     lens.top = h / (2 * c.unit)
@@ -365,7 +422,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     // crown before its first appearance, even on a direct chapter jump.
     if (procedure) {
       if (!kit) {
-        kit = instruments(invalidate, { backdrop: tissueLayer() })
+        kit = instruments(invalidate, { backdrop: tissueLayer(true) })
         kit.precompile(renderer, lens)
       }
       if (fx.endo || fx.core !== undefined) kit.prepareCrown(sites)
@@ -374,7 +431,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     tooth.material = !state.module
       ? exploreMat
       : state.module === 'disease'
-        ? getMaterial('disease', { DISEASE: 1 })
+        ? getMaterial('disease', { DISEASE: 1, CHANGE_TILE: changeTile })
         : fx.oral
           ? getMaterial('oral', { ORAL: 1 })
           : fx.manual
@@ -409,7 +466,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     if (state.module) {
       const side = state.open ? casePlane >= 2 : state.normal[0]
       const front = state.open ? casePlane < 2 : state.normal[2]
-      c.toothSpan = fx.oral
+      pose.toothSpan = fx.oral
         ? [-uniforms.bed.value[0], uniforms.bed.value[0]]
         : grid.toothSpan(
             c.right,
@@ -601,11 +658,11 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       )
     uniform('bounded', +bounded)
     const area = bounded ? grid.rect : null
-    function drawVolume(destination, clip) {
+    function drawVolume(destination, clip, preserve = false) {
       destination.scissorTest = !!clip
       if (clip) destination.scissor.set(...clip)
       renderer.setRenderTarget(destination)
-      renderer.clear()
+      if (!preserve) renderer.clear()
       if (!clip && area) {
         if (!area[2] || !area[3]) {
           renderer.setRenderTarget(null)
@@ -619,13 +676,67 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       renderer.setScissorTest(false)
     }
     const stamp = state.module ? viewKey + '|' + fxStamp(fx) : viewKey
+    // A magnified interior can fill the canvas with long, layered rays.
+    // On smaller canvases wait for repeated misses before doing the extra
+    // change pass. Its result is only a work mask, never a displayed image.
+    const continuous =
+      playback &&
+      playback === previousRun &&
+      !dprOverride &&
+      cached &&
+      viewKey === priorView &&
+      state.module === 'disease' &&
+      state.view !== 'whole' &&
+      state.zoom >= 1.5 &&
+      insideEnvelope(priorEffect) === bounded
+    previousRun = playback
+    if (partial && (!continuous || (!gesture && cached === stamp))) {
+      // Resolve the last fine details on a stationary beat, pause, seek,
+      // export or camera change, even when the time stamp is identical.
+      cached = lastPresent = null
+      partial = false
+    }
     if (cached !== stamp) {
       const box =
         cached && viewKey === priorView && !state.explode && changedRegion(priorEffect, fx, sites)
-      const clip = box ? projectRegion(box, c, width, height, ratio) : null
-      if (!clip || (clip[2] && clip[3])) {
+      let clip = box ? projectRegion(box, c, width, height, ratio) : null
+      const incremental =
+        continuous &&
+        (!clip || clip[2] * clip[3] > (width * height) / 3) &&
+        (width * height >= 4_000_000 || playbackLoad() > 0)
+      if (partial && !incremental) clip = null
+      if (incremental) {
+        if (!changeMap) {
+          changeMap = new WebGLRenderTarget(1, 1, {
+            count: 2,
+            depthBuffer: false,
+            generateMipmaps: false,
+          })
+          changeMap.textures[1].format = RedFormat
+        }
+        changeMap.setSize(Math.ceil(width / changeTile), Math.ceil(height / changeTile))
+        uniform('changePass', 1)
+        uniform('comparison', target.textures[0])
+        uniform('previousSurface', target.textures[1])
+        uniform('sampleOffset', sampleIndex % changeTile, Math.floor(sampleIndex / changeTile))
+        // Seven is coprime to sixteen. Visit every native pixel in each
+        // 4x4 tile in turn, including small details between probe points.
+        sampleIndex = (sampleIndex + 7) % (changeTile * changeTile)
+        drawVolume(changeMap, [0, 0, changeMap.width, changeMap.height])
+        uniform('changePass', 2)
+        uniform('comparison', changeMap.texture)
+        uniform('previousSurface', null)
+        drawVolume(target, clip, true)
+      } else if (!clip || (clip[2] && clip[3])) {
+        if (state.module === 'disease') {
+          uniform('changePass', 0)
+          uniform('sampleOffset', 0, 0)
+          uniform('comparison', null)
+          uniform('previousSurface', null)
+        }
         drawVolume(target, clip)
       }
+      partial = Boolean(incremental)
       cached = stamp
       priorView = viewKey
       priorEffect = fx
@@ -665,37 +776,20 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       drawVolume(windowTarget, null)
       windowStamp = nextWindow
     }
-    const present =
-      stamp +
-      '|' +
-      display.selected.value +
-      '|' +
-      reveal +
-      '|' +
-      display.darkBacking.value +
-      (panFrame ? '|' + crop.join(',') : '')
+    const look =
+      stamp + '|' + display.selected.value + '|' + reveal + '|' + display.darkBacking.value
+    const present = panFrame ? look + '|' + crop.join(',') : look
     if (!state.action && lastPresent === present) return pose
+    if (!lastPresent || state.action || (!panFrame && !reduced)) resolved = null
     lastPresent = state.action ? null : present
     const drawScreen = () => {
       if (area && (!area[2] || !area[3])) return
-      // Include a texel of padding on both sides for linear upsampling.
-      // A cached pan additionally remaps UVs, so it uses the full quad.
-      if (area && !panFrame) {
-        if (moving) {
-          const [x, y, dx, dy] = area
-          const a = screenW / width,
-            b = screenH / height
-          renderer.setScissor(
-            Math.floor((x - 1) * a),
-            Math.floor((y - 1) * b),
-            Math.ceil((dx + 3) * a),
-            Math.ceil((dy + 3) * b),
-          )
-        } else renderer.setScissor(...area)
+      if (area) {
+        renderer.setScissor(...area)
         renderer.setScissorTest(true)
       }
       renderer.render(screen, lens)
-      if (area && !panFrame) renderer.setScissorTest(false)
+      if (area) renderer.setScissorTest(false)
     }
     activeInstrument = state.action?.automatic ? state.action : null
     if (state.action) {
@@ -712,14 +806,29 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
           storeMultisampledDepthBuffer: false,
           generateMipmaps: false,
         })
-        blitUniforms.src.value = msaaTarget.texture
       }
       renderer.setRenderTarget(msaaTarget)
       renderer.clear()
       c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
-      renderer.setRenderTarget(null)
-      renderer.clear()
-      renderer.render(blitScene, lens)
+      presentColor(msaaTarget)
+    } else if (panFrame || reduced) {
+      // Resolve the directional AA at source texel centres, before applying
+      // the continuous crop. Reusing this colour buffer keeps subpixel pans
+      // smooth without tracing or filtering the same vessels every frame.
+      if (resolved !== look) {
+        if (!motionColor) {
+          motionColor = new WebGLRenderTarget(width, height, {
+            depthBuffer: false,
+            generateMipmaps: false,
+          })
+        }
+        motionColor.setSize(width, height)
+        renderer.setRenderTarget(motionColor)
+        renderer.clear()
+        drawScreen()
+        resolved = look
+      }
+      presentColor(motionColor, crop)
     } else {
       renderer.clear()
       drawScreen()
@@ -728,7 +837,7 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
   }
   const sample = new Uint8Array(4)
   function identify(x, y, defer = false) {
-    const [u, v, scale] = display.motionCrop.value
+    const [u, v, scale] = panFrame?.crop ?? fullFrame
     const px = Math.floor(u * target.width + (x * target.width * scale) / canvas.clientWidth)
     const top = (1 - v - scale) * target.height
     const py =

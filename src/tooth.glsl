@@ -337,8 +337,8 @@ vec3 shade(vec3 p,int id,vec3 n,vec4 s,bool section){
   color=illustrate(color,p,id,key,s,section);
   return min(color,vec3(.91))+.09*(1.-exp(-max(color-.91,vec3(0.))/.09));
 }
-void main(){
-  vec3 ro=center+right*((uv.x-.5)*span.x)+up*((uv.y-.5)*span.y)+eye*40.;
+void traceRay(vec2 coord, ivec2 pixel){
+  vec3 ro=center+right*((coord.x-.5)*span.x)+up*((coord.y-.5)*span.y)+eye*40.;
   vec3 rd=-eye;
   vec3 inv=(2.*step(vec3(0.),rd)-1.)/max(abs(rd),vec3(1e-7));
   vec3 r=vec3(8.25+23.4*split+3.*cusp.z,11.6+(compact>.5?11.:5.)*split,7.15+1.42*cusp.z);
@@ -346,7 +346,7 @@ void main(){
   float t=toothRange.x,end=toothRange.y;
   vec2 fiberRange=interval(ro-offset(3)+vec3(0.,.96,0.),inv,vec3(6.,7.,5.6));
   if(bounded>.5){
-    vec4 block=texelFetch(envelope,ivec2(gl_FragCoord.xy)>>4,0);
+    vec4 block=texelFetch(envelope,pixel>>4,0);
     vec4 range=40.+(block*255.-128.)*vec4(-.25,.25,-.25,.25);
     t=max(t,range.x);
     end=min(end,range.y);
@@ -469,5 +469,59 @@ void main(){
     }
   }
   frag=acc;
+}
+
+#ifdef DISEASE
+uniform int changePass;
+uniform vec2 sampleOffset;
+uniform highp sampler2D comparison, previousSurface;
+
+// The four bilinear corner samples also see just outside the tile.
+// Always redraw high-contrast boundaries, including fine vessels.
+bool hardEdge(vec2 p, vec2 size, vec4 prior){
+  const float tile=float(CHANGE_TILE);
+  vec2 corner=vec2(tile*.5);
+  p=floor(p/tile)*tile+corner;
+  vec4 a=texture(comparison,(p+corner)/size);
+  vec4 b=texture(comparison,(p-corner)/size);
+  vec4 c=texture(comparison,(p+vec2(corner.x,-corner.y))/size);
+  vec4 d=texture(comparison,(p+vec2(-corner.x,corner.y))/size);
+  vec4 contrast=max(max(abs(a-prior),abs(b-prior)),max(abs(c-prior),abs(d-prior)));
+  return any(greaterThan(contrast,vec4(16./255.)));
+}
+bool nearChange(ivec2 pixel){
+  // Expand a changed tile to the eight neighbours in four linear reads.
+  vec2 one=1./vec2(textureSize(comparison,0));
+  ivec2 tile=pixel/CHANGE_TILE;
+  vec2 q=vec2(tile)*one;
+  vec4 tests=vec4(texture(comparison,q).r,texture(comparison,q+one).r,
+                  texture(comparison,q+vec2(one.x,0.)).r,texture(comparison,q+vec2(0.,one.y)).r);
+  return any(greaterThan(tests,vec4(.05)))||texelFetch(comparison,tile,0).g>.5;
+}
+#endif
+void main(){
+  vec2 coord=uv;
+  ivec2 pixel=ivec2(gl_FragCoord.xy);
+#ifdef DISEASE
+  if(changePass==2&&!nearChange(pixel))discard;
+  if(changePass==1){
+    // Probe the exact pixel in the native texture, including partial
+    // tiles along the right and top edges.
+    vec2 size=vec2(textureSize(comparison,0));
+    vec2 p=min(vec2(pixel)*float(CHANGE_TILE)+sampleOffset+.5,size-.5);
+    pixel=ivec2(p);
+    coord=p/size;
+  }
+#endif
+  traceRay(coord,pixel);
+#ifdef DISEASE
+  if(changePass==1){
+    vec4 prior=texelFetch(comparison,pixel,0);
+    float id=texelFetch(previousSurface,pixel,0).a;
+    bool dirty=any(greaterThan(abs(prior-frag),vec4(.5/255.)))||abs(id-surface.a)>.001;
+    bool edge=hardEdge(vec2(pixel)+.5,vec2(textureSize(comparison,0)),prior);
+    frag=vec4(dirty?1.:0.,edge?1.:0.,0.,1.);
+  }
+#endif
 }
 #endif

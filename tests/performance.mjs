@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { track, lead, tail, passTime } from '../src/timeline.js'
+import { lessons } from '../src/cases.js'
 import { phaseOf, treatments } from '../src/treatment.js'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -191,7 +192,10 @@ try {
     console.log(label, JSON.stringify(stats))
   }
   const courses = process.argv.includes('--courses')
-  if (process.argv.includes('--oral')) {
+  const diseases = process.argv.includes('--diseases')
+  if (diseases) {
+    await click('[data-module=disease]')
+  } else if (process.argv.includes('--oral')) {
     await click('[data-module=procedure]')
     for (const index of [5, 6]) {
       await click('[data-case="' + index + '"]')
@@ -211,16 +215,26 @@ try {
       await bench(treatments[1].tasks[k].tool, k, 1)
     }
   } else await click('[data-module=procedure]')
-  const indices = courses ? [0, 1, 3, 4, 5, 6] : process.argv.includes('--full') ? [1] : []
+  const indices = diseases
+    ? lessons.disease.map((_, i) => i)
+    : courses
+      ? [0, 1, 3, 4, 5, 6]
+      : process.argv.includes('--full')
+        ? [1]
+        : []
   for (const index of indices) {
-    if (courses) await click('[data-case="' + index + '"]')
-    // Run the entire timeline with uninterrupted instrument handoffs.
-    const line = track('procedure', index, 3)
+    if (courses || diseases) await click('[data-case="' + index + '"]')
+    const line = track(diseases ? 'disease' : 'procedure', index, 3)
+    const title = diseases ? lessons.disease[index].name : line.plan.name
     // During observation the volume can legitimately be cached for a
     // second or longer. Measure consecutive instrument draws separately.
-    const passes = line.plan.tasks.flatMap((task, i) =>
-      task.kind === 'observe' ? [] : [[line.marks[i] + lead, line.marks[i + 1] - tail, task.tool]],
-    )
+    const passes = diseases
+      ? []
+      : line.plan.tasks.flatMap((task, i) =>
+          task.kind === 'observe'
+            ? []
+            : [[line.marks[i] + lead, line.marks[i + 1] - tail, task.tool]],
+        )
     const total = await page.evaluate(
       async ({ ms, passes }) => {
         const el = document.querySelector('#timeline')
@@ -247,7 +261,7 @@ try {
             previous = +el.value
           }
         }
-        if (+el.value < Math.round(ms)) throw Error('Incomplete procedure playback')
+        if (+el.value < Math.round(ms)) throw Error('Incomplete lesson playback')
         await tick()
         s.record = false
         s.timeline = null
@@ -289,9 +303,10 @@ try {
       },
       { ms: line.total, passes },
     )
-    console.log('Uninterrupted ' + line.plan.name, JSON.stringify(total))
+    console.log('Uninterrupted ' + title, JSON.stringify(total))
     assert.ok(total.megapixels > 0, 'No tissue pass measured during playback')
     assert.ok(total.frames > 1)
+    assert.ok(total.timelineUpdates > 1)
   }
   await page.waitForTimeout(280)
   const idle = await page.evaluate(async () => {
