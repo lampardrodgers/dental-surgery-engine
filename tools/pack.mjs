@@ -19,6 +19,7 @@ const images = [
   'highlight.png',
   'clinic.png',
   'arches.png',
+  'tooth-list.png',
   'studio.png',
   'decay.png',
   'restoration.png',

@@ -1,7 +1,7 @@
 import { canvasGesture } from './gesture.js'
 import * as T from 'three'
 import { group, lighting, v } from './shapes.js'
-import { fdiCodes, info } from './dentition.js'
+import { fdiCodes, info, toothFeatures } from './dentition.js'
 import { readVolume } from './volume.js'
 import { clamp } from './state.js'
 import layout from './arch-layout.json' with { type: 'json' }
@@ -143,7 +143,7 @@ export function pose(jaw, upper, a, both) {
 }
 const $ = (s) => document.querySelector(s)
 const dialog = () => $('#atlas')
-export async function createAtlas(openTooth) {
+export async function createAtlas(openTooth, onChange = () => {}) {
   const geometry = meshes(await readVolume('arch'))
   const canvas = $('#dentition')
   const renderer = new T.WebGLRenderer({
@@ -172,6 +172,7 @@ export async function createAtlas(openTooth) {
     label.textContent = code
     label.dataset.number = code
     label.title = form.name
+    label.setAttribute('aria-label', code + ' ' + form.name)
     label.onclick = () => select(code)
     $('#numbers').append(label)
     marks.set(code, { label, anchor, code })
@@ -222,6 +223,7 @@ export async function createAtlas(openTooth) {
       obj.material = current === n ? selected : hover === n ? glow : ivory
     }
     renderer.render(scene, lens)
+    onChange({ current, mode, showNumbers, showGums, angle: Number($('#jawAngle').value) })
     // At closure the rear teeth project almost onto each other. Spread
     // adjacent numbers a short distance, then give the selected and near
     // teeth priority where there is no space left for another label.
@@ -288,15 +290,13 @@ export async function createAtlas(openTooth) {
   }
   function select(code) {
     const d = info(code)
+    marks.get(current).label.removeAttribute('aria-current')
     current = code
+    marks.get(current).label.setAttribute('aria-current', 'true')
     $('#toothID').textContent = d.code
     $('#toothName').textContent = d.name
     $('#toothDetail').textContent = d.description
-    $('#toothSpec').textContent = [
-      d.type === 18 ? '融合根' : d.roots + ' 根',
-      d.channels + ' 根管',
-      d.cusps ? d.cusps + ' 个主牙尖' : '切缘',
-    ].join('　·　')
+    $('#toothSpec').textContent = toothFeatures(d).join('　·　')
     $('#toothNote').textContent =
       d.index === 8
         ? '智齿个体差异大，此处仅展示一种形态。'
@@ -422,7 +422,7 @@ export async function createAtlas(openTooth) {
   }
   new ResizeObserver(update).observe(canvas)
   return (code) => {
-    dialog().showModal()
+    if (!dialog().open) dialog().showModal()
     select(code)
     setMode('both')
   }

@@ -280,27 +280,35 @@ canvas:active {
   position: relative;
   border-radius: 16px;
 }
-.model .dot {
-  margin-left: 19px;
-  background: #48d6b7;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px #e6fbf4;
-}
-.model select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
+.currentTooth {
   height: 100%;
-  font-size: 16px;
-  font-weight: 680;
-  appearance: none;
-  padding: 0 38px;
+  width: 100%;
+  justify-content: flex-start;
+  gap: 11px;
+  border-radius: inherit;
+  font-size: 15px;
+  font-weight: 650;
 }
-.model span:last-child {
+.toothBadge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: linear-gradient(135deg, #57a8ff, #416dff 68%, #6f65eb);
+  border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 #ffffff70,
+    0 3px 8px #305ce731;
+  font: 700 16px system-ui;
+  color: white;
+}
+#modelName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.currentTooth span:last-child {
   margin-left: auto;
-  margin-right: 15px;
   display: flex;
   color: var(--muted);
 }

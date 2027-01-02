@@ -1,6 +1,7 @@
 // Verify the actual projected targets across different teeth and views.
 // A callout ring should always overlap rendered anatomy or the active device
 // while running a lesson with its default framing.
+import { pickTooth } from '../tools/pick-tooth.mjs'
 import { chromium } from 'playwright'
 import { track, lead, passTime } from '../src/timeline.js'
 import { targetCount } from '../src/treatment.js'
@@ -43,7 +44,7 @@ try {
     : [37, 11, 16, 48, 23, 15, 42, 28, 34]
   for (const code of codes) {
     if (code !== 37) {
-      await $('#model').selectOption(String(code))
+      await pickTooth(p, String(code))
       await $('#loading').waitFor({ state: 'hidden' })
     }
     for (const mod of oralOnly || edition === 'simple' ? ['procedure'] : ['disease', 'procedure']) {

@@ -1,6 +1,7 @@
 // Compare each partially updated frame pixel-for-pixel with a new render
 // from the same state. Reversible changes to the label gutter invalidate
 // the entire volume and exercise the production camera cache.
+import { pickTooth } from '../tools/pick-tooth.mjs'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
 import { pathToFileURL } from 'node:url'
@@ -83,7 +84,7 @@ try {
   for (const code of [37, 11, 16, 48]) {
     const channels = info(code).channels
     if (code !== 37) {
-      await $('#model').selectOption(String(code))
+      await pickTooth(page, String(code))
       await $('#loading').waitFor({ state: 'hidden' })
     }
     await click('[data-module=disease]')

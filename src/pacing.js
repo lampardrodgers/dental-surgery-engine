@@ -11,8 +11,8 @@ export function frameClock(rate = 60) {
 }
 
 // Keep the presentation buffer and hit targets at display resolution.
-// Only the ray pass changes density, once per continuous motion. A stable
-// budget avoids reallocation on each camera cut or change of instrument.
+// The study gesture and disease preview can use a lighter ray pass. Surgery
+// bypasses this budget to keep thin files and tooth edges sharp at all times.
 export function motionDensity(w, h, dpr, compact) {
   const pixels = compact ? 760000 : 2250000
   const limit = compact ? 1.65 : 1.85

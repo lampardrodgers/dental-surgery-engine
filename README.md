@@ -14,14 +14,14 @@
 
 [下载新旧画面对照](https://github.com/lampardrodgers/dental-surgery-engine/releases/download/V0.18.1/Dental-Studio-Review.html) 后可离线切换龋损阶段，比较牙弓、牙冠、髓室和神经分支。
 
-配套录像由 V0.20.0 的离线工作台录制，包含 23 个章节和 112 条可选中文字幕。也可按病例下载单独的演示与练习录像。
+配套录像由 V0.20.1 的离线工作台录制，包含 23 个章节和 112 条可选中文字幕。也可按病例下载单独的演示与练习录像。
 
 [龋齿修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Caries.mp4) · [根管治疗](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Root-Canal.mp4) · [牙冠修复](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Crown.mp4) · [牙周洁治](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Scaling.mp4) · [拔牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Extraction.mp4) · [种植牙](https://github.com/lampardrodgers/dental-surgery-engine/releases/latest/download/Dental-Implant.mp4)
 
 | 模式 | 可操作内容 |
 | --- | --- |
 | 三维诊所 | 拖动环视、滚轮或双指缩放、检查灯开关、恢复视角、切换白底和诊所背景 |
-| 全口牙弓 | 调整开合、查看单颌、切换牙龈和编号、选择进入单牙 |
+| 选择牙位 | 点左上角牙名，在可旋转的牙位图或可搜索的列表中选牙。再次打开时沿用上次的方式 |
 | 结构探索 | 切换笑脸、指向组织双向高亮、显隐七个图层、单独查看、透明叠加、三轴剖切、分层拆解 |
 | 病变演示 | 窝沟龋或舌面龋、邻面龋、根面龋、折裂、牙髓炎、牙体磨损、根尖周炎、牙周病 |
 | 手术演示 | 龋齿修复、根管治疗、牙冠修复、牙周洁治、拔牙、种植牙，简化版共 36 步，完整版共 88 步。两版均支持演示和练习，另有自由去除 |
@@ -44,11 +44,17 @@
 
 ![横屏根管治疗时间轴](docs/mobile-wide.png)
 
-### 在全口牙弓中选牙
+### 用牙位图或列表选牙
 
-点左上「全口牙弓」，点击三维模型或 FDI 编号，选择「查看这颗牙」或「看解剖」。双击三维牙齿也可以直接打开。患者右侧位于正视图左边。进入单牙时统一将牙冠朝上。也可在顶部下拉菜单按牙号切换。
+点左上角的牙名，第一次会打开「牙位图」。点击牙齿或编号预览，点「查看这颗牙」确认，双击三维牙齿也可直接打开。可调整开合、切换上下颌、隐藏编号与牙龈。正视图左边是患者右侧。
+
+点顶部「列表」切换为按象限排列的牙位。搜索框可以跨象限查找牙号、名称或「智齿」，点一行直接切换。下次打开时浏览器会沿用上次的方式。若本地网页无法保存偏好，本次打开期间仍会记住选择。
+
+演示中打开选牙会暂停。通过「用于演示」或列表换牙可保留当前步骤。关闭选牙不会更换牙齿。「看解剖」及列表里的显微 CT 标本会切换到结构探索。
 
 ![三维全口选牙](docs/arches.png)
+
+![按象限列出牙位，可按编号、名称和智齿搜索](docs/tooth-list.png)
 
 拖动旋转，滚轮缩放，右键或 Shift 拖动平移。触屏支持双指缩放和平移。左侧可选图层调整透明度、独显或隐藏。解剖视图按根管弯曲开窗，刻意保留牙髓。剖切视图沿正、侧、横三个平面逐层查看。透视通过透明叠加展示内部结构，和临床 X 光影像的成像方式不同。拆解将硬组织与牙髓分开，血管、神经跟随牙髓。
 
@@ -165,32 +171,29 @@ npm run dev
 - `npm run build` 生成静态网页。`npm run offline` 构建离线工作台、静态网页和分层模型包，输出到 dist 目录。
 - 本机预览手机布局可先运行 `npm run build`，再在可信局域网运行 `npm run preview:phone`。手机连同一 Wi-Fi，打开终端显示的 Network 地址。预览完成后用 Ctrl+C 停止服务。
 - 构建离线版后，`npm run test:offline`、`npm run test:inspect`、`npm run test:practice`、`npm run test:editions`、`npm run test:playback` 和 `npm run test:materials` 使用本机 Edge 断网检查三维场景、牙位选择、缩放平移清晰度、七层联动、病变中间帧、材料拾取、器械提示、进度恢复、播放转练习和不同根管数量的操作。
+- `npm run test:picker` 检查两种选牙方式、重新载入后的偏好、禁用存储时的回退、手机横竖屏、取消与演示中换牙。`npm run test:clarity` 在 3 倍手机和 2 倍桌面视窗上逐像素比较播放首帧与暂停画面，并检查后续运动帧的实际绘制尺寸和器械采样数。
 - `npm run test:mobile` 在 Edge 触屏模拟环境验证双指缩放和平移、单指旋转、抽屉、选牙、长按、材料提示和横竖屏切换。设置 `TEST_URL` 可以对已部署的静态网页执行同样的测试。
 - `npm run test:layout` 在五种桌面尺寸下测量说明卡与牙体边缘的实际距离，对比各模式的底部菜单位置，检查上方状态、平移避让、治疗前后对照和练习按钮。
 - `npm run test:surface` 检查拖动中是否出现成排透明像素。`npm run test:regions` 将局部刷新和完整重绘逐像素比较。`npm run test:markers -- --all` 在 32 个牙位验证标记与画布中的牙体或器械重合。附加 `--simple` 检查简化版，附加 `--phone` 使用手机视窗和触摸输入。两项可同时使用。`npm run test:caries` 比较早期受损范围在后续各阶段的保留情况和倒拖结果。
 - `npm run bench -- --full` 测量实际提交 WebGL 绘制的帧间隔和体渲染区域，并连续跑完 37 号牙的根管治疗。`npm run bench -- --oral --gpu` 可单独测量拔牙与种植牙。`npm run bench -- --courses` 可连续播放六套完整流程，分别统计时间轴刷新、器械活动期间最长绘制间隔和静止后 60 次刷新期间的绘制次数。帧率受设备、刷新率和并行负载影响。
 - `npm run record` 使用本机 Edge 和 FFmpeg 录制真实离线工作台，生成含章节和可选中文字幕的 .work/Dental-Studio-demo.mp4。随后运行 `npm run record:focus` 可按章节导出六套示例及练习片段。
 
-### 修复与根管治疗的性能测量
+### 手术播放清晰度与性能
 
-使用同一台 Apple M5 Max 上的 Edge，窗口 1920 × 1080，设备像素比 2，牙齿画布 3456 × 1900。默认 37 号牙，完整版，按相同时间段取样。第一行是龋齿修复，后续各行来自根管治疗及其冠部修复。逐管处理取第一条根管。
+V0.20.1 在手术播放、拖动进度和练习过程中使用与暂停时相同的画布分辨率、牙体边缘滤波和器械 4 倍抗锯齿。牙体和器械在一个渲染通道中合成，只输出一次最终颜色，不再复制中间颜色和深度。
 
-| 操作 | V0.18.0 每帧体绘制 | V0.18.1 每帧体绘制 | V0.18.0 GPU 时间中位数 | V0.18.1 GPU 时间中位数 |
-| --- | ---: | ---: | ---: | ---: |
-| 窝洞冲洗 | 99 万像素 | 37 万像素 | 6.59 ms | 3.55 ms |
-| 髓室清理 | 191 万像素 | 68 万像素 | 6.47 ms | 5.28 ms |
-| 根管成形 | 137 万像素 | 49 万像素 | 6.52 ms | 4.05 ms |
-| 根管冲洗 | 51 万像素 | 19 万像素 | 4.05 ms | 3.08 ms |
-| 根管吸干 | 51 万像素 | 19 万像素 | 5.02 ms | 2.05 ms |
-| 根管充填 | 51 万像素 | 19 万像素 | 4.55 ms | 3.06 ms |
-| 冠方封闭 | 228 万像素 | 81 万像素 | 6.09 ms | 4.09 ms |
-| 牙体预备 | 220 万像素 | 78 万像素 | 3.87 ms | 3.42 ms |
-| 临时冠 | 133 万像素 | 47 万像素 | 5.11 ms | 3.21 ms |
-| 粘固 | 147 万像素 | 52 万像素 | 5.24 ms | 3.18 ms |
+以下是同一台 Apple M5 Max 上两版各一次 `npm run bench -- --gpu` 取样。Edge 窗口为 1920 × 1080，设备像素比为 2，牙齿画布为 3456 × 1900，使用 37 号牙与完整版。首行为龋齿修复，后续各行来自根管治疗，逐管阶段取第一条根管。
 
-用新版 `npm run bench -- --gpu` 分别测量两个版本，可通过 `TEST_URL` 指定旧版地址。体绘制量只计同时输出颜色与拾取信息的绘制区域。GPU 时间用 `EXT_disjoint_timer_query_webgl2` 每三帧异步取样一次，包含器械与合成开销。观察步骤的画面可能持续复用，检查卡顿时可对照 `maxActiveGapMs` 和时间轴刷新间隔。
+| 操作 | V0.20.0 GPU 中位耗时 | V0.20.1 GPU 中位耗时 | V0.20.1 GPU 第 95 百分位 |
+| --- | ---: | ---: | ---: |
+| 窝洞冲洗 | 4.66 ms | 5.80 ms | 8.95 ms |
+| 髓室清理 | 5.52 ms | 8.21 ms | 10.51 ms |
+| 根管成形 | 5.08 ms | 6.38 ms | 8.52 ms |
+| 根管冲洗 | 5.14 ms | 5.02 ms | 8.64 ms |
+| 牙体预备 | 5.02 ms | 6.04 ms | 7.58 ms |
+| 粘固 | 4.14 ms | 5.43 ms | 8.36 ms |
 
-本表是本机单轮对照。不同片段的长帧变化有差异，例如根管吸干的 GPU 时间第 95 百分位从 6.34 ms 变为 6.75 ms。计时、后台程序、显示器与设备均会影响读数，桌面结果无法直接推算手机帧率、GPU 占用率或功耗。
+恢复清晰度后，部分阶段的 GPU 用时增加。这一轮新版各段仍约为每秒 60 帧。使用 `EXT_disjoint_timer_query_webgl2` 每三帧异步取样一次，包含器械与合成开销。静止的观察步骤会复用画面，检查卡顿可对照 `maxActiveGapMs` 和时间轴刷新间隔。桌面结果无法直接推算手机帧率或功耗。
 
 ### 场景
 
@@ -198,7 +201,7 @@ npm run dev
 
 [src/inspector.js](src/inspector.js) 联动模型、组织行、说明和标注。体渲染一次同时输出颜色、深度、表面坐标及可见组织编号。鼠标从同一缓冲读取命中，不依赖近似包围盒。[src/inspect.glsl](src/inspect.glsl) 以屏幕像素为单位勾勒轮廓，悬停无需重复体渲染。
 
-[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。播放、拖动进度和连续练习时，[src/pacing.js](src/pacing.js) 限制体绘制的像素数，画布尺寸、文字和点击坐标保持不变。静止后恢复原清晰度。
+[src/envelope.js](src/envelope.js) 把占用区域投影到屏幕小块，缩短逐像素的射线步进范围。[src/regions.js](src/regions.js) 对比相邻状态，固定镜头下只重绘发生变化的部分。切换视角、剖面、牙位或未知状态时回到完整重绘。根管治疗使用独立的着色器分支。[src/pacing.js](src/pacing.js) 仍为结构观察手势与病变预览控制绘制量。手术演示与练习不降采样，播放暂停时可继续使用同一份牙体像素和深度。
 
 ### 新增演示
 

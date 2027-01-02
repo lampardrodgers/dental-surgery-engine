@@ -1,5 +1,6 @@
 // Compare the same surface pixels while scrubbing an untreated case. Counting
 // the area alone would miss an entrance that vanishes as the lesion migrates.
+import { pickTooth } from "../tools/pick-tooth.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -34,7 +35,7 @@ try {
     [26, 0],
   ]) {
     if (tooth !== 37) {
-      await page.locator("#model").selectOption(String(tooth));
+      await pickTooth(page, String(tooth));
       await ready();
     }
     await click('[data-case="' + id + '"]');

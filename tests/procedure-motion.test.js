@@ -98,12 +98,9 @@ test('Flexible tools travel inside the access opening and the actual pulp volume
 })
 
 test('Tool tips and guide rings meet continuously at every exchange in either edition', async () => {
-  const kit = instruments(
-    () => {},
-    async () => read('arch'),
-  )
+  const kit = instruments(() => {}, { loadArch: async () => read('arch') })
   // Use real meshes and lens math without requiring a GPU in the Node suite.
-  const renderer = { render() {}, clearDepth() {} }
+  const renderer = { render() {} }
   for (const sites of teeth()) {
     await kit.prepareCrown(sites)
     for (const edition of ['simple', 'full'])
@@ -151,7 +148,7 @@ test('Tool tips and guide rings meet continuously at every exchange in either ed
   }
 })
 
-test('Motion budgets are stable for a view, independent of treatment and zoom', () => {
+test('Study and disease preview budgets are stable across gestures and screen sizes', () => {
   for (const [w, h] of [
     [402, 800],
     [874, 402],

@@ -64,6 +64,13 @@ export function info(code = 37) {
     section: [first[0][2], first.at(-1)[2], last[0][2], last.at(-1)[2]],
   }
 }
+export function toothFeatures({ type, roots, channels, cusps }) {
+  return [
+    type === 18 ? '融合根' : roots + ' 根',
+    channels + ' 根管',
+    cusps ? cusps + ' 个主牙尖' : '切缘',
+  ]
+}
 export const modelKey = (state) =>
   state.worn ? 'scan' : state.tooth === 37 ? 'pearl' : String(state.tooth)
 export const glbUrl = (code) =>

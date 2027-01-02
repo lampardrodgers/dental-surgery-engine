@@ -196,18 +196,21 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     darkBacking: { value: 0 },
     invSize: { value: [1, 1] },
   }
-  const quad = new Mesh(
-    tooth.geometry,
-    new RawShaderMaterial({
-      vertexShader: vertex,
-      fragmentShader: inspect,
-      uniforms: display,
-      glslVersion: GLSL3,
-      blending: NoBlending,
-    }),
-  )
-  quad.frustumCulled = false
-  screen.add(quad)
+  function tissueLayer() {
+    const quad = new Mesh(
+      tooth.geometry,
+      new RawShaderMaterial({
+        vertexShader: vertex,
+        fragmentShader: inspect,
+        uniforms: display,
+        glslVersion: GLSL3,
+        blending: NoBlending,
+      }),
+    )
+    quad.frustumCulled = false
+    return quad
+  }
+  screen.add(tissueLayer())
   const blitScene = new Scene()
   const blitUniforms = { src: { value: null } }
   const blitQuad = new Mesh(
@@ -282,13 +285,15 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     // Magnified cutaways, split parts and translucent tissues can fill
     // the screen with costly rays. Limit the volume pass alone during
     // motion. Keep the canvas, overlays and image exports at full density.
-    // A standard-density desktop already fits the study view comfortably.
-    // Keep its antialiasing identical on mouse down and release. Touch,
-    // high-DPI displays and animated procedures use the motion budget.
+    // A procedure keeps the same rays, depth, edge filter and tool coverage
+    // across playback, scrubbing and pause. This also preserves the cached
+    // tissue outside the treatment site through instrument handoffs.
+    const procedure = state.module === 'procedure' || !!state.action
     const moving =
       interacting &&
       !dprOverride &&
-      (compact || pinching || canvasRatio > 1.5 || !!state.module || !!state.action)
+      !procedure &&
+      (compact || pinching || canvasRatio > 1.5 || !!state.module)
     const ratio = moving ? motionDensity(w, h, canvasRatio, compact) : canvasRatio
     const width = Math.round(w * ratio),
       height = Math.round(h * ratio)
@@ -358,9 +363,9 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
     const fx = state.effect || {}
     // Prepare the tool meshes during the initial view. Start loading the
     // crown before its first appearance, even on a direct chapter jump.
-    if (state.module === 'procedure' || state.action) {
+    if (procedure) {
       if (!kit) {
-        kit = instruments(invalidate)
+        kit = instruments(invalidate, { backdrop: tissueLayer() })
         kit.precompile(renderer, lens)
       }
       if (fx.endo || fx.core !== undefined) kit.prepareCrown(sites)
@@ -692,34 +697,32 @@ export async function engine(canvas, invalidate = () => {}, mobileVolumes = fals
       renderer.render(screen, lens)
       if (area && !panFrame) renderer.setScissorTest(false)
     }
-    const drawInstrument = () => {
-      c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
-    }
     activeInstrument = state.action?.automatic ? state.action : null
-    if (state.action && !moving) {
-      // Composite 3D instruments in a lazy 4x MSAA render target so every
-      // mesh edge is anti-aliased without MSAA overhead on non-instrument frames.
+    if (state.action) {
+      // Draw tissue and tools in one pass. Only the final colour is sampled
+      // by the blit. Resolving their intermediate colours and depth separately
+      // would waste bandwidth and may invalidate the first draw on tile GPUs.
       if (!msaaTarget) {
         msaaTarget = new WebGLRenderTarget(width, height, {
           samples: 4,
           minFilter: NearestFilter,
           magFilter: NearestFilter,
           depthBuffer: true,
+          resolveDepthBuffer: false,
+          storeMultisampledDepthBuffer: false,
           generateMipmaps: false,
         })
         blitUniforms.src.value = msaaTarget.texture
       }
       renderer.setRenderTarget(msaaTarget)
       renderer.clear()
-      drawScreen()
-      drawInstrument()
+      c.contact = kit.draw(renderer, lens, c, sites, state.action, state.highlight === instrumentID)
       renderer.setRenderTarget(null)
       renderer.clear()
       renderer.render(blitScene, lens)
     } else {
       renderer.clear()
       drawScreen()
-      if (state.action) drawInstrument()
     }
     return pose
   }

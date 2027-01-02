@@ -1,5 +1,6 @@
 // End-to-end exercise coverage in an offline Edge context. Use a real hold
 // for each workflow and keyboard controls for the remaining repetitions.
+import { pickTooth } from '../tools/pick-tooth.mjs'
 import { phaseOf, treatments } from '../src/treatment.js'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright'
@@ -30,7 +31,7 @@ try {
   const click = (s) => $(s).click()
   const ready = () => $('#loading').waitFor({ state: 'hidden' })
   const change = async (code) => {
-    await $('#model').selectOption(code)
+    await pickTooth(page, code)
     await ready()
   }
   const select = async (i) => {

@@ -1,3 +1,4 @@
+import { pickTooth } from '../tools/pick-tooth.mjs'
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
@@ -104,8 +105,8 @@ try {
   await tap('#moreActions')
   await tap('#tour')
   await tap('#backToTooth')
-  await tap('#archOpen')
-  await $('#atlas').waitFor()
+  await tap('#model')
+  await $('#numbers .active').waitFor()
   assert.equal(await $('[data-fdi]').count(), 32)
   await shot('arches')
   await tap('#atlasClose')
@@ -314,11 +315,11 @@ try {
   await tap('#undo')
   assert.ok(await $('#undo').isDisabled())
   await tap('[data-module=""]')
-  await $('#model').selectOption('scan')
+  await pickTooth(page, 'scan')
   await $('#loading').waitFor({ state: 'hidden' })
   await settle()
   assert.ok((await modelBox()).h > 260, 'CT volume must render on a phone')
-  await $('#model').selectOption('16')
+  await pickTooth(page, '16')
   await $('#loading').waitFor({ state: 'hidden' })
   await tap('[data-module=procedure]')
   await tap('[data-case="1"]')
@@ -326,7 +327,7 @@ try {
   await seek(four.marks[wash] + lead + passTime(treatments[1].tasks[wash]) * 3.5)
   assert.match(await $('#noteContext').innerText(), /4\/4/)
   await tap('#play')
-  await tap('#archOpen')
+  await tap('#model')
   await $('#atlas').waitFor()
   assert.equal(await $('#play').getAttribute('aria-pressed'), 'false')
   await tap('#atlasClose')

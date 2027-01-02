@@ -310,8 +310,12 @@ export function anchorsFor(task, sites, index) {
   return [site.point]
 }
 
-export function instruments(invalidate, loadArch = () => readVolume('arch')) {
+export function instruments(invalidate, { backdrop, loadArch = () => readVolume('arch') } = {}) {
   const scene = new T.Scene()
+  if (backdrop) {
+    backdrop.renderOrder = -1
+    scene.add(backdrop)
+  }
   lighting(scene)
   const shaft = group(scene)
   const props = {}
@@ -677,7 +681,7 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
     if (tool === 'file' || tool === 'glide') shaft.rotateY((slot + t) * 33)
     if (tool === 'dam') shaft.quaternion.identity()
     // A section or translucent teaching view should not occlude the guide.
-    if (action.overlay && !oral) renderer.clearDepth()
+    if (backdrop) backdrop.material.depthWrite = !action.overlay || oral
     const saved = highlighted ? new Map() : null
     if (highlighted)
       scene.traverseVisible((o) => {
@@ -696,7 +700,8 @@ export function instruments(invalidate, loadArch = () => readVolume('arch')) {
     ray.far = obstruction ? ray.ray.origin.distanceTo(obstruction) + 0.095 : Infinity
     const list = []
     scene.traverseVisible((o) => {
-      if (o.isMesh && o.material.opacity > 0.42 && o.geometry.drawRange.count > 0) list.push(o)
+      if (o !== backdrop && o.isMesh && o.material.opacity > 0.42 && o.geometry.drawRange.count > 0)
+        list.push(o)
     })
     return ray.intersectObjects(list, false).length > 0
   }
