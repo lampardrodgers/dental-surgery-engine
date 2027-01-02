@@ -8,8 +8,8 @@ import { annotations, oralSplit } from './annotations.js'
 import { makePlayer } from './player.js'
 import { mix, canalPoint } from './sites.js'
 import { createPractice } from './practice.js'
-import { createAtlas } from './arch.js'
-import { fdiCodes, info, glbUrl, modelKey, quadrants, landmarks } from './dentition.js'
+import { toothPicker, updateToothTitle } from './tooth-picker.js'
+import { info, glbUrl, modelKey, landmarks } from './dentition.js'
 import { clinic } from './clinic.js'
 import { saveSession, readSession } from './session.js'
 import { lessons, effectAt } from './cases.js'
@@ -19,6 +19,8 @@ import {
   createElement,
   Info,
   Scan,
+  Search,
+  List,
   ArrowLeftRight,
   Hospital,
   Lightbulb,
@@ -55,6 +57,8 @@ import {
 const icons = {
   Info,
   Scan,
+  Search,
+  List,
   ArrowLeftRight,
   Hospital,
   Lightbulb,
@@ -98,19 +102,7 @@ const canvas = $('#viewport canvas'),
   viewport = $('#viewport'),
   s = initial()
 const model = $('#model')
-for (const [zone, label] of quadrants.entries()) {
-  if (!zone) continue
-  const heading = document.createElement('optgroup')
-  heading.label = label + '颌'
-  for (const code of fdiCodes.filter((n) => Math.floor(n / 10) === zone)) {
-    const tooth = info(code)
-    const option = new Option(code + '  ' + tooth.name, modelKey({ tooth: code }))
-    heading.append(option)
-  }
-  model.append(heading)
-}
-model.append(new Option('三根磨牙标本', 'scan'))
-model.value = 'pearl'
+updateToothTitle(s)
 const modes = [
   ['whole', '外观', 'Box'],
   ['anatomy', '解剖', 'Slice'],
@@ -784,7 +776,6 @@ click('#views', (e) => {
     switchView(mode)
   }
 })
-let atlas
 const cutHistory = new Map()
 async function loadTooth(key, mode) {
   const worn = key === 'scan'
@@ -792,7 +783,7 @@ async function loadTooth(key, mode) {
   if (!app || busy) return false
   busy = true
   $('#lesson').inert = true
-  model.disabled = $('#archOpen').disabled = true
+  model.disabled = true
   $('#loading').hidden = false
   try {
     await app.swap(worn, code)
@@ -803,54 +794,43 @@ async function loadTooth(key, mode) {
     inspection.clear(true)
     s.worn = worn
     s.tooth = code
-    model.value = modelKey(s)
+    updateToothTitle(s)
     switchView(mode || (worn ? 'anatomy' : 'whole'))
     return true
   } catch (error) {
     toast(error.message)
-    model.value = modelKey(s)
+    updateToothTitle(s)
     return false
   } finally {
     busy = false
     $('#lesson').inert = false
     model.disabled = false
-    $('#archOpen').disabled = false
     $('#loading').hidden = true
   }
 }
-async function selectModel(key) {
+async function selectModel(key, mode) {
+  if (!app || busy || practice.active) return
   stop()
+  $('#atlas').close()
+  $('.left').classList.remove('expanded')
+  // Both picker layouts keep the active lesson. Only the explicit anatomy
+  // shortcut and the CT specimen leave it. Re-selecting a tooth is a no-op.
+  if (key === modelKey(s) && mode !== 'anatomy') return
+  if (s.module && (mode === 'anatomy' || key === 'scan')) await enterModule('')
   const savedStep = player.cursor
-  if ((await loadTooth(key)) && s.module) {
+  if ((await loadTooth(key, mode)) && s.module) {
     changeCase(caseIndex)
     stage(savedStep)
   }
 }
-model.onchange = () => selectModel(model.value)
-click('#atlasClose', () => $('#atlas').close())
-async function openAtlas() {
-  if (busy || !app) return
-  stop()
-  $('#archOpen').disabled = true
-  try {
-    atlas ??= await createAtlas(
-      async (code, mode) => {
-        $('#atlas').close()
-        $('.left').classList.remove('expanded')
-        if (s.module) await enterModule('')
-        await loadTooth(modelKey({ tooth: code }), mode)
-      },
-      (arch) => studio?.arch(arch),
-    )
-    atlas(s.tooth)
-  } catch (err) {
-    toast(err.message)
-    console.error(err)
-  } finally {
-    $('#archOpen').disabled = false
-  }
-}
-click('#archOpen', openAtlas)
+const openAtlas = toothPicker({
+  state: s,
+  choose: selectModel,
+  stop,
+  notice: toast,
+  nativeArch: isIOS ? (arch) => studio?.arch(arch) : null,
+})
+model.onclick = openAtlas
 click('#face', () => {
   s.face = !s.face
   on('#face', s.face)
@@ -1057,9 +1037,9 @@ dialog.onclick = (e) => {
 click('#about', () => {
   const touch = document.documentElement.classList.contains('handheld')
   const controls = touch
-    ? '<p>在顶部选牙号或打开牙弓。单指拖动旋转，双指可同时缩放和平移。轻点组织固定高亮，再点一次或点空白处解除。</p>' +
+    ? '<p>点顶部牙名打开牙位图，或切到「列表」搜索牙号和名称。单指拖动旋转，双指可同时缩放和平移。轻点组织固定高亮，再点一次或点空白处解除。</p>' +
       '<p>竖屏从底部上滑展开图层，或轻点「步骤」查看全部病例、操作进度和对比。横屏在侧栏选择。点右上角「…」可进入诊所、保存图片或导出模型。</p>'
-    : '<p>在左上角打开全口牙弓或直接选牙。拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏支持双指缩放和平移。</p>' +
+    : '<p>点左上角牙名打开牙位图，或切到「列表」搜索牙号和名称。拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移。触屏支持双指缩放和平移。</p>' +
       '<p>指向牙齿、标注或组织行查看位置。单击固定高亮，再点一次、点空白处或按 Esc 解除。点「诊所」可环视房间、开关检查灯或切换白底。</p>'
   modal(
     '<h2>探索全口恒牙</h2>' +
@@ -1305,7 +1285,6 @@ async function enterModule(mod) {
   $('#tags').setAttribute('aria-label', $('#tags').title)
   s.effect = {}
   model.disabled = false
-  model.querySelector('[value=scan]').disabled = !!mod
   $('#layers').hidden = !!mod
   $('#lesson').hidden = !mod
   $('#mini').hidden = !mod
@@ -1397,7 +1376,6 @@ sync()
 engine(canvas, render, isIOS)
   .then((instance) => {
     app = instance
-    $('#archOpen').disabled = false
     draw()
     $('#loading').hidden = true
     $('#model').disabled = false

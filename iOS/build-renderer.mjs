@@ -4,7 +4,7 @@ import { build } from 'vite'
 import { copyFile, mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { fdiCodes, info, glbUrl } from '../src/dentition.js'
+import { fdiCodes, info, glbUrl, toothFeatures } from '../src/dentition.js'
 import { layers } from '../src/state.js'
 import { lessons, lessonsFor } from '../src/cases.js'
 import { plansFor } from '../src/treatment.js'
@@ -48,12 +48,9 @@ await build({
 })
 
 const teeth = fdiCodes.map((id) => {
-  const { name, description, roots, channels, cusps, type } = info(id)
-  const features = [
-    type === 18 ? '融合根' : roots + ' 根',
-    channels + ' 根管',
-    cusps ? cusps + ' 个主牙尖' : '切缘',
-  ]
+  const tooth = info(id)
+  const { name, description } = tooth
+  const features = toothFeatures(tooth)
   return { id, name, description, features, file: glbUrl(id).split('/').at(-1) }
 })
 const catalogue = {

@@ -128,8 +128,10 @@ final class StudioUITests: XCTestCase {
 
 extension StudioUITests {
     func testArchAndPicker() throws {
-        tap("studio.atlas")
+        XCTAssertFalse(button("studio.atlas").exists)
+        tap("studio.tooth")
         XCTAssertTrue(button("arch.anatomy").waitForExistence(timeout: 8))
+        XCTAssertTrue(button("牙位图").isSelected)
         try capture("Arch")
         let archScene = app.webViews.firstMatch.frame
         tap("上颌")
@@ -137,26 +139,74 @@ extension StudioUITests {
         XCTAssertEqual(app.webViews.firstMatch.frame, archScene)
         app.descendants(matching: .any)["arch.gums"].firstMatch.tap()
         app.descendants(matching: .any)["arch.ids"].firstMatch.tap()
-        tap("arch.teeth")
+        tap("列表")
         tap("右上")
+        XCTAssertFalse(button("arch.anatomy").exists)
         try capture("Teeth")
+        tap("牙位图")
+        XCTAssertTrue(button("上颌").isSelected)
+        XCTAssertEqual(app.webViews.firstMatch.frame, archScene)
+        tap("列表")
+        tap("右上")
         if !button("tooth.16").isHittable || button("tooth.16").frame.maxY > app.frame.height - 85 {
             app.swipeUp()
         }
         tap("tooth.16")
-        XCTAssertTrue(button("arch.anatomy").wait(for: \.isHittable, toEqual: true, timeout: 4))
-        XCTAssertEqual(app.webViews.firstMatch.frame, archScene)
-        tap("arch.anatomy")
         XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
         XCTAssertTrue(button("studio.tooth").label.contains("第一磨牙"))
         try capture("UpperMolar")
         tap("studio.tooth")
+        XCTAssertTrue(button("tooth.16").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("列表").isSelected)
         let scan = button("tooth.scan")
         if !scan.isHittable { app.swipeUp() }
         tap("tooth.scan")
         XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
         XCTAssertTrue(button("studio.tooth").label.contains("标本"))
         try capture("Specimen")
+        // A fresh web view and process should still open the last native layout.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 25))
+        tap("studio.tooth")
+        XCTAssertTrue(button("tooth.37").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("列表").isSelected)
+        tap("牙位图")
+        tap("arch.anatomy")
+        XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
+        tap("studio.tooth")
+        XCTAssertTrue(button("arch.open").waitForExistence(timeout: 6))
+        tap("arch.back")
+        XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
+    }
+
+    func testToothSearchAndRotation() throws {
+        tap("studio.tooth")
+        tap("列表")
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("16")
+        XCTAssertTrue(button("tooth.16").waitForExistence(timeout: 4))
+        XCTAssertFalse(button("tooth.37").exists)
+        try capture("Search")
+        tap("tooth.16")
+        XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("studio.tooth").label.contains("第一磨牙"))
+        tap("studio.tooth")
+        XCTAssertTrue(button("tooth.16").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("右上").isSelected)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 4))
+        XCTAssertGreaterThan(app.frame.width, app.frame.height)
+        try capture("WideList")
+        tap("牙位图")
+        XCTAssertTrue(button("arch.open").waitForExistence(timeout: 6))
+        try capture("WideMap")
+        tap("arch.back")
+        XCTAssertTrue(button("studio.tooth").waitForExistence(timeout: 6))
+        XCTAssertTrue(button("studio.tooth").label.contains("第一磨牙"))
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testSwitchCourseEditions() throws {

@@ -171,12 +171,8 @@ export function connectStudio(controller) {
     module(mode) {
       if (['', 'disease', 'procedure'].includes(mode)) return controller.enterModule(mode)
     },
-    async tooth(code) {
-      if (practice.active) return
-      if (code === 0) {
-        if (s.module) await controller.enterModule('')
-        return controller.selectModel('scan')
-      }
+    tooth(code) {
+      if (code === 0) return controller.selectModel('scan')
       if (fdiCodes.includes(code)) return controller.selectModel(modelKey({ tooth: code }))
     },
     view(name) {
@@ -212,7 +208,7 @@ export function connectStudio(controller) {
     tour: () => controller.showRoom(!inTour()),
     async atlas() {
       if (atlas.open) atlas.close()
-      else {
+      else if (!practice.active) {
         suspend()
         await controller.openAtlas()
       }
@@ -248,17 +244,21 @@ export function connectStudio(controller) {
     'gum',
     'ids',
     'archReset',
-    'goTooth',
-    'goAnatomy',
   ])
     actions[id] = () => activate(document.getElementById(id))
+
+  // Await the same async selection as the map's buttons. A synthetic click
+  // would return before the tooth swap and the lesson restoration finish.
+  for (const id of ['goTooth', 'goAnatomy'])
+    actions[id] = () => atlas.open && document.getElementById(id).onclick()
 
   window.dental = async (action, value) => {
     if (!Object.hasOwn(actions, action)) throw Error('未知操作')
     // A swap or restore can span several frames. Never checkpoint a partially
     // loaded model or send the old camera to a just-selected tooth.
     if (loading || controller.settings.busy) return null
-    if (['tooth', 'start', 'import', 'module'].includes(action)) loading = true
+    if (['tooth', 'goTooth', 'goAnatomy', 'start', 'import', 'module'].includes(action))
+      loading = true
     try {
       const result = await actions[action](value)
       return typeof result === 'string' ? result : null

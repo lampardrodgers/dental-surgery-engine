@@ -127,6 +127,44 @@ final class RendererTests: XCTestCase {
         XCTAssertEqual(annotated, paused)
     }
 
+    func testChoosingTeethInsideALesson() async throws {
+        try await studio.invoke("module", "procedure")
+        try await studio.invoke("lesson", 1)
+        try await studio.invoke("jump", 8.4)
+        try await studio.invoke("play")
+        try await waitFor("started") { self.studio.state.playback?.playing == true }
+        try await studio.invoke("atlas")
+        try await waitFor("map") { self.studio.state.arch?.current == 37 }
+        let position = try XCTUnwrap(studio.state.playback)
+        XCTAssertFalse(position.playing)
+        try await studio.invoke("fdi", 16)
+        try await waitFor("preview") { self.studio.state.arch?.current == 16 }
+        try await studio.invoke("atlas")
+        try await waitFor("cancel") { self.studio.state.arch == nil }
+        XCTAssertEqual(studio.state.tooth, 37)
+        XCTAssertEqual(studio.state.playback?.elapsed, position.elapsed)
+
+        for (action, code) in [("goTooth", 16), ("tooth", 11)] {
+            try await studio.invoke("atlas")
+            try await waitFor("re-open") { self.studio.state.arch != nil }
+            try await studio.invoke("fdi", code)
+            try await waitFor("select") { self.studio.state.arch?.current == code }
+            try await studio.invoke(action, code)
+            try await waitFor("apply") { self.studio.state.arch == nil && self.studio.state.tooth == code }
+            XCTAssertEqual(studio.state.module, .procedure)
+            XCTAssertEqual(studio.state.caseIndex, 1)
+            XCTAssertEqual(studio.state.playback?.section, position.section)
+            XCTAssertFalse(try XCTUnwrap(studio.state.playback).playing)
+        }
+
+        try await studio.invoke("atlas")
+        try await waitFor("last map") { self.studio.state.arch != nil }
+        try await studio.invoke("goAnatomy")
+        try await waitFor("open anatomy") { self.studio.state.view == .anatomy && self.studio.state.arch == nil }
+        XCTAssertEqual(studio.state.module, .explore)
+        XCTAssertEqual(studio.state.tooth, 11)
+    }
+
     func testAllTeethAndSpecimen() async throws {
         for tooth in studio.catalogue.teeth {
             try await studio.invoke("tooth", tooth.id)
@@ -595,17 +633,23 @@ extension RendererTests {
             })
             hook('viewport', (x,y,w,h) => pixels = w*h)
             hook('drawElements', (kind,n) => {
-              if (record && buffer && n === 6) record.rays = Math.max(record.rays,pixels)
+              if (!record || !buffer) return
+              if (n === 6) record.minPixels = Math.min(record.minPixels, pixels)
+              if (n > 6 && !record.samples) record.samples = gl.getParameter(gl.SAMPLES)
             })
             hook('blitFramebuffer', () => { if(record) ++record.resolves })
             const run = async (lesson,pos) => {
               await dental('lesson',lesson)
               await dental('jump',pos)
               for (let k=0;k<6;k++) await tick()
-              const stats = {rays:0, resolves:0}
+              // Play draws this cursor before advancing the clock. Compare
+              // it to the stationary frame outside the timed loop.
+              const reference = canvas.toDataURL()
+              const stats = {minPixels:Infinity, samples:0, resolves:0}
               const samples = []
               await dental('play')
               await tick()
+              const matches = canvas.toDataURL() === reference
               await tick()
               record = stats
               let previous = await tick()
@@ -616,19 +660,15 @@ extension RendererTests {
               }
               record=null
               await dental('pause')
-              const still = {rays:0,resolves:0}
-              record=still
-              for(let i=0;i<5;i++) await tick()
-              record=null
               samples.sort((a,b)=>a-b)
-              output.push([lesson,pos,native,stats.rays,stats.resolves,still.rays,
+              output.push([lesson,pos,native,stats.minPixels,stats.samples,stats.resolves,matches,
                 Math.round(samples[14]),Math.round(samples[26]),Math.round(samples[27])])
-              return stats.rays>0 && stats.rays<native && stats.resolves===0 &&
-                still.rays===native && canvas.width*canvas.height===native
+              return matches && stats.minPixels===native && stats.samples>=4 &&
+                stats.resolves<=29 && canvas.width*canvas.height===native
             }
             const ok=[]
             try {
-              for(const [i,position] of [[0,3.17],[0,4.36],[1,8.16],[3,2.36],[3,3.4],[4,3.39]]) {
+              for(const [i,position] of [[0,3.3],[0,4.36],[1,8.35],[3,2.36],[3,3.4],[4,3.39],[5,4.3],[6,4.35]]) {
                 ok.push(await run(i,position))
               }
               return {passed:ok.every(Boolean), table:JSON.stringify(output)}

@@ -46,30 +46,17 @@
 }
 .handheld header .currentTooth {
   height: 44px;
-  flex: 1;
-  max-width: 250px;
-}
-.handheld header .currentTooth .dot {
-  display: none;
-}
-.handheld header .currentTooth select {
-  padding-left: 2px;
-  padding-right: 23px;
+  min-width: 0;
+  width: auto;
+  max-width: 100%;
+  gap: 8px;
+  padding: 0 6px;
   font-size: 16px;
 }
-.handheld header .currentTooth span:last-child {
-  margin-right: 4px;
-}
-.handheld header #archOpen {
-  margin: 0 0 0 auto;
-  padding: 0 10px;
-  font-size: 13px;
-  gap: 5px;
-  min-height: 38px;
-  width: auto;
-}
-.handheld header #archOpen span {
-  display: none;
+.handheld .currentTooth .toothBadge {
+  width: 32px;
+  height: 32px;
+  font-size: 15px;
 }
 .handheld #moreActions {
   display: flex;
@@ -820,14 +807,7 @@
 .handheld:has(.working, .tour) .model {
   pointer-events: none;
 }
-.handheld:has(.working, .tour) #archOpen {
-  visibility: hidden;
-}
 @media (max-width: 390px) {
-  .handheld header #archOpen {
-    font-size: 0;
-    gap: 0;
-  }
   .handheld #lesson #follow {
     font-size: 0;
     gap: 0;
@@ -851,7 +831,7 @@
     --head: calc(92px + var(--top));
     --pad: 8px;
   }
-  .handheld header .currentTooth select {
+  .handheld header .currentTooth {
     font-size: 14px;
   }
   .handheld #modules button {
@@ -996,11 +976,7 @@
 .sideways header .model {
   flex: 0 1 245px;
 }
-.sideways header #archOpen {
-  font-size: 0;
-  gap: 0;
-}
-.sideways header .currentTooth select {
+.sideways header .currentTooth {
   font-size: 14px;
 }
 .sideways #modules {
@@ -1228,18 +1204,6 @@
   stroke-width: 1.35;
   opacity: 0.85;
 }
-.handheld #archOpen::after {
-  content: '牙弓';
-  font-size: 13px;
-}
-.handheld header #archOpen {
-  font-size: 0;
-  gap: 5px;
-}
-.handheld .model #archOpen svg {
-  width: 17px;
-  height: 17px;
-}
 .handheld .left:not(.expanded) #lesson.timeline #chapters,
 .handheld .left:not(.expanded) #lesson.timeline #compare {
   display: none;
@@ -1253,14 +1217,6 @@
 }
 .sideways .left #lesson.timeline #chapters button {
   min-width: 30px;
-}
-.sideways #archOpen::after {
-  display: none;
-}
-@media (max-width: 360px) {
-  .handheld #archOpen::after {
-    display: none;
-  }
 }
 .handheld:not(.sideways) #lesson .cases.condition button {
   flex-basis: calc((100% - 18px) / 4);

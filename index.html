@@ -84,12 +84,17 @@
       </div>
       <div class="left">
         <div class="model panel">
-          <div class="currentTooth">
-            <span class="dot"></span>
-            <select aria-label="选择牙齿模型" id="model"></select>
+          <button
+            class="currentTooth"
+            id="model"
+            aria-haspopup="dialog"
+            aria-controls="atlas"
+            disabled
+          >
+            <span class="toothBadge" id="modelNumber"></span>
+            <span id="modelName"></span>
             <span data-icon="ChevronDown"></span>
-          </div>
-          <button id="archOpen" data-icon="Scan" disabled>全口牙弓<span>32 牙位</span></button>
+          </button>
         </div>
         <section id="layers" class="panel">
           <div class="head">
@@ -143,10 +148,31 @@
     <div id="tissueTip" role="tooltip" hidden><b></b><span></span></div>
     <dialog id="atlas" aria-labelledby="archTitle">
       <div class="atlasHead">
-        <h2 id="archTitle">全口恒牙 <small>32 牙位</small></h2>
-        <button id="atlasClose" data-icon="X" title="关闭牙弓"></button>
+        <h2 id="archTitle">选择牙位</h2>
+        <div class="pickerTabs" role="group" aria-label="选牙方式">
+          <button data-picker="map" aria-controls="toothMap" data-icon="Scan">牙位图</button>
+          <button data-picker="list" aria-controls="toothList" data-icon="List">列表</button>
+        </div>
+        <button id="atlasClose" data-icon="X" title="关闭选牙"></button>
       </div>
-      <div class="atlasBody">
+      <div id="pickerLoading" role="status" hidden>正在载入牙位图…</div>
+      <section id="toothList" aria-label="牙位列表" hidden>
+        <div class="toothFilter">
+          <label data-icon="Search">
+            <input
+              id="toothQuery"
+              type="search"
+              aria-label="搜索牙位"
+              placeholder="牙号或名称，如 16、智齿"
+              autocomplete="off"
+            />
+          </label>
+          <div id="quadrants" role="group" aria-label="选择象限"></div>
+        </div>
+        <div id="toothResults" aria-label="匹配的牙齿"></div>
+        <div id="toothListNote" role="status"></div>
+      </section>
+      <div class="atlasBody" id="toothMap">
         <section id="mouth">
           <div id="archToolbar">
             <div>
@@ -185,7 +211,7 @@
           </div>
           <div class="confirmTooth">
             <button id="goAnatomy" data-icon="Slice">看解剖</button>
-            <button id="goTooth" class="primary" data-icon="Box">查看这颗牙</button>
+            <button id="goTooth" class="primary" data-icon="Box"><span>查看这颗牙</span></button>
           </div>
         </section>
       </div>

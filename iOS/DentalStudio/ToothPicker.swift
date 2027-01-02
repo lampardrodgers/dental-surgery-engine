@@ -2,11 +2,10 @@ import SwiftUI
 
 struct ToothPicker: View {
     @Environment(Studio.self) private var studio
-    @Environment(\.dismiss) private var dismiss
+    @Environment(Workspace.self) private var workspace
     @State private var query = ""
     @State private var quadrant = 3
-    private var arch: Arch? { studio.state.arch }
-    private var selected: Int { arch?.current ?? (studio.state.worn ? 0 : studio.state.tooth) }
+    private var selected: Int { studio.state.arch?.current ?? (studio.state.worn ? 0 : studio.state.tooth) }
     private var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var teeth: [Tooth] {
@@ -17,11 +16,17 @@ struct ToothPicker: View {
     }
 
     private var showsSpecimen: Bool {
-        arch == nil && (term.isEmpty || "显微 CT 三根磨牙标本".localizedStandardContains(term))
+        term.isEmpty || "显微 CT 三根磨牙标本".localizedStandardContains(term)
+    }
+
+    private func choose(_ id: Int) {
+        studio.send("tooth", id) { workspace.showingToothList = false }
     }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            ToothSearch(text: $query)
+                .padding(.horizontal, 8)
             List {
                 if term.isEmpty {
                     Section {
@@ -39,12 +44,7 @@ struct ToothPicker: View {
                 }
                 Section {
                     ForEach(teeth) { tooth in
-                        Button {
-                            if tooth.id != selected {
-                                studio.send(arch == nil ? "tooth" : "fdi", tooth.id)
-                            }
-                            dismiss()
-                        } label: {
+                        Button { choose(tooth.id) } label: {
                             HStack(spacing: 12) {
                                 Text(String(tooth.id)).font(.headline.monospacedDigit())
                                     .frame(width: 38, height: 38).foregroundStyle(.tint)
@@ -65,10 +65,7 @@ struct ToothPicker: View {
                 }
                 if showsSpecimen {
                     Section {
-                        Button {
-                            if selected != 0 { studio.send("tooth", 0) }
-                            dismiss()
-                        } label: {
+                        Button { choose(0) } label: {
                             HStack {
                                 Label("三根磨牙标本", systemImage: "viewfinder.circle")
                                 Spacer()
@@ -83,12 +80,45 @@ struct ToothPicker: View {
                 }
             }
             .onAppear { quadrant = selected == 0 ? 3 : selected / 10 }
+            .contentMargins(.top, 10, for: .scrollContent)
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle("选择牙位")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always),
-                        prompt: "牙号或名称，如 16、智齿")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+            .scrollContentBackground(.hidden)
+        }
+        .frame(maxWidth: 720)
+    }
+}
+
+// Keep the system search field beside the list without adding a second
+// navigation bar below the shared map/list switch.
+private struct ToothSearch: UIViewRepresentable {
+    @Binding var text: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UISearchBar {
+        let bar = UISearchBar()
+        bar.searchBarStyle = .minimal
+        bar.placeholder = "牙号或名称，如 16、智齿"
+        bar.searchTextField.accessibilityIdentifier = "tooth.search"
+        bar.delegate = context.coordinator
+        return bar
+    }
+
+    func updateUIView(_ bar: UISearchBar, context: Context) {
+        if bar.text != text { bar.text = text }
+    }
+
+    final class Coordinator: NSObject, UISearchBarDelegate {
+        @Binding var text: String
+
+        init(text: Binding<String>) { _text = text }
+
+        func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
+            text = searchText
+        }
+
+        func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+            searchBar.resignFirstResponder()
         }
     }
 }
@@ -150,7 +180,7 @@ struct ArchPanel: View {
                 }
                 .buttonStyle(.bordered).accessibilityIdentifier("arch.anatomy")
                 Button { studio.send("goTooth") } label: {
-                    Text("查看这颗牙").frame(maxWidth: .infinity)
+                    Text(studio.state.isTeaching ? "用于演示" : "查看这颗牙").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).accessibilityIdentifier("arch.open")
             }.font(.subheadline.weight(.semibold)).controlSize(.large)

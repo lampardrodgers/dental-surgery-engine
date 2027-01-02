@@ -10,10 +10,11 @@ struct DentalStudioApp: App {
 @MainActor @Observable
 final class Workspace {
     enum Sheet: String, Identifiable {
-        case teeth, steps, guide, models, image
+        case steps, guide, models, image
         var id: Self { self }
     }
     var sheet: Sheet?
+    var showingToothList = false
     var layerFraction: CGFloat = 0
     var immersive = false
     var importing = false
@@ -71,6 +72,16 @@ struct StudioView: View {
                             .disabled(!studio.ready || studio.busy)
                     }
                 }
+                // Keep the original WKWebView and its selected tooth alive
+                // while the native list is covering the 3D picker.
+                .opacity(workspace.showingToothList ? 0 : 1)
+                .allowsHitTesting(!workspace.showingToothList)
+                .overlay {
+                    if workspace.showingToothList {
+                        ToothPicker()
+                            .disabled(studio.busy)
+                    }
+                }
             }
         }
         .background { StudioBackdrop() }
@@ -88,7 +99,6 @@ struct StudioView: View {
         .animation(.easeInOut(duration: 0.18), value: studio.notice)
         .sheet(item: $ui.sheet, onDismiss: { workspace.image = nil }) { choice in
             switch choice {
-            case .teeth: ToothPicker()
             case .steps: LessonSteps()
             case .guide: StudyGuide()
             case .models: ModelLibrary()
@@ -108,7 +118,10 @@ struct StudioView: View {
             if next == .inactive || next == .background { studio.send("suspend") }
         }
         .onChange(of: studio.state.module) { _, _ in workspace.layerFraction = 0 }
-        .onChange(of: studio.state.arch != nil) { _, _ in workspace.layerFraction = 0 }
+        .onChange(of: studio.state.arch != nil) { _, open in
+            workspace.layerFraction = 0
+            if open { workspace.showingToothList = false }
+        }
         .sensoryFeedback(.selection, trigger: studio.state.pinned) { _, next in
             next >= 0 && phase == .active
         }
@@ -120,7 +133,10 @@ struct StudioView: View {
             return next > previous
         }
         .onChange(of: studio.failure) { _, error in
-            if error != nil { workspace.immersive = false }
+            if error != nil {
+                workspace.immersive = false
+                workspace.showingToothList = false
+            }
         }
         .environment(studio)
         .environment(workspace)

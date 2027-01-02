@@ -3,7 +3,7 @@ import SwiftUI
 struct StudioHeader: View {
     @Environment(Studio.self) private var studio
     @Environment(Workspace.self) private var workspace
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("toothPicker.prefersList") private var prefersList = false
     @State private var pendingMode: StudioMode?
     let horizontal: Bool
     let compact: Bool
@@ -37,19 +37,55 @@ struct StudioHeader: View {
         }
     }
 
+    private func showTeeth(list: Bool) {
+        prefersList = list
+        if list {
+            // Open the list immediately, even before the arch has ever loaded.
+            if state.arch == nil { studio.send("suspend") }
+            workspace.showingToothList = true
+        } else if state.arch != nil {
+            workspace.showingToothList = false
+        } else {
+            studio.send("atlas")
+        }
+    }
+
+    private func cancelPicker() {
+        if state.arch != nil {
+            studio.send("atlas") { workspace.showingToothList = false }
+        } else {
+            workspace.showingToothList = false
+        }
+    }
+
+    private var pickerBar: some View {
+        HStack(spacing: 8) {
+            Button(action: cancelPicker) {
+                Text("取消").font(.body.weight(.medium))
+                    .frame(minWidth: 54, minHeight: 44).contentShape(Rectangle())
+            }.accessibilityIdentifier("arch.back")
+            Spacer(minLength: 0)
+            Picker("选择牙位", selection: Binding(
+                get: { workspace.showingToothList },
+                set: { showTeeth(list: $0) }
+            )) {
+                Text("牙位图").tag(false)
+                Text("列表").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 246)
+            .accessibilityIdentifier("tooth.layout")
+            Spacer(minLength: 0)
+            Color.clear.frame(width: 54, height: 1).allowsHitTesting(false)
+        }
+        .accessibilityAction(.escape, cancelPicker)
+    }
+
     var body: some View {
         VStack(spacing: compact ? 2 : 8) {
             HStack(spacing: compact ? 6 : 12) {
-                if state.arch != nil {
-                    Button { studio.send("atlas") } label: {
-                        Label("返回单牙", systemImage: "chevron.backward")
-                            .font(.subheadline.weight(.medium))
-                    }.accessibilityIdentifier("arch.back")
-                    Spacer()
-                    Text("全口牙弓").font(.headline)
-                    Spacer()
-                    Button("选牙位") { workspace.present(.teeth, studio: studio) }
-                        .font(.subheadline.weight(.semibold)).accessibilityIdentifier("arch.teeth")
+                if state.arch != nil || workspace.showingToothList {
+                    pickerBar
                 } else if state.touring {
                     Button { studio.send("tour") } label: {
                         Label("回到牙齿", systemImage: "chevron.backward")
@@ -65,10 +101,11 @@ struct StudioHeader: View {
                     if state.practice != nil {
                         ToothTitle(tooth: studio.tooth, compact: compact)
                     } else {
-                        Button { workspace.present(.teeth, studio: studio) } label: {
+                        Button { showTeeth(list: prefersList) } label: {
                             ToothTitle(tooth: state.worn ? nil : studio.tooth, compact: compact, selectable: true)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityHint("打开牙位图或列表，切换牙齿")
                         .accessibilityIdentifier("studio.tooth")
                     }
                     Spacer(minLength: 0)
@@ -76,24 +113,11 @@ struct StudioHeader: View {
                         modePicker.frame(maxWidth: 360)
                         Spacer(minLength: 0)
                     }
-                    if state.practice == nil {
-                        Button { studio.send("atlas") } label: {
-                            let label = Label("牙弓", systemImage: "viewfinder")
-                                .font(.subheadline.weight(.semibold))
-                            if typeSize > .xLarge && (!horizontal || compact) {
-                                label.labelStyle(.iconOnly).frame(minWidth: 28, minHeight: 29)
-                            } else {
-                                label.labelStyle(.titleAndIcon).fixedSize()
-                            }
-                        }
-                        .studioButton()
-                        .accessibilityLabel("全口牙弓").accessibilityIdentifier("studio.atlas")
-                    }
                     more
                 }
             }
             .frame(minHeight: 44)
-            if !horizontal && state.isModel { modePicker }
+            if !horizontal && state.isModel && !workspace.showingToothList { modePicker }
         }
         .padding(.horizontal, compact ? 8 : 16)
         .padding(.top, compact ? 1 : 5)

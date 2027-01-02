@@ -6,7 +6,7 @@
 
 <p>
   <img src="docs/ios-home.png" width="30%" alt="iPhone 上的结构探索">
-  <img src="docs/ios-arch.png" width="30%" alt="全口牙弓选牙">
+  <img src="docs/ios-arch.png" width="30%" alt="可旋转的牙位图">
   <img src="docs/ios-practice.png" width="30%" alt="根管治疗练习">
 </p>
 
@@ -19,7 +19,7 @@ npm ci
 open DentalStudio.xcodeproj
 ```
 
-构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.21.0) 下载。个人开发签名和设备配置不随公开版本分发。
+构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.21.1) 下载。个人开发签名和设备配置不随公开版本分发。
 
 ## 主要功能
 
@@ -34,7 +34,7 @@ open DentalStudio.xcodeproj
   <img src="docs/ios-lesson.png" width="30%" alt="操作时间轴与演示说明">
 </p>
 
-- 在全口牙弓或搜索列表中选择 32 个恒牙牙位，可另选显微 CT 标本。支持七个组织图层、五种视图、三轴剖切和全屏观察。
+- 点左上角牙名，用牙位图或搜索列表选择 32 个恒牙牙位，也可另选显微 CT 标本。重新打开时沿用上一次的选牙方式。支持七个组织图层、五种视图、三轴剖切和全屏观察。
 - 查看 8 种病变和 6 套治疗演示，可拖动时间轴、变速、查看同视角对照。龋齿修复、根管治疗、牙冠修复、牙周洁治、拔牙和种植牙均可切换简化版（共 36 步）与完整版（共 88 步），两版都可中途接手练习。另有自由去除。
 - 在「拔牙」中看牙冠和牙根一起离开牙槽窝。另选「种植牙」，从已愈合的缺牙区看到装冠和复诊。切到「拆解」可分别看牙冠、基台、种植体和牙槽骨。
 - 龋损向深处发展时，原有受损表面仍可见。观察手术时，定位圈跟随器械工作端，根管冲洗时跟随液体前缘。换管时虚线渐隐，下一条通路随器械进入逐渐显现。
@@ -64,9 +64,9 @@ open DentalStudio.xcodeproj
 
 ## 演示性能
 
-演示、拖动时间轴与连续操作中，体绘制使用较小的渲染目标，界面、定位圈与触摸坐标保持原尺寸。暂停时恢复静态清晰度。预先准备器械和修复冠，按牙位缓存根管路径，冲洗液滴合并绘制。
+手术播放、拖动进度和练习都保持暂停时的牙体分辨率与边缘抗锯齿。细器械保持 4 倍多重采样，牙体和器械在同一个通道里绘制。固定镜头下只更新变化区域，预先准备器械和修复冠，复用根管路径和冲洗液滴。
 
-在 iPhone 17 Pro 模拟器上，六个播放片段的体绘制目标从 316 万像素降到约 76 万，暂停后恢复为 316 万。该数字表示渲染目标面积，无法直接换算为帧率或功耗。可运行 [RendererTests](iOS/DentalStudioTests/RendererTests.swift) 中的 `testRestorationMotion` 与 `testGuideStaysOnOneSideAcrossTheCavity` 复查绘制与引导线。
+在 iPhone 17 Pro 模拟器的全屏 WebKit 测试里，八段手术的播放和暂停画面逐像素一致，绘制目标都为 316 万像素。可运行 [RendererTests](iOS/DentalStudioTests/RendererTests.swift) 中的 `testRestorationMotion` 和 `testGuideStaysOnOneSideAcrossTheCavity` 复查清晰度与引导线。模拟器数据不代表真机帧率或功耗。
 
 ## 分支与资源
 

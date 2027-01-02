@@ -1,3 +1,4 @@
+import { pickTooth } from './pick-tooth.mjs'
 import { chromium } from 'playwright'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -221,8 +222,8 @@ try {
   await hold(0.42)
   await click('#backToTooth')
   label('恒牙牙弓与智齿')
-  await click('#archOpen')
-  await p.waitForFunction(() => document.getElementById('atlas').open, null, { polling: 25 })
+  await click('#model')
+  await p.waitForSelector('[data-fdi]')
   await tick(200)
   await hold(1.14)
   await click('[data-arch="upper"]')
@@ -236,8 +237,13 @@ try {
   await hold(0.87)
   await click('[data-view=anatomy]')
   await hold(1.01)
+  await click('#model')
+  await click('[data-picker=list]')
+  await click('[data-zone="1"]')
+  await hold(1.2)
+  await click('#atlasClose')
   for (const code of ['11', '13', '14', '16', '48']) {
-    await p.selectOption('#model', code)
+    await pickTooth(p, code)
     await p.waitForSelector('#loading', { state: 'hidden' })
     await hold(0.78)
     if (code === '16') {
@@ -246,7 +252,7 @@ try {
     }
   }
   label('组织联动与分层拆解')
-  await p.selectOption('#model', 'pearl')
+  await pickTooth(p, 'pearl')
   await p.waitForSelector('#loading', { state: 'hidden' })
   await click('[data-view=anatomy]')
   await hold(1.06)
