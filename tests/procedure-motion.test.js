@@ -11,7 +11,6 @@ import { canalRoute } from '../src/canal-motion.js'
 import { instruments } from '../src/instruments.js'
 import { track, lead, tail, passTime, sampleLesson, lessonCamera } from '../src/timeline.js'
 import { landmark } from '../src/anchors.js'
-import { motionDensity } from '../src/pacing.js'
 
 const read = (name) =>
   gunzipSync(readFileSync(new URL('../public/models/' + name + '.bin.gz', import.meta.url)))
@@ -145,22 +144,6 @@ test('Tool tips and guide rings meet continuously at every exchange in either ed
           }
         }
       }
-  }
-})
-
-test('Study and disease preview budgets are stable across gestures and screen sizes', () => {
-  for (const [w, h] of [
-    [402, 800],
-    [874, 402],
-    [1024, 1366],
-    [1920, 1080],
-  ]) {
-    for (const compact of [true, false]) {
-      const dpr = motionDensity(w, h, 3, compact)
-      assert.ok(dpr >= 1 && dpr <= 1.85)
-      assert.ok(w * h * dpr ** 2 <= Math.max(w * h, compact ? 760000 : 2250000) + 1)
-      assert.equal(motionDensity(w, h, 1, compact), 1)
-    }
   }
 })
 

@@ -19,7 +19,7 @@ npm ci
 open DentalStudio.xcodeproj
 ```
 
-构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.21.1) 下载。个人开发签名和设备配置不随公开版本分发。
+构建需要 Xcode 26 或更新版本、Node.js 22.12+ 或 24。真机调试需要在 Xcode 选择自己的签名团队。面向 Apple 芯片 Mac 的模拟器包可从 [iOS 版本页](https://github.com/lampardrodgers/dental-surgery-engine/releases/tag/V0.21.2) 下载。个人开发签名和设备配置不随公开版本分发。
 
 ## 主要功能
 
@@ -62,11 +62,13 @@ open DentalStudio.xcodeproj
 
 ![iPad 横屏练习与步骤](docs/ios-wide.png)
 
-## 演示性能
+## 放大观察与演示清晰度
 
-手术播放、拖动进度和练习都保持暂停时的牙体分辨率与边缘抗锯齿。细器械保持 4 倍多重采样，牙体和器械在同一个通道里绘制。固定镜头下只更新变化区域，预先准备器械和修复冠，复用根管路径和冲洗液滴。
+解剖、透视、拆解或暂停病变时，双指缩放和平移会复用当前角度下的牙体画面。先处理组织边缘，再按手势截取需要的区域。转动牙齿时会按新角度重新计算，连续掉帧才降低采样密度。手指短暂停住也会恢复完整细节。
 
-在 iPhone 17 Pro 模拟器的全屏 WebKit 测试里，八段手术的播放和暂停画面逐像素一致，绘制目标都为 316 万像素。可运行 [RendererTests](iOS/DentalStudioTests/RendererTests.swift) 中的 `testRestorationMotion` 和 `testGuideStaysOnOneSideAcrossTheCavity` 复查清晰度与引导线。模拟器数据不代表真机帧率或功耗。
+8 种病变的播放、拖动进度和暂停共用同一分辨率与边缘抗锯齿。高负载的放大播放会分块检查变化，优先更新变化区域和高反差边缘。暂停、跳转、切换视角或导出都会恢复精确画面。手术播放和练习继续使用 4 倍多重采样绘制器械。
+
+[RendererTests](iOS/DentalStudioTests/RendererTests.swift) 用 WebKit 实际绘制。复查时可运行 `testDiseaseMotion`、`testMagnifiedDiseasePlayback`、`testPausedDiseaseGestures` 与 `testRestorationMotion`。在 iPhone 17 Pro 模拟器的全屏画布中，8 种病变的播放首帧和拖回同一进度的画面都与暂停参考帧逐像素一致，画布为 1206 × 2622。模拟器数据无法直接推算真机帧率或功耗。
 
 ## 分支与资源
 

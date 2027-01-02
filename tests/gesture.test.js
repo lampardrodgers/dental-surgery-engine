@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Vector3 } from 'three'
-import { canvasGesture, withinTap, pinchFrame, panWindow } from '../src/gesture.js'
+import { camera } from '../src/camera.js'
+import { canvasGesture, withinTap, pinchFrame, panWindow, splitLabel } from '../src/gesture.js'
 
 const point = (x, y, id = 1, type = 'pointermove') => ({
   clientX: x,
@@ -147,4 +148,59 @@ test('Rebuild the visible region for a new angle, viewport or large zoom change'
   assert.notEqual(f({ ...pose, unit: 44 }), first.source)
   assert.notEqual(f({ ...pose, unit: 22 }), first.source)
   assert.notEqual(f(pose, 800, 400), first.source)
+})
+
+test('Disease redraw bounds in the overscan map to the live label and pick ray', () => {
+  const w = 412,
+    h = 820
+  const pose = (x, zoom) =>
+    camera(
+      {
+        yaw: 0.58,
+        pitch: 0.16,
+        zoom,
+        pan: [x, 0.5],
+        explode: 0,
+        framePadding: [0, 0, 0, 160],
+      },
+      w,
+      h,
+    )
+  const start = panWindow(null, pose(0, 3.9), w, h)
+  const current = pose(0.24, 4)
+  const {
+    source,
+    crop: [left, bottom, scale],
+  } = panWindow(start, current, w, h)
+  assert.equal(source, start.source)
+  const top = 1 - bottom - scale
+  for (const point of [
+    [0, 0, 0],
+    [1, 2, 3],
+    [-1, 4, -2],
+  ]) {
+    const [u, v] = current.project(point)
+    const [x, y] = source.project(point)
+    assert.ok(Math.abs(x - left * w - scale * u) < 1e-9)
+    assert.ok(Math.abs(y - top * h - scale * v) < 1e-9)
+    const [origin] = source.ray(x, y)
+    assert.ok(origin.distanceTo(current.ray(u, v)[0]) < 1e-9)
+  }
+})
+
+test('Split captions fade as a complete name without sticking to a control or a screen edge', () => {
+  const label = (x, y, tools = false) => splitLabel(x, y, '牙本质', 13, 375, 520, tools)
+  assert.equal(label(18, 180).opacity, '0')
+  assert.equal(label(357, 180).opacity, '0')
+  assert.equal(label(55, 492, true).opacity, '0')
+  assert.equal(label(55, 492).opacity, '1')
+  assert.equal(label(308, 39, true).opacity, '0')
+  assert.equal(label(187.5, 214, true).opacity, '1')
+  let prev = 0
+  for (let x = 0; x < 100; x++) {
+    const { opacity, transform } = label(x, 380)
+    assert.ok(+opacity >= prev && +opacity - prev <= 0.1)
+    assert.equal(transform, 'translate(' + x + '.00 380.00)')
+    prev = +opacity
+  }
 })

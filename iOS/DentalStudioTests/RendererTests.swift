@@ -421,13 +421,17 @@ extension RendererTests {
     /// Reproduce both simultaneous input samples in each frame. Use the bundled
     /// WebKit renderer, including the real gesture math and drawing schedule.
     private func checkMagnifiedGestures(_ view: Projection) async throws {
+        studio.webView.frame = window.bounds
         try await studio.invoke("view", view.rawValue)
         try await waitFor(view.title) { self.studio.state.view == view }
         let report = try await studio.webView.callAsyncJavaScript("""
             const canvas = document.querySelector('#viewport canvas')
-            const width = canvas.width, height = canvas.height
             const tick = () => new Promise(done => requestAnimationFrame(done))
             const wait = ms => new Promise(done => setTimeout(done, ms))
+            await wait(170)
+            await tick()
+            const width = canvas.width, height = canvas.height
+            const frame = canvas.getBoundingClientRect()
             // Compare the last displayed pan against a fresh full-density
             // render of that pose. A shifted crop can still draw on every tick.
             const thumbnail = document.createElement('canvas')
@@ -443,12 +447,15 @@ extension RendererTests {
             canvas.setPointerCapture = () => {} // synthetic touches have no system capture
             const pointer = (type, id, x, y) => canvas.dispatchEvent(new PointerEvent('pointer' + type, {
               bubbles: true, pointerId: id, isPrimary: id === 1, pointerType: 'touch',
-              clientX: x, clientY: y, buttons: type === 'up' ? 0 : 1, button: 0
+              clientX: frame.left + x * frame.width / 360, clientY: frame.top + y * frame.height / 450,
+              buttons: type === 'up' ? 0 : 1, button: 0
             }))
             const times = {}
             const gl = canvas.getContext('webgl2')
             const viewport = gl.viewport, bind = gl.bindFramebuffer, draw = gl.drawElements
-            let size = width * height, offscreen = false, latest = 0, lightFrames = 0
+            let size = width * height, offscreen = null, latest = 0, lightFrames = 0
+            const targets = new WeakMap()
+            let filtered = 0
             let shown = 0, traced = 0
             const draws = {}
             gl.viewport = function(x,y,w,h) {
@@ -456,21 +463,26 @@ extension RendererTests {
               return viewport.call(gl,x,y,w,h)
             }
             gl.bindFramebuffer = function(kind,value) {
-              if(kind !== gl.READ_FRAMEBUFFER) offscreen = !!value
+              if(kind !== gl.READ_FRAMEBUFFER) offscreen = value
               return bind.call(gl,kind,value)
             }
             gl.drawElements = function(...args) {
-              if(offscreen) {
-                latest = size
-                traced++
-                if (size < width * height) lightFrames++
+              if (offscreen) {
+                // Only the ray pass writes both paint and surface identity.
+                if (!targets.has(offscreen))
+                  targets.set(offscreen, gl.getParameter(gl.DRAW_BUFFER1) === gl.COLOR_ATTACHMENT1)
+                if (targets.get(offscreen)) {
+                  latest = size
+                  traced++
+                  if (size < width * height) lightFrames++
+                } else filtered++
               } else shown++
               return draw.apply(gl,args)
             }
             const stats = async (name, move) => {
               const samples = []
               let last = await tick()
-              const before = [shown, traced]
+              const before = [shown, traced, filtered]
               for (let i = 0; i < 42; ++i) {
                 move(i)
                 const next = await tick()
@@ -479,7 +491,7 @@ extension RendererTests {
               }
               samples.sort((a,b) => a - b)
               times[name] = [samples[18], samples[34], samples.reduce((a,b)=>a+b,0) / samples.length]
-              draws[name] = [shown - before[0], traced - before[1]]
+              draws[name] = [shown - before[0], traced - before[1], filtered - before[2]]
             }
             try {
               await tick()
@@ -533,7 +545,6 @@ extension RendererTests {
             """, arguments: ["split": view == .explode], in: nil, contentWorld: .page)
         let result = try XCTUnwrap(report as? [String: Any])
         let draws = try XCTUnwrap(result["draws"] as? [String: [Int]])
-        print("MOTIONREPORT", view.rawValue, draws, result["times"] ?? "")
         XCTAssertEqual(result["fixed"] as? Bool, true)
         XCTAssertEqual(result["held"] as? Bool, true)
         XCTAssertEqual(result["lifted"] as? Bool, true)
@@ -541,24 +552,32 @@ extension RendererTests {
         if view == .explode { XCTAssertEqual(result["labelTracked"] as? Bool, true) }
         let screen = try XCTUnwrap(result["w"] as? Int) * XCTUnwrap(result["h"] as? Int)
         let pixels = try XCTUnwrap(result["pixels"] as? [Int])
+        print("MOTIONREPORT", view.rawValue, draws, pixels, result["times"] ?? "")
         XCTAssertEqual(pixels.count, 3)
         for value in pixels {
-            XCTAssertGreaterThan(value, 0)
-            XCTAssertLessThan(value, screen, view.rawValue)
+            XCTAssertGreaterThanOrEqual(value, min(screen, 480_000), view.rawValue)
+            XCTAssertLessThanOrEqual(value, screen, view.rawValue)
         }
+        // A full-size pan cache is allowed. The live angle is the only
+        // operation that always needs a new volume on every frame.
+        XCTAssertGreaterThanOrEqual(pixels[0], min(screen, 750_000))
+        XCTAssertGreaterThanOrEqual(pixels[1], min(screen, 750_000))
         // Reuse must skip the expensive volume pass, never the visible frame.
         for name in ["pinch", "pan4x", "turn4x"] {
             let counts = try XCTUnwrap(draws[name])
-            XCTAssertEqual(counts.count, 2)
+            XCTAssertEqual(counts.count, 3)
             XCTAssertGreaterThan(counts[0], 37, name)
             if name == "turn4x" {
                 XCTAssertGreaterThan(counts[1], 37)
             } else {
+                XCTAssertEqual(counts[1], counts[2], name)
                 XCTAssertGreaterThan(counts[1], 0)
                 XCTAssertLessThan(counts[1], counts[0] / 2, name)
             }
         }
-        XCTAssertGreaterThan(try XCTUnwrap(result["reduced"] as? Int), 37)
+        if pixels[2] < screen {
+            XCTAssertGreaterThan(try XCTUnwrap(result["reduced"] as? Int), 37)
+        }
         XCTAssertEqual(result["restored"] as? Bool, true)
         XCTAssertEqual(result["transform"] as? String, "")
         let exported = try await studio.invoke("export")
@@ -602,6 +621,125 @@ extension RendererTests {
             return ends.length === 25 && travel(contacts) > 5 && travel(ends) < 1
             """, arguments: [:], in: nil, contentWorld: .page)
         XCTAssertEqual(result as? Bool, true)
+    }
+
+    func testPausedDiseaseGestures() async throws {
+        try await studio.invoke("module", "disease")
+        try await studio.invoke("lesson", 7)
+        try await studio.invoke("jump", 2.4)
+        try await checkMagnifiedGestures(.xray)
+    }
+
+    func testMagnifiedDiseasePlayback() async throws {
+        // Exercise the high-load path on both phone and tablet simulators.
+        let side = ceil(2050 / studio.webView.traitCollection.displayScale)
+        studio.webView.frame = CGRect(x: 0, y: 0, width: side, height: side)
+        try await studio.invoke("module", "disease")
+        try await studio.invoke("lesson", 7)
+        try await studio.invoke("jump", 2.61)
+        try await studio.invoke("view", "xray")
+        let report = try await studio.webView.callAsyncJavaScript("""
+            const canvas = document.querySelector('#viewport canvas')
+            const tick = () => new Promise(done => requestAnimationFrame(done))
+            for (let i = 0; i < 8; ++i) await dental('zoomIn')
+            await tick()
+            await tick()
+            const gl = canvas.getContext('webgl2')
+            const draw = gl.drawElements
+            const {width, height} = canvas
+            let probes = 0, native = 0
+            gl.drawElements = function(...args) {
+              if (gl.getParameter(gl.DRAW_BUFFER1) === gl.COLOR_ATTACHMENT1) {
+                const [, , w, h] = gl.getParameter(gl.VIEWPORT)
+                if (w === width && h === height) native++
+                else probes++
+              }
+              return draw.apply(this, args)
+            }
+            try {
+              await dental('play')
+              for (let i = 0; i < 18; ++i) await tick()
+              const active = [probes, native]
+              probes = native = 0
+              await dental('pause')
+              await tick()
+              const restored = native > 0
+              const paused = canvas.toDataURL()
+              await dental('compare')
+              await tick()
+              const different = paused !== canvas.toDataURL()
+              await dental('compare')
+              await tick()
+              const exact = paused === canvas.toDataURL()
+              await dental('jump', 1.2)
+              await tick()
+              return {active, width, height, restored, different, exact, probes, error:gl.getError()}
+            } finally {
+              gl.drawElements = draw
+            }
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let result = try XCTUnwrap(report as? [String: Any])
+        print("MAGNIFIEDREPORT", result)
+        let active = try XCTUnwrap(result["active"] as? [Int])
+        XCTAssertTrue(active.count == 2 && active[0] > 0 && active[1] >= active[0])
+        XCTAssertEqual(result["restored"] as? Bool, true)
+        XCTAssertEqual(result["different"] as? Bool, true)
+        XCTAssertEqual(result["exact"] as? Bool, true)
+        XCTAssertEqual(result["probes"] as? Int, 0)
+        XCTAssertEqual(result["error"] as? Int, 0)
+    }
+
+    func testDiseaseMotion() async throws {
+        studio.webView.frame = window.bounds
+        try await studio.invoke("module", "disease")
+        try await studio.invoke("pause")
+        let report = try await studio.webView.callAsyncJavaScript("""
+            const canvas = document.querySelector('#viewport canvas')
+            const tick = () => new Promise(done => requestAnimationFrame(done))
+            const gl = canvas.getContext('webgl2')
+            const original = gl.viewport
+            const samples = [2.52, 1.61, 1.45, 2.81, 2.18, 1.67, 2.49, 2.44]
+            const table = []
+            for (const [i, pos] of samples.entries()) {
+              await dental('lesson', i)
+              await dental('jump', pos)
+              await tick()
+              await tick()
+              const bar = document.querySelector('#timeline')
+              const initial = Number(bar.value)
+              const w = canvas.width, h = canvas.height
+              const still = canvas.toDataURL()
+              let native = true
+              gl.viewport = function(x, y, width, height) {
+                native &&= width === w && height === h
+                return original.call(gl, x, y, width, height)
+              }
+              try {
+                await dental('scrubbing', true)
+                await dental('jump', pos - 0.15)
+                await tick()
+                await dental('jump', pos)
+                await tick()
+                const scrub = canvas.toDataURL() === still
+                await dental('scrubbing', false)
+                await tick()
+                await dental('play')
+                await tick()
+                const first = canvas.toDataURL() === still
+                for (let k = 0; k < 12; k++) await tick()
+                await dental('pause')
+                await tick()
+                const advanced = Number(bar.value) > initial && canvas.toDataURL() !== still
+                table.push([i, w, h, native && canvas.width === w && canvas.height === h, scrub, first, advanced])
+              } finally {
+                gl.viewport = original
+              }
+            }
+            return {passed: table.every(row => row.slice(3).every(Boolean)), table: JSON.stringify(table)}
+            """, arguments: [:], in: nil, contentWorld: .page)
+        let result = try XCTUnwrap(report as? [String: Any])
+        print("DISEASEREPORT", result["table"] ?? "")
+        XCTAssertEqual(result["passed"] as? Bool, true)
     }
 
     /// Exercise the WebKit render path. Count actual WebGL work, rather

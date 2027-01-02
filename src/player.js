@@ -54,6 +54,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     name = '',
     cursor = 0,
     playing = false,
+    run = 0,
     scrubbing = false,
     frame = 0,
     last = 0
@@ -342,6 +343,7 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     }
     scrubbing = false
     playing = true
+    run++
     last = performance.now()
     display()
     frame = requestAnimationFrame(animate)
@@ -584,6 +586,11 @@ export function makePlayer({ s, sites, render, svg, slider, begin, statusLeader 
     prepare,
     position,
     scrubMode,
+    // A fresh play, a chapter jump or a seek cannot reuse an incremental
+    // disease frame from a previous run, even at the same camera pose.
+    get playbackRun() {
+      return playing && goal === null ? run : 0
+    },
     get inMotion() {
       return playing || scrubbing
     },

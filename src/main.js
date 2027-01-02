@@ -1,4 +1,4 @@
-import { canvasGesture, pinchFrame } from './gesture.js'
+import { canvasGesture, pinchFrame, splitLabel } from './gesture.js'
 import { canalRow, connectStudio, stageLegend, statusLeader } from '../iOS/Renderer/bridge.js'
 import { frameClock } from './pacing.js'
 import { mobileControls } from './mobile.js'
@@ -389,10 +389,7 @@ function updateLabels(refine = false) {
           : [a * s.explode, baseline - (oral && i === 0 ? s.explode * 5 : 0), 0],
       )
       const y = bottom + (oral ? 6 : 0)
-      const visible = x >= -60 && x <= w + 60 && y >= -18 && y <= h + 18
-      splitPositions.push(
-        visible ? `translate(${x.toFixed(2)} ${y.toFixed(2)})` : 'translate(-90 -24)',
-      )
+      splitPositions.push(splitLabel(x, y, title, font, w, h, isIOS))
       text +=
         '<text text-anchor="middle" font-size="' + font + '" fill="#536d93">' + title + '</text>'
     }
@@ -523,8 +520,12 @@ function updateLabels(refine = false) {
   }
   if (splitPositions?.length) {
     splitLabels.forEach((node, i) => {
-      if (node.getAttribute('transform') !== splitPositions[i])
-        node.setAttribute('transform', splitPositions[i])
+      const { transform, opacity } = splitPositions[i]
+      if (node.getAttribute('transform') !== transform) node.setAttribute('transform', transform)
+      if (node.style.opacity !== opacity) {
+        node.style.opacity = opacity
+        node.style.visibility = opacity === '0' ? 'hidden' : ''
+      }
     })
   }
 }
@@ -585,10 +586,13 @@ function draw() {
   s.darkBacking =
     isIOS && s.view === 'xray' && !main.classList.contains('plain') && darkScheme.matches
   const moving =
-    player.inMotion ||
-    !!(s.action?.down && !s.action.automatic) ||
-    (motionPreviewEnabled() && (cameraMoving || s.rotate))
-  cam = app.render(s, 0, moving, moving && pointers.size === 2)
+    motionPreviewEnabled() &&
+    (cameraMoving || s.rotate) &&
+    (!player.inMotion || player.playbackRun !== 0)
+  cam = app.render(s, 0, {
+    gesture: moving ? (cameraMoving && reframing ? 'pan' : 'turn') : null,
+    playback: player.playbackRun,
+  })
   gestureZoom = s.zoom
   inspection.afterDraw()
   player.position(cam)
@@ -887,6 +891,7 @@ click('#orbit', () => {
 // A brief pause with fingers still down should also restore the sharp image.
 // Camera gestures never change the model data, canvas size or capture quality.
 let cameraMoving = false,
+  reframing = false,
   settleCamera
 function motionPreviewEnabled() {
   return (
@@ -899,14 +904,14 @@ function finishMotion() {
   clearTimeout(settleCamera)
   render()
 }
-function trackMotion() {
+function trackMotion(reuseRays = false) {
   if (!motionPreviewEnabled()) return
+  reframing = reuseRays
   cameraMoving = true
   clearTimeout(settleCamera)
   settleCamera = setTimeout(finishMotion, 125)
 }
 function zoom(k) {
-  trackMotion()
   player.manualCamera()
   if (!s.module) inspection.clear()
   s.zoom = clamp(s.zoom * k, 0.56, 5)
@@ -916,6 +921,7 @@ click('#zoomIn', () => zoom(1.2))
 click('#zoomOut', () => zoom(1 / 1.2))
 canvas.onwheel = (e) => {
   e.preventDefault()
+  trackMotion(true)
   zoom(Math.exp(-e.deltaY * 0.0016))
 }
 canvas.oncontextmenu = (e) => e.preventDefault()
@@ -961,11 +967,12 @@ canvas.onpointermove = (e) => {
     return
   }
   player.manualCamera()
-  trackMotion()
+  const pan = e.buttons !== 1 || e.shiftKey
+  trackMotion(!!motion.pinch || pan)
   const { dx, dy } = motion
   if (motion.pinch) {
     pinch.add(motion)
-  } else if (e.buttons !== 1 || e.shiftKey) {
+  } else if (pan) {
     s.pan[0] += dx / cam.unit
     s.pan[1] += dy / cam.unit
   } else {
